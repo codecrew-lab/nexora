@@ -24,11 +24,23 @@
           if (!document.hidden) checkForUpdate();
         });
 
+        // Reload when a new version takes over so the page uses the new files.
+        // Not on the very first visit: the page already has the current files, and
+        // reloading would wipe whatever the person is typing (for example a sign-in).
+        // If they are typing when an update arrives, wait until they leave the page.
+        const hadController = Boolean(navigator.serviceWorker.controller);
         let refreshing = false;
-        navigator.serviceWorker.addEventListener('controllerchange', () => {
+        const reload = () => {
           if (refreshing) return;
           refreshing = true;
           window.location.reload();
+        };
+        navigator.serviceWorker.addEventListener('controllerchange', () => {
+          if (!hadController) return;
+          const typing = document.activeElement?.matches?.('input, textarea, select')
+            || [...document.querySelectorAll('input:not([type=hidden]), textarea')].some(field => field.value && field.defaultValue !== field.value);
+          if (!typing) { reload(); return; }
+          document.addEventListener('visibilitychange', () => { if (document.hidden) reload(); });
         });
       } catch (err) {
         console.warn('NEXORA service worker registration failed:', err);
