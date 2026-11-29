@@ -7,20 +7,26 @@ function NEXORAStudentEmail(code) {
 }
 
 function NEXORAShowLogin(message = "") {
+  document.body.className = "";
   document.body.innerHTML = `
-    <main style="min-height:100vh;display:flex;align-items:center;justify-content:center;background:var(--bg-primary,#0b0f19);color:var(--text-primary,#f9fafb);padding:20px;font-family:system-ui,sans-serif;">
-      <section style="max-width:420px;width:100%;background:var(--bg-card,#1f2937);border:1px solid var(--border-color,#374151);border-radius:16px;padding:28px;">
-        <h1 style="text-align:center;margin:0 0 8px;">NEXORA 🎓</h1>
-        <p style="color:var(--text-secondary,#9ca3af);text-align:center;margin:0 0 20px;">Sign in with the student code and password given by your teacher.</p>
-        <form id="NEXORAStudentLoginForm" style="display:grid;gap:12px;">
-          <label for="NEXORAStudentCode">Student code</label>
-          <input id="NEXORAStudentCode" autocomplete="username" autocapitalize="characters" required placeholder="e.g. CLASS8-1234" style="width:100%;box-sizing:border-box;padding:12px;border-radius:8px;border:1px solid #475569;background:#0f172a;color:#fff;font-size:1rem;">
-          <label for="NEXORAStudentPassword">Student password</label>
-          <input id="NEXORAStudentPassword" type="password" autocomplete="current-password" required placeholder="Enter your password" style="width:100%;box-sizing:border-box;padding:12px;border-radius:8px;border:1px solid #475569;background:#0f172a;color:#fff;font-size:1rem;">
-          <p id="NEXORAStudentAuthError" role="alert" style="color:#f87171;font-size:.9rem;margin:0;min-height:1.2em;">${message.replace(/[&<>"]/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]))}</p>
-          <button id="NEXORAStudentLoginButton" type="submit" style="width:100%;padding:12px;border:0;border-radius:8px;background:#6366f1;color:white;font-weight:700;font-size:1rem;cursor:pointer;">Sign in securely</button>
+    <main class="auth-screen">
+      <section class="auth-panel" aria-labelledby="NEXORAStudentLoginTitle">
+        <div class="brand"><img src="pwa-icon.svg" alt="" width="24" height="24"><span>NEXORA</span></div>
+        <div>
+          <h1 id="NEXORAStudentLoginTitle">Student sign in</h1>
+          <p class="lede">Use the student code and password from your teacher.</p>
+        </div>
+        <form id="NEXORAStudentLoginForm">
+          <label class="field"><span>Student code</span>
+            <input id="NEXORAStudentCode" autocomplete="username" autocapitalize="characters" required placeholder="CLASS8-1234">
+          </label>
+          <label class="field"><span>Password</span>
+            <input id="NEXORAStudentPassword" type="password" autocomplete="current-password" required>
+          </label>
+          <p id="NEXORAStudentAuthError" role="alert" data-tone="error">${message.replace(/[&<>"]/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]))}</p>
+          <button id="NEXORAStudentLoginButton" class="btn btn-primary" type="submit">Sign in</button>
         </form>
-        <p style="font-size:.78rem;color:var(--text-secondary,#9ca3af);text-align:center;margin:14px 0 0;">Forgot your password? Ask your teacher to reset your student login.</p>
+        <div class="auth-foot"><span>Forgot your password? Ask your teacher to reset it.</span><div id="portalSwitcherSlot"></div></div>
       </section>
     </main>`;
 
@@ -90,7 +96,7 @@ async function NEXORAStudentSignIn(event) {
     passwordInput.value = "";
   } finally {
     button.disabled = false;
-    button.textContent = "Sign in securely";
+    button.textContent = "Sign in";
   }
 }
 
@@ -137,20 +143,32 @@ async function NEXORAInitializeStudentAuth() {
   window.dispatchEvent(new CustomEvent("pulseStudentReady", { detail: { profile } }));
 }
 
+// Opens the sibling accounts dialog on the dashboard, or goes there from other pages.
+function NEXORAOpenSiblings() {
+  const section = document.getElementById("NEXORASiblingAccounts");
+  if (!section) { window.location.href = "index.html#siblings"; return; }
+  if (typeof section.showModal === "function" && !section.open) section.showModal();
+  else section.setAttribute("open", "");
+}
+
+// Siblings and Sign out go at the bottom of the sidebar (like the teacher portal),
+// or into the page header on pages without a sidebar.
 function NEXORAAddStudentAccountControls() {
-  const header = document.querySelector(".header-bar");
+  const sidebarFoot = document.querySelector("#aurawaySidebar .sidebar-foot");
+  const header = sidebarFoot || document.querySelector(".topbar-actions") || document.querySelector(".header-bar");
   if (!header || document.getElementById("NEXORAStudentAccountControls")) return;
   const wrap = document.createElement("div");
   wrap.id = "NEXORAStudentAccountControls";
-  wrap.style.cssText = "display:flex;align-items:center;gap:8px;flex-wrap:wrap;";
+  if (sidebarFoot) wrap.style.cssText = "display:grid;gap:2px;";
+  const buttonClass = sidebarFoot ? "btn btn-ghost" : "btn";
   const siblingsButton = document.createElement("button");
   siblingsButton.type = "button";
-  siblingsButton.className = "btn";
-  siblingsButton.textContent = "My Siblings";
-  siblingsButton.addEventListener("click", () => document.getElementById("NEXORASiblingAccounts")?.scrollIntoView({ behavior: "smooth", block: "center" }));
+  siblingsButton.className = buttonClass;
+  siblingsButton.textContent = "Siblings";
+  siblingsButton.addEventListener("click", () => { window.NexoraNav?.close(); NEXORAOpenSiblings(); });
   const button = document.createElement("button");
   button.type = "button";
-  button.className = "btn";
+  button.className = buttonClass;
   button.textContent = "Sign out";
   button.addEventListener("click", studentLogout);
   wrap.append(siblingsButton, button);
@@ -167,24 +185,26 @@ async function NEXORALoadSiblingAccounts() {
   const { data, error } = await nexoraClient.rpc("pulse_get_my_siblings");
   if (error) { list.textContent = "Sibling accounts are temporarily unavailable."; return; }
   if (!data?.length) {
-    list.textContent = "No sibling accounts linked yet. Use the form above to add one.";
+    list.textContent = "No sibling accounts linked yet.";
     return;
   }
   list.replaceChildren();
   data.forEach(sibling => {
-    const card = document.createElement("article");
-    card.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px;border:1px solid var(--border-color);border-radius:12px;background:var(--bg-card);";
+    const card = document.createElement("div");
+    card.className = "row";
     const info = document.createElement("div");
-    const name = document.createElement("strong");
-    const klass = document.createElement("p");
+    info.className = "row-main";
+    const name = document.createElement("div");
+    name.className = "row-title";
+    const klass = document.createElement("span");
+    klass.className = "row-meta";
     name.textContent = sibling.student_name || "Student";
     klass.textContent = sibling.class_name || "Class not set";
-    klass.style.cssText = "margin:4px 0 0;color:var(--text-secondary);font-size:.85rem;";
     info.append(name, klass);
     const button = document.createElement("button");
     button.type = "button";
-    button.className = "btn";
-    button.textContent = "Switch account";
+    button.className = "btn btn-sm";
+    button.textContent = "Switch";
     button.addEventListener("click", () => NEXORAOpenSiblingSwitch(sibling));
     card.append(info, button);
     list.append(card);
@@ -268,8 +288,8 @@ function NEXORAOpenSiblingSwitch(sibling) {
   if (!panel) {
     panel = document.createElement("form");
     panel.dataset.siblingSwitch = "true";
-    panel.style.cssText = "display:grid;gap:10px;margin-top:14px;padding:14px;border:1px solid var(--border-color);border-radius:12px;";
-    panel.innerHTML = '<strong></strong><label>Sibling student code<input name="code" required autocomplete="username" style="display:block;width:100%;box-sizing:border-box;padding:10px;margin-top:5px;border-radius:8px;border:1px solid var(--border-color);background:var(--bg-primary);color:var(--text-primary);"></label><label>Sibling password<input name="password" type="password" required autocomplete="current-password" style="display:block;width:100%;box-sizing:border-box;padding:10px;margin-top:5px;border-radius:8px;border:1px solid var(--border-color);background:var(--bg-primary);color:var(--text-primary);"></label><p data-switch-message role="status" style="margin:0;color:var(--text-secondary);font-size:.85rem;"></p><div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn" type="submit">Verify & switch</button><button class="btn" type="button" data-switch-cancel>Cancel</button></div>';
+    panel.className = "form-stack section";
+    panel.innerHTML = '<h3></h3><label class="field"><span>Sibling student code</span><input name="code" required autocomplete="username"></label><label class="field"><span>Sibling password</span><input name="password" type="password" required autocomplete="current-password"></label><p data-switch-message role="status" class="msg"></p><div class="form-actions"><button class="btn btn-primary" type="submit">Verify and switch</button><button class="btn" type="button" data-switch-cancel>Cancel</button></div>';
     panel.addEventListener("submit", async event => {
       event.preventDefault();
       const code = String(panel.elements.code.value || "").trim().toUpperCase();
@@ -292,10 +312,10 @@ function NEXORAOpenSiblingSwitch(sibling) {
       panel.reset();
       panel.remove();
     });
-    section.append(panel);
+    (section.querySelector(".dialog-body") || section).append(panel);
   }
   panel.dataset.targetStudentId = String(sibling.student_id);
-  panel.querySelector("strong").textContent = "Switch to " + (sibling.student_name || "sibling");
+  panel.querySelector("h3").textContent = "Switch to " + (sibling.student_name || "sibling");
   panel.elements.code.value = "";
   panel.elements.password.value = "";
   panel.querySelector("[data-switch-message]").textContent = "Enter this linked sibling's credentials to switch accounts.";

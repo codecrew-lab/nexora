@@ -106,7 +106,7 @@
   // getContext() must return { role: 'student' | 'parent', code } or null when not signed in.
   function mount(container, getContext) {
     if (!container) return;
-    container.innerHTML = '<p data-push-status style="margin:0 0 10px;color:var(--text-secondary);font-size:.88rem;line-height:1.5;">Checking notifications…</p><button type="button" class="btn" data-push-toggle hidden></button>';
+    container.innerHTML = '<p data-push-status class="msg">Checking notifications…</p><button type="button" class="btn btn-sm" data-push-toggle hidden></button>';
     const status = container.querySelector('[data-push-status]');
     const button = container.querySelector('[data-push-toggle]');
 
@@ -117,13 +117,14 @@
       if (reason) { status.textContent = reason; button.hidden = true; return; }
       const on = await isEnabled(ctx.role, ctx.code).catch(() => false);
       status.textContent = on
-        ? '✅ Notifications are on for this device.'
+        ? 'Notifications are on for this device.'
         : (ctx.role === 'parent'
             ? 'Get alerts for attendance, new homework and marks.'
             : 'Get alerts for new assignments, marks and messages from your teacher.');
       button.hidden = false;
       button.disabled = false;
-      button.textContent = on ? 'Turn off notifications' : '🔔 Turn on notifications';
+      button.textContent = on ? 'Turn off' : 'Turn on notifications';
+      button.classList.toggle('btn-primary', !on);
       button.dataset.on = on ? 'true' : 'false';
     }
 

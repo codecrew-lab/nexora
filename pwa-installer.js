@@ -7,7 +7,7 @@
   if ('serviceWorker' in navigator && !insideAndroidApp) {
     window.addEventListener('load', async () => {
       try {
-        const registration = await navigator.serviceWorker.register('./sw.js?v=37', {
+        const registration = await navigator.serviceWorker.register('./sw.js?v=38', {
           updateViaCache: 'none'
         });
 
@@ -45,30 +45,12 @@
     btn.id = 'pwaInstallBtn';
     btn.className = 'btn pwa-install-btn';
     btn.type = 'button';
-    btn.setAttribute('aria-label', 'Install NEXORA Application');
-    btn.innerHTML = '📲 Install App';
-    btn.style.cssText = `
-      background: linear-gradient(135deg, var(--accent-primary, #8b5cf6), var(--accent-blue, #0284c7));
-      color: #ffffff;
-      font-weight: 700;
-      border: none;
-      padding: 8px 16px;
-      border-radius: 99px;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      box-shadow: 0 4px 14px rgba(139, 92, 246, 0.4);
-      transition: transform 0.2s ease, box-shadow 0.2s ease;
-      font-size: 0.88rem;
-    `;
-
-    btn.addEventListener('mouseenter', () => { btn.style.transform = 'translateY(-2px)'; });
-    btn.addEventListener('mouseleave', () => { btn.style.transform = 'translateY(0)'; });
+    btn.setAttribute('aria-label', 'Install the NEXORA app');
+    btn.textContent = 'Install app';
 
     btn.addEventListener('click', async () => {
       if (!deferredPrompt) {
-        alert('To install NEXORA on your device, tap your browser menu (⋮ or Share) and select "Add to Home Screen" or "Install App".');
+        alert('To install NEXORA, open your browser menu (⋮ or Share) and choose "Add to Home Screen" or "Install app".');
         return;
       }
       deferredPrompt.prompt();
@@ -80,12 +62,12 @@
       deferredPrompt = null;
     });
 
-    const headerBar = document.querySelector('.header-bar');
+    const headerBar = document.querySelector('.topbar-actions') || document.querySelector('.header-bar');
     if (headerBar) {
-      headerBar.appendChild(btn);
+      headerBar.prepend(btn);
     } else {
       const floatWrap = document.createElement('div');
-      floatWrap.style.cssText = 'position:fixed;bottom:20px;right:20px;z-index:9999;';
+      floatWrap.style.cssText = 'position:fixed;bottom:64px;right:14px;z-index:50;';
       floatWrap.appendChild(btn);
       document.body.appendChild(floatWrap);
     }

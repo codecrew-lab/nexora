@@ -3,157 +3,162 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#101426">
-  <title>NEXORA — Smart Timetable</title>
+  <title>Timetable · NEXORA</title>
   <link rel="manifest" href="manifest.json">
-  <link rel="stylesheet" href="style.css?v=20261114-timetable1">
+  <script>(function(){var t;try{t=localStorage.getItem('auraway_theme')}catch(e){}document.documentElement.setAttribute('data-theme',t==='light'||t==='dark'?t:(window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'))})();</script>
+  <link rel="stylesheet" href="style.css?v=20261129">
   <script src="pwa-installer.js" defer></script>
   <script src="portal-switcher.js" defer></script>
   <script src="nexora-api.js"></script>
   <script src="student-auth.js" defer></script>
   <style>
-    .tt-page{max-width:1180px;margin:0 auto} #addTopButton{display:none!important} .tt-page>section[aria-labelledby="ttFormHeading"],#editOverlay{display:none!important}
-    .tt-header{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:20px}
-    .tt-header h1{margin:0;font-size:clamp(1.45rem,3vw,2rem);letter-spacing:-.035em}
-    .tt-muted{color:var(--text-secondary);font-size:.9rem;margin:5px 0 0}
-    .tt-actions{display:flex;gap:8px;flex-wrap:wrap}
-    .tt-panel{padding:18px;margin-bottom:18px}
-    .tt-form{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;align-items:end}
-    .tt-field{display:grid;gap:6px;min-width:0}
-    .tt-field label{font-size:.78rem;font-weight:650;color:var(--text-secondary)}
-    .tt-field input,.tt-field select{width:100%;min-width:0}
-    .tt-wide{grid-column:span 2}
-    .tt-primary{border:0}
-    .tt-secondary{background:transparent;color:var(--text-primary);border:1px solid var(--border-color);box-shadow:none}
-    .tt-week{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-    .tt-day{min-width:0;padding:14px;border:1px solid var(--border-color);border-radius:15px;background:var(--bg-primary)}
-    .tt-day.is-today{border-color:var(--accent-primary);box-shadow:inset 0 0 0 1px var(--accent-primary)}
-    .tt-day-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
-    .tt-day-head h3{font-size:.98rem;margin:0}
-    .tt-today-tag{font-size:.68rem;color:var(--accent-hover);font-weight:750}
-    .tt-slot{display:flex;gap:10px;align-items:flex-start;padding:10px;margin-top:8px;border:1px solid var(--border-color);border-radius:11px;background:var(--bg-card);min-width:0}
-    .tt-slot-time{flex:0 0 94px;font-size:.76rem;font-weight:750;color:var(--accent-hover);line-height:1.4}
-    .tt-slot-main{min-width:0;flex:1}
-    .tt-slot-title{font-size:.88rem;font-weight:700;overflow-wrap:anywhere}
-    .tt-slot-meta{font-size:.74rem;color:var(--text-secondary);margin-top:3px;overflow-wrap:anywhere}
-    .tt-slot-actions{display:flex;gap:5px;flex-wrap:wrap;margin-top:7px}
-    .tt-mini{padding:5px 8px;min-height:30px;font-size:.72rem;border-radius:8px}
-    .tt-empty{font-size:.82rem;color:var(--text-secondary);padding:8px 2px}
-    .tt-day[hidden]{display:none}
-    .tt-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px}
-    .tt-filter{display:flex;gap:6px;flex-wrap:wrap}
-    .tt-filter button{min-height:34px;padding:6px 10px;font-size:.76rem;background:transparent;color:var(--text-secondary);border:1px solid var(--border-color);border-radius:9px}
-    .tt-filter button[aria-pressed="true"]{background:rgba(139,92,246,.15);color:var(--text-primary);border-color:var(--accent-primary)}
-    .tt-status{min-height:1.2em;font-size:.8rem;color:var(--text-secondary);margin:10px 0 0}
-    .tt-overlay{position:fixed;inset:0;z-index:12000;background:rgba(2,6,23,.66);display:grid;place-items:center;padding:16px}
-    .tt-dialog{width:min(100%,520px);max-height:min(90dvh,720px);overflow:auto;background:var(--bg-primary);border:1px solid var(--border-color);border-radius:18px;padding:18px;box-shadow:var(--shadow)}
-    .tt-dialog h2{margin:0 0 14px;font-size:1.15rem}
-    .tt-dialog .tt-form{grid-template-columns:repeat(2,minmax(0,1fr))}
-    .tt-dialog[hidden],.tt-overlay[hidden]{display:none}
-    @media(max-width:760px){.tt-form{grid-template-columns:repeat(2,minmax(0,1fr))}.tt-week{grid-template-columns:1fr}.tt-panel{padding:15px}}
-    @media(max-width:420px){.tt-form,.tt-dialog .tt-form{grid-template-columns:1fr}.tt-wide{grid-column:auto}.tt-slot{gap:7px;padding:9px}.tt-slot-time{flex-basis:82px;font-size:.72rem}.tt-header .tt-actions{width:100%}.tt-header .tt-actions .btn{flex:1}}
-    @media(prefers-reduced-motion:reduce){.tt-slot,.tt-day{transition:none!important}}
+    .tt-week { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 1px; background: var(--line); flex: 1 1 auto; min-height: 0; border-top: 1px solid var(--line); }
+    .tt-day { background: var(--bg); display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+    .tt-day-head { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; padding: 10px 12px 8px; border-bottom: 1px solid var(--line); }
+    .tt-day.is-today .tt-day-head { box-shadow: inset 0 2px 0 var(--accent); }
+    .tt-day.is-today .tt-day-head h3 { color: var(--accent); }
+    .tt-today-tag { font-size: 11.5px; color: var(--accent); }
+    .tt-slots { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 0 12px; }
+    .tt-slot { padding: 9px 0; border-bottom: 1px solid var(--line); }
+    .tt-slot:last-child { border-bottom: 0; }
+    .tt-slot-time { font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+    .tt-slot-title { font-weight: 550; margin-top: 1px; overflow-wrap: anywhere; }
+    .tt-slot-meta { font-size: 12px; color: var(--text-3); overflow-wrap: anywhere; }
+    .tt-slot.is-break .tt-slot-title { color: var(--text-2); font-weight: 450; }
+    .tt-empty { padding: 10px 0; font-size: 12.5px; color: var(--text-3); }
+    @media (max-width: 1023px) { .tt-week { grid-auto-flow: row; grid-auto-columns: auto; } .tt-slots { overflow: visible; } }
   </style>
 </head>
-<body class="NEXORA-student-portal">
+<body class="app">
   <div class="app-container">
     <button type="button" class="menu-toggle" id="menuToggle" aria-label="Open navigation menu" aria-controls="aurawaySidebar" aria-expanded="false"><span></span><span></span><span></span></button>
     <div class="menu-backdrop" id="menuBackdrop" hidden></div>
     <sidebar id="aurawaySidebar" aria-label="Main navigation">
-      <div class="logo-area" style="display:flex;align-items:center;gap:8px;"><img class="nexora-app-logo" src="pwa-icon.png" width="28" height="28" alt="NEXORA" style="border-radius:7px;object-fit:cover;"><span class="logo-text">NEXORA</span></div>
-      <ul class="nav-links" id="aurawayNavLinks">
-        <li><a href="index.html">📊 Dashboard</a></li><li><a href="planner.html">📅 Study Planner</a></li><li><a href="timetable.html">🗓️ Timetable</a></li><li><a href="exam.html">🎯 Exams</a></li><li><a href="marks.html">📈 Marks Manager</a></li><li><a href="attendance.html">📋 Attendance</a></li><li><a href="classroom.html">🎓 Classroom</a></li><li><a href="settings.html">⚙️ Settings</a></li>
-      </ul>
-      <button class="btn" id="themeToggle" style="margin-top:auto">Switch theme</button>
-    </sidebar>
-    <main>
-      <div class="tt-page">
-        <header class="tt-header">
-          <div><h1>School Timetable</h1><p class="tt-muted">The latest timetable published by your teacher.</p></div>
-          <div class="tt-actions"><button class="btn tt-secondary" id="todayButton" type="button">Go to today</button></div>
-        </header>
-        <section class="card tt-panel" aria-labelledby="ttFormHeading">
-          <h2 id="ttFormHeading" style="font-size:1rem;margin:0 0 12px">Add a period</h2>
-          <form id="periodForm" class="tt-form">
-            <div class="tt-field"><label for="periodDay">Day</label><select id="periodDay" required><option>Monday</option><option>Tuesday</option><option>Wednesday</option><option>Thursday</option><option>Friday</option><option>Saturday</option><option>Sunday</option></select></div>
-            <div class="tt-field"><label for="periodType">Type</label><select id="periodType"><option value="class">Class</option><option value="study">Study</option><option value="break">Break</option><option value="other">Other</option></select></div>
-            <div class="tt-field"><label for="periodTitle">Subject / activity</label><input id="periodTitle" maxlength="80" placeholder="e.g. Mathematics" required></div>
-            <div class="tt-field"><label for="periodRoom">Room (optional)</label><input id="periodRoom" maxlength="50" placeholder="e.g. Room 4"></div>
-            <div class="tt-field"><label for="periodStart">Start</label><input id="periodStart" type="time" value="09:00" required></div>
-            <div class="tt-field"><label for="periodEnd">End</label><input id="periodEnd" type="time" value="09:45" required></div>
-            <div class="tt-field tt-wide"><label for="periodNote">Note (optional)</label><input id="periodNote" maxlength="140" placeholder="Bring notebook, assignment due…"></div>
-            <div class="tt-field"><button class="btn tt-primary" type="submit" id="savePeriodButton">Add to timetable</button></div>
-          </form>
-          <p id="ttFormStatus" class="tt-status" role="status" aria-live="polite"></p>
-        </section>
-        <section class="card tt-panel" aria-labelledby="weekHeading">
-          <div class="tt-toolbar"><div><h2 id="weekHeading" style="font-size:1rem;margin:0">Weekly overview</h2><p class="tt-muted" id="weekSummary">Loading your week…</p></div>
-            <div class="tt-filter" role="group" aria-label="Filter timetable"><button type="button" data-filter="all" aria-pressed="true">All days</button><button type="button" data-filter="today" aria-pressed="false">Today</button><button type="button" data-filter="weekdays" aria-pressed="false">Weekdays</button></div>
-          </div>
-          <div id="weekGrid" class="tt-week"></div>
-          <p class="tt-status">Read-only view · Your teacher manages the shared school timetable.</p>
-        </section>
+      <div class="brand"><img src="pwa-icon.svg" alt="" width="24" height="24"><span>NEXORA</span><small>Student</small></div>
+      <nav class="nav" aria-label="Student portal">
+        <ul class="nav-links"><li><a href="index.html">Dashboard</a></li></ul>
+        <p class="nav-label">Learn</p>
+        <ul class="nav-links">
+          <li><a href="classroom.html">Classroom</a></li>
+          <li><a href="timetable.html">Timetable</a></li>
+          <li><a href="planner.html">Study planner</a></li>
+          <li><a href="exam.html">Exams</a></li>
+          <li><a href="quiz.html">Daily quiz</a></li>
+        </ul>
+        <p class="nav-label">Records</p>
+        <ul class="nav-links">
+          <li><a href="attendance.html">Attendance</a></li>
+          <li><a href="marks.html">Marks</a></li>
+          <li><a href="analytics.html">Analytics</a></li>
+        </ul>
+      </nav>
+      <div class="sidebar-foot">
+        <a class="nav-foot-link" href="settings.html">Settings</a>
+        <button type="button" class="btn btn-ghost" id="themeToggle">Dark mode</button>
+        <div id="portalSwitcherSlot"></div>
       </div>
+    </sidebar>
+
+    <main class="app-main">
+      <header class="topbar header-bar">
+        <div class="topbar-title"><h1 id="weekHeading">Timetable</h1><span class="sub" id="weekSummary">Loading your week…</span></div>
+        <div class="topbar-actions">
+          <div class="segmented tt-filter" role="group" aria-label="Show days">
+            <button type="button" data-filter="all" aria-pressed="true">Week</button>
+            <button type="button" data-filter="weekdays" aria-pressed="false">Weekdays</button>
+            <button type="button" data-filter="today" aria-pressed="false" id="todayButton">Today</button>
+          </div>
+        </div>
+      </header>
+      <div id="weekGrid" class="tt-week" aria-labelledby="weekHeading"></div>
     </main>
   </div>
-  <div class="tt-overlay" id="editOverlay" hidden>
-    <section class="tt-dialog" role="dialog" aria-modal="true" aria-labelledby="editHeading">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h2 id="editHeading">Edit period</h2><button class="btn tt-secondary tt-mini" id="closeEdit" type="button" aria-label="Close">✕</button></div>
-      <form id="editForm" class="tt-form">
-        <input type="hidden" id="editId">
-        <div class="tt-field"><label for="editDay">Day</label><select id="editDay"><option>Monday</option><option>Tuesday</option><option>Wednesday</option><option>Thursday</option><option>Friday</option><option>Saturday</option><option>Sunday</option></select></div>
-        <div class="tt-field"><label for="editType">Type</label><select id="editType"><option value="class">Class</option><option value="study">Study</option><option value="break">Break</option><option value="other">Other</option></select></div>
-        <div class="tt-field tt-wide"><label for="editTitle">Subject / activity</label><input id="editTitle" maxlength="80" required></div>
-        <div class="tt-field"><label for="editRoom">Room</label><input id="editRoom" maxlength="50"></div>
-        <div class="tt-field"><label for="editStart">Start</label><input id="editStart" type="time" required></div>
-        <div class="tt-field"><label for="editEnd">End</label><input id="editEnd" type="time" required></div>
-        <div class="tt-field tt-wide"><label for="editNote">Note</label><input id="editNote" maxlength="140"></div>
-        <div class="tt-field tt-wide"><button class="btn tt-primary" type="submit">Save changes</button></div>
-      </form>
-      <p id="editStatus" class="tt-status" role="status"></p>
-    </section>
-  </div>
   <script>
-    const html=document.documentElement;
-    html.setAttribute('data-theme',localStorage.getItem('auraway_theme')||'dark');
-    document.getElementById('themeToggle').addEventListener('click',()=>{const next=html.getAttribute('data-theme')==='dark'?'light':'dark';html.setAttribute('data-theme',next);localStorage.setItem('auraway_theme',next)});
-    const days=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
-    const today=days[(new Date().getDay()+6)%7];
-    const root=document.getElementById('weekGrid');
-    function displayTime(value){if(!value)return '';const [h,m]=String(value).slice(0,5).split(':').map(Number);return (h%12||12)+':'+String(m).padStart(2,'0')+(h>=12?' PM':' AM')}
-    function render(rows){
+    const days = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+    const today = days[(new Date().getDay() + 6) % 7];
+    const root = document.getElementById('weekGrid');
+    let rows = [];
+    function displayTime(value) {
+      if (!value) return '';
+      const [h, m] = String(value).slice(0, 5).split(':').map(Number);
+      return (h % 12 || 12) + ':' + String(m).padStart(2, '0') + (h >= 12 ? ' pm' : ' am');
+    }
+    function render() {
       root.replaceChildren();
-      const list=Array.isArray(rows)?rows:[];
-      document.getElementById('weekSummary').textContent=list.length+' '+(list.length===1?'period':'periods')+' published · '+today+' is highlighted';
-      days.forEach(day=>{
-        const card=document.createElement('article');card.className='tt-day'+(day===today?' is-today':'');
-        const head=document.createElement('div');head.className='tt-day-head';
-        const h=document.createElement('h3');h.textContent=day;head.append(h);
-        if(day===today){const tag=document.createElement('span');tag.className='tt-today-tag';tag.textContent='TODAY';head.append(tag)}
-        card.append(head);
-        const slots=list.filter(s=>s.day_of_week===day).sort((a,b)=>String(a.start_time).localeCompare(String(b.start_time)));
-        if(!slots.length){const empty=document.createElement('p');empty.className='tt-empty';empty.textContent='No periods published.';card.append(empty)}
-        slots.forEach(slot=>{
-          const item=document.createElement('div');item.className='tt-slot';
-          const time=document.createElement('div');time.className='tt-slot-time';time.textContent=displayTime(slot.start_time)+' – '+displayTime(slot.end_time);
-          const main=document.createElement('div');main.className='tt-slot-main';
-          const title=document.createElement('div');title.className='tt-slot-title';title.textContent=slot.title;
-          const meta=document.createElement('div');meta.className='tt-slot-meta';meta.textContent=[({class:'Class',study:'Study',break:'Break',other:'Other'}[slot.period_type]||'Period'),slot.room,slot.note].filter(Boolean).join(' · ');
-          main.append(title,meta);item.append(time,main);card.append(item);
+      document.getElementById('weekSummary').textContent = rows.length
+        ? rows.length + (rows.length === 1 ? ' period' : ' periods') + ' published by your teacher · read only'
+        : 'Your teacher has not published a timetable yet';
+      // Hide the weekend when nothing is scheduled on it.
+      const weekendUsed = rows.some(s => s.day_of_week === 'Saturday' || s.day_of_week === 'Sunday');
+      days.forEach(day => {
+        const column = document.createElement('section');
+        column.className = 'tt-day' + (day === today ? ' is-today' : '');
+        column.dataset.day = day;
+        column.dataset.weekend = String(day === 'Saturday' || day === 'Sunday');
+        if (!weekendUsed && column.dataset.weekend === 'true' && day !== today) column.dataset.optional = 'true';
+        const head = document.createElement('div');
+        head.className = 'tt-day-head';
+        const h = document.createElement('h3');
+        h.textContent = day;
+        head.append(h);
+        if (day === today) {
+          const tag = document.createElement('span');
+          tag.className = 'tt-today-tag';
+          tag.textContent = 'Today';
+          head.append(tag);
+        }
+        const list = document.createElement('div');
+        list.className = 'tt-slots';
+        const slots = rows.filter(s => s.day_of_week === day).sort((a, b) => String(a.start_time).localeCompare(String(b.start_time)));
+        if (!slots.length) {
+          const empty = document.createElement('p');
+          empty.className = 'tt-empty';
+          empty.textContent = 'Nothing scheduled';
+          list.append(empty);
+        }
+        slots.forEach(slot => {
+          const item = document.createElement('div');
+          item.className = 'tt-slot' + (slot.period_type === 'break' ? ' is-break' : '');
+          const time = document.createElement('div');
+          time.className = 'tt-slot-time';
+          time.textContent = displayTime(slot.start_time) + ' – ' + displayTime(slot.end_time);
+          const title = document.createElement('div');
+          title.className = 'tt-slot-title';
+          title.textContent = slot.title;
+          const meta = document.createElement('div');
+          meta.className = 'tt-slot-meta';
+          const typeLabel = { study: 'Study', other: 'Other' }[slot.period_type] || '';
+          meta.textContent = [typeLabel, slot.room, slot.note].filter(Boolean).join(' · ');
+          item.append(time, title);
+          if (meta.textContent) item.append(meta);
+          list.append(item);
         });
-        root.append(card);
+        column.append(head, list);
+        root.append(column);
       });
-      applyFilter(document.querySelector('.tt-filter button[aria-pressed="true"]')?.dataset.filter||'all');
+      applyFilter(document.querySelector('.tt-filter button[aria-pressed="true"]')?.dataset.filter || 'all');
     }
-    function applyFilter(filter){document.querySelectorAll('.tt-day').forEach(card=>{const d=card.dataset.day;card.hidden=filter==='today'?d!==today:filter==='weekdays'?['Saturday','Sunday'].includes(d):false});document.querySelectorAll('.tt-filter button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.filter===filter)))}
-    document.querySelectorAll('.tt-filter button').forEach(b=>b.addEventListener('click',()=>applyFilter(b.dataset.filter)));
-    document.getElementById('todayButton').addEventListener('click',()=>{applyFilter('today');document.querySelector('.tt-day.is-today')?.scrollIntoView({behavior:'smooth',block:'start'})});
-    async function loadSharedTimetable(){
-      const {data,error}=await nexoraClient.from('pulse_timetable').select('id,day_of_week,period_type,title,start_time,end_time,room,note').order('start_time');
-      if(error){document.getElementById('weekSummary').textContent='Could not load the shared timetable. Please refresh.';console.error('Timetable load failed',error);return}
-      render(data||[]);
+    function applyFilter(filter) {
+      document.querySelectorAll('.tt-day').forEach(column => {
+        const d = column.dataset.day;
+        column.hidden = filter === 'today' ? d !== today
+          : filter === 'weekdays' ? column.dataset.weekend === 'true'
+          : column.dataset.optional === 'true';
+      });
+      document.querySelectorAll('.tt-filter button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.filter === filter)));
     }
-    window.addEventListener('NEXORAStudentReady',loadSharedTimetable,{once:true});
+    document.querySelectorAll('.tt-filter button').forEach(b => b.addEventListener('click', () => applyFilter(b.dataset.filter)));
+    async function loadSharedTimetable() {
+      const { data, error } = await nexoraClient.from('pulse_timetable').select('id,day_of_week,period_type,title,start_time,end_time,room,note').order('start_time');
+      if (error) {
+        document.getElementById('weekSummary').textContent = 'Could not load the timetable. Please refresh.';
+        console.error('Timetable load failed', error);
+        return;
+      }
+      rows = data || [];
+      render();
+    }
+    window.addEventListener('NEXORAStudentReady', loadSharedTimetable, { once: true });
   </script>
   <script src="navigation.js" defer></script>
   <script src="back-navigation.js" defer></script>

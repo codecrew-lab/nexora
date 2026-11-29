@@ -61,7 +61,7 @@
     const box = $('rfidMessage');
     if (!box) return;
     box.textContent = text;
-    box.style.color = tone === 'error' ? '#ef4444' : tone === 'success' ? '#10b981' : 'var(--text-secondary)';
+    box.dataset.tone = tone === 'error' || tone === 'success' ? tone : '';
   }
 
   function isMissingSetup(error) {
@@ -187,7 +187,7 @@
     for (const scan of scans.slice(0, 40)) {
       const student = studentsById.get(scan.student_id);
       const label = scan.result === 'unregistered_card' ? 'Unknown card ' + scan.card_uid : studentLabel(student);
-      const badges = node('span', { style: 'display:flex;gap:6px;flex-wrap:wrap;' });
+      const badges = node('span', { className: 'row-side' });
       if (scan.result === 'present_marked') badges.append(badge('Marked present', 'green'));
       if (scan.result === 'already_marked') badges.append(badge('Repeat tap', 'grey'));
       if (scan.result === 'unregistered_card') badges.append(badge('Not registered', 'amber'));
@@ -221,16 +221,17 @@
       return;
     }
     for (const entry of byUid.values()) {
-      const select = node('select', { className: 'input-field', style: 'max-width:260px;' });
+      const select = node('select', { className: 'input-field' });
+      select.setAttribute('aria-label', 'Student for card ' + entry.uid);
       studentOptions(select, 'Assign to student…');
-      const button = node('button', { className: 'btn', type: 'button', text: 'Assign', style: 'padding:8px 12px;' });
+      const button = node('button', { className: 'btn btn-sm btn-primary', type: 'button', text: 'Assign' });
       button.addEventListener('click', () => assignCard(entry.uid, Number(select.value), button));
       box.append(node('div', { className: 'rfid-row' }, [
         node('div', {}, [
           node('strong', { className: 'rfid-uid', text: entry.uid }),
           node('small', { className: 'rfid-muted rfid-block', text: 'Last tapped ' + relativeTime(entry.last) + ' at ' + entry.device + ' · ' + entry.taps + (entry.taps === 1 ? ' tap' : ' taps') })
         ]),
-        node('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;align-items:center;' }, [select, button])
+        node('div', { className: 'row-side' }, [select, button])
       ]));
     }
   }
@@ -252,9 +253,8 @@
     for (const card of rows) {
       const student = studentsById.get(card.student_id);
       const button = node('button', {
-        className: 'btn', type: 'button',
-        text: card.active ? 'Deactivate' : 'Reactivate',
-        style: 'padding:6px 10px;font-size:.8rem;' + (card.active ? 'background:#b91c1c;' : '')
+        className: 'btn btn-sm' + (card.active ? ' btn-danger' : ''), type: 'button',
+        text: card.active ? 'Deactivate' : 'Reactivate'
       });
       button.addEventListener('click', () => setCardActive(card, !card.active, button));
       list.append(node('div', { className: 'rfid-row' + (card.active ? '' : ' rfid-inactive') }, [
@@ -262,7 +262,7 @@
           node('strong', { text: studentLabel(student) }),
           node('small', { className: 'rfid-muted rfid-block rfid-uid', text: card.card_uid })
         ]),
-        node('div', { style: 'display:flex;gap:8px;align-items:center;' }, [
+        node('div', { className: 'row-side' }, [
           badge(card.active ? 'Active' : 'Inactive', card.active ? 'green' : 'grey'),
           button
         ])

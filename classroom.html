@@ -3,156 +3,165 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>NEXORA — Student Classroom</title>
-  <link rel="stylesheet" href="style.css">
+  <title>Classroom · NEXORA</title>
+  <script>(function(){var t;try{t=localStorage.getItem('auraway_theme')}catch(e){}document.documentElement.setAttribute('data-theme',t==='light'||t==='dark'?t:(window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'))})();</script>
+  <link rel="stylesheet" href="style.css?v=20261129">
   <script src="nexora-api.js"></script>
   <script src="student-auth.js"></script>
-  <style>
-    .classroom-card { background: var(--bg-primary); border: 1px solid var(--border-color); border-radius: var(--radius); padding: 16px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
-    .input-field { background: var(--bg-card); border: 1px solid var(--border-color); color: var(--text-primary); padding: 10px 14px; border-radius: var(--radius); font-size: 0.95rem; width: 100%; }
-  </style>
   <script src="portal-switcher.js" defer></script>
+  <style>
+    .class-split { grid-template-columns: minmax(0, 1.6fr) minmax(300px, 1fr); grid-auto-flow: row; }
+    .classroom-card.done .row-title { text-decoration: line-through; color: var(--text-3); }
+    .teacher-note { white-space: pre-wrap; overflow-wrap: anywhere; }
+    @media (max-width: 1023px) { .class-split { grid-template-columns: minmax(0, 1fr); } }
+  </style>
 </head>
-<body>
+<body class="app">
   <div class="app-container">
-  <button type="button" class="menu-toggle" id="menuToggle" aria-label="Open navigation menu" aria-controls="aurawaySidebar" aria-expanded="false"><span></span><span></span><span></span></button>
-  <div class="menu-backdrop" id="menuBackdrop" hidden></div>
+    <button type="button" class="menu-toggle" id="menuToggle" aria-label="Open navigation menu" aria-controls="aurawaySidebar" aria-expanded="false"><span></span><span></span><span></span></button>
+    <div class="menu-backdrop" id="menuBackdrop" hidden></div>
     <sidebar id="aurawaySidebar" aria-label="Main navigation">
-      <div class="logo-area" style="display:flex;align-items:center;gap:8px;"><img class="nexora-app-logo" src="pwa-icon.png" width="28" height="28" alt="NEXORA" style="border-radius:7px;object-fit:cover;"><span class="logo-text">NEXORA</span></div>
-      <ul class="nav-links" id="aurawayNavLinks">
-        <li><a href="index.html">📊 Dashboard</a></li>
-        <li><a href="planner.html">📅 Study Planner</a></li>
-        <li><a href="timetable.html">🗓️ Timetable</a></li>
-        <li><a href="exam.html">🎯 Exams</a></li>
-        <li><a href="marks.html">📈 Marks Manager</a></li>
-        <li><a href="attendance.html">📋 Attendance</a></li>
-        <li><a href="classroom.html">🎓 Classroom</a></li>
-        <li><a href="settings.html">⚙️ Settings</a></li>
-      </ul>
-      <button class="btn" style="margin-top: auto; background: #ef4444;" onclick="studentLogout()">Logout</button>
+      <div class="brand"><img src="pwa-icon.svg" alt="" width="24" height="24"><span>NEXORA</span><small>Student</small></div>
+      <nav class="nav" aria-label="Student portal">
+        <ul class="nav-links"><li><a href="index.html">Dashboard</a></li></ul>
+        <p class="nav-label">Learn</p>
+        <ul class="nav-links">
+          <li><a href="classroom.html">Classroom</a></li>
+          <li><a href="timetable.html">Timetable</a></li>
+          <li><a href="planner.html">Study planner</a></li>
+          <li><a href="exam.html">Exams</a></li>
+          <li><a href="quiz.html">Daily quiz</a></li>
+        </ul>
+        <p class="nav-label">Records</p>
+        <ul class="nav-links">
+          <li><a href="attendance.html">Attendance</a></li>
+          <li><a href="marks.html">Marks</a></li>
+          <li><a href="analytics.html">Analytics</a></li>
+        </ul>
+      </nav>
+      <div class="sidebar-foot">
+        <a class="nav-foot-link" href="settings.html">Settings</a>
+        <button type="button" class="btn btn-ghost" id="themeToggle">Dark mode</button>
+        <div id="portalSwitcherSlot"></div>
+      </div>
     </sidebar>
 
-    <main>
-      <div class="header-bar">
-        <div class="welcome-title">
-          <h1 id="studentWelcomeName">Student Classroom 🎓</h1>
-          <p><span id="studentClassDisplay"></span> &bull; Code: <strong id="activeCodeDisplay" style="color: #10b981;"></strong></p>
-        </div>
-        <button class="btn" id="themeToggle">Theme</button>
-      </div>
+    <main class="app-main">
+      <header class="topbar header-bar">
+        <div class="topbar-title"><h1 id="studentWelcomeName">Classroom</h1><span class="sub"><span id="studentClassDisplay"></span> · Code <span id="activeCodeDisplay" class="mono"></span></span></div>
+        <div class="topbar-actions"></div>
+      </header>
 
-      <div class="grid-cards" style="grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); margin-bottom: 20px;">
-        <div class="card">
-          <h3>📩 Teacher's Request</h3>
-          <p id="studentTeacherReq" style="margin-top: 8px; color: var(--text-secondary);">--</p>
-        </div>
-        <div class="card">
-          <h3>🎯 Focus Area to Improve</h3>
-          <p id="studentImproveNote" style="margin-top: 8px; color: var(--text-secondary);">--</p>
-        </div>
-      </div>
+      <div class="split class-split">
+        <section class="pane" aria-labelledby="assignmentsTitle">
+          <div class="pane-head">
+            <h2 id="assignmentsTitle">Assignments <span class="sub" id="assignmentsCount"></span></h2>
+            <div class="segmented" role="group" aria-label="Show assignments">
+              <button type="button" data-filter="open" aria-pressed="true">To do</button>
+              <button type="button" data-filter="all" aria-pressed="false">All</button>
+            </div>
+          </div>
+          <div class="pane-body" id="assignmentsList"><p class="empty">Loading assignments…</p></div>
+        </section>
 
-      <div class="card" style="margin-bottom: 20px;">
-        <h3>✍️ Send Status / Note to Teacher</h3>
-        <p style="font-size: 0.8rem; color: var(--text-secondary);">Any update you submit here appears live on your teacher's dashboard.</p>
-        <div style="display: flex; gap: 8px; margin-top: 8px;">
-          <input type="text" id="studentUpdateNote" class="input-field" placeholder="e.g. Finished Chapter 4 revision or need help with Q3">
-          <button class="btn" onclick="sendNoteToTeacher()">Send</button>
-        </div>
-      </div>
-
-      <div class="card">
-        <h3>📚 Your Cloud Assignments</h3>
-        <div id="assignmentsList" style="margin-top: 14px;">
-          <p style="color: var(--text-secondary);">Loading assignments...</p>
-        </div>
+        <section class="pane" aria-label="From your teacher">
+          <div class="pane-body" style="padding-top:12px;">
+            <div class="section">
+              <h3>Teacher's request</h3>
+              <p id="studentTeacherReq" class="teacher-note muted">—</p>
+            </div>
+            <div class="section">
+              <h3>Focus area</h3>
+              <p id="studentImproveNote" class="teacher-note muted">—</p>
+            </div>
+            <form class="section form-stack" id="studentNoteForm">
+              <h3>Message your teacher</h3>
+              <label class="field"><span>Your update appears on your teacher's dashboard</span>
+                <textarea id="studentUpdateNote" rows="3" maxlength="500" placeholder="Finished chapter 4 revision. Need help with question 3."></textarea>
+              </label>
+              <div class="form-actions"><button class="btn btn-primary" type="submit">Send</button><span id="studentNoteStatus" class="msg" role="status"></span></div>
+            </form>
+          </div>
+        </section>
       </div>
     </main>
   </div>
 
   <script>
-    const html = document.documentElement;
-    html.setAttribute('data-theme', localStorage.getItem('auraway_theme') || 'dark');
-    document.getElementById('themeToggle').addEventListener('click', () => {
-      const next = html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-      html.setAttribute('data-theme', next);
-      localStorage.setItem('auraway_theme', next);
-    });
-
     let currentStudent = null;
     let currentAssignments = [];
+    let latestStatus = new Map();
+    let filter = 'open';
+
+    function el(tag, className, text) {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      if (text !== undefined) node.textContent = text;
+      return node;
+    }
+
+    function renderAssignments() {
+      const container = document.getElementById('assignmentsList');
+      const done = currentAssignments.filter(item => latestStatus.get(item.id) === 'Completed').length;
+      document.getElementById('assignmentsCount').textContent = currentAssignments.length ? done + ' of ' + currentAssignments.length + ' done' : '';
+      const shown = currentAssignments.filter(item => filter === 'all' || latestStatus.get(item.id) !== 'Completed');
+      if (!shown.length) {
+        container.replaceChildren(el('p', 'empty', currentAssignments.length ? 'Everything is done.' : 'No homework assigned right now.'));
+        return;
+      }
+      container.replaceChildren();
+      shown.forEach(item => {
+        const isDone = latestStatus.get(item.id) === 'Completed';
+        const row = el('div', 'classroom-card' + (isDone ? ' done' : ''));
+        const main = el('div', 'row-main');
+        main.append(el('div', 'row-title', item.title), el('span', 'row-meta', item.subject + ' · Due ' + item.due_date));
+        const side = el('div', 'row-side');
+        if (isDone) side.append(el('span', 'badge tone-ok', 'Done'));
+        const button = el('button', 'btn btn-sm' + (isDone ? ' btn-ghost' : ''), isDone ? 'Mark not done' : 'Mark done');
+        button.type = 'button';
+        button.addEventListener('click', () => toggleAssignmentStatus(item.id, !isDone, button));
+        side.append(button);
+        row.append(main, side);
+        container.append(row);
+      });
+    }
 
     async function initClassroom() {
       const student = window.NEXORA_CURRENT_STUDENT;
       const code = student?.student_code;
       if (!student || !code) return;
-
-      document.getElementById('activeCodeDisplay').textContent = code;
-
       currentStudent = student;
-
-      if (currentStudent) {
-        document.getElementById('studentWelcomeName').textContent = `Welcome, ${currentStudent.student_name} 👋`;
-        document.getElementById('studentClassDisplay').textContent = currentStudent.class_name;
-        document.getElementById('studentTeacherReq').textContent = currentStudent.teacher_request || 'No requests right now.';
-        document.getElementById('studentImproveNote').textContent = currentStudent.areas_to_improve || 'Keep up the great work!';
-      }
+      document.getElementById('activeCodeDisplay').textContent = code;
+      document.getElementById('studentWelcomeName').textContent = 'Classroom';
+      document.getElementById('studentClassDisplay').textContent = student.class_name || 'Class not set';
+      document.getElementById('studentTeacherReq').textContent = student.teacher_request || 'No requests right now.';
+      document.getElementById('studentImproveNote').textContent = student.areas_to_improve || 'Nothing noted yet.';
 
       const [{ data: hwData, error: homeworkError }, { data: doneData, error: statusError }] = await Promise.all([
         nexoraClient.from('assignments').select('*').order('due_date', { ascending: true }),
         nexoraClient.from('student_updates').select('assignment_id,status,updated_at').eq('student_code', code).order('updated_at', { ascending: false })
       ]);
-
-      const container = document.getElementById('assignmentsList');
       if (homeworkError || statusError) {
-        container.textContent = 'Could not load assignment status. Please refresh or contact your teacher.';
+        document.getElementById('assignmentsList').replaceChildren(el('p', 'empty', 'Could not load assignments. Refresh, or ask your teacher.'));
         return;
       }
-
       currentAssignments = (hwData || []).filter(item =>
         item.target_code === 'ALL' ||
         item.target_code === code ||
-        (currentStudent?.class_name && item.target_code === 'CLASS:' + currentStudent.class_name)
+        (student.class_name && item.target_code === 'CLASS:' + student.class_name)
       );
-      const latestStatus = new Map();
+      latestStatus = new Map();
       (doneData || []).forEach(update => {
         if (!latestStatus.has(update.assignment_id)) latestStatus.set(update.assignment_id, update.status);
       });
-      if (currentAssignments.length === 0) {
-        container.innerHTML = '<p style="color: var(--text-secondary);">No active homework assigned right now!</p>';
-        return;
-      }
-
-      container.innerHTML = '';
-      currentAssignments.forEach(item => {
-        const isDone = latestStatus.get(item.id) === 'Completed';
-        const div = document.createElement('div');
-        div.className = 'classroom-card';
-        const details = document.createElement('div');
-        const meta = document.createElement('span');
-        meta.style.cssText = 'font-size:.75rem;color:var(--accent-primary);font-weight:700;';
-        meta.textContent = `${item.subject} • Due: ${item.due_date}`;
-        const title = document.createElement('h4');
-        title.style.cssText = `font-size:1.05rem;margin-top:2px;${isDone ? 'text-decoration:line-through;opacity:.7;' : ''}`;
-        title.textContent = item.title;
-        details.append(meta, title);
-
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'btn';
-        button.style.cssText = 'padding:6px 12px;font-size:.8rem;';
-        button.textContent = isDone ? '↩ Mark Not Done' : '✓ Mark Done';
-        button.addEventListener('click', () => toggleAssignmentStatus(item.id, !isDone));
-        div.append(details, button);
-        container.appendChild(div);
-      });
+      renderAssignments();
     }
 
-    async function toggleAssignmentStatus(assignmentId, markDone) {
+    async function toggleAssignmentStatus(assignmentId, markDone, button) {
       if (!currentStudent) return;
       const assignment = currentAssignments.find(item => item.id === assignmentId);
       if (!assignment) return;
-
+      button.disabled = true;
       const { error } = await nexoraClient.from('student_updates').insert([{
         student_code: currentStudent.student_code,
         student_name: currentStudent.student_name,
@@ -160,25 +169,40 @@
         assignment_title: assignment.title,
         status: markDone ? 'Completed' : 'Not Completed'
       }]);
-      if (error) return alert('Could not update homework status: ' + error.message);
+      if (error) {
+        button.disabled = false;
+        button.textContent = 'Failed, try again';
+        return;
+      }
       await initClassroom();
     }
 
-    async function sendNoteToTeacher() {
-      const note = document.getElementById('studentUpdateNote').value.trim();
-      if (!note || !currentStudent) return alert('Please write a message first.');
-
+    document.getElementById('studentNoteForm').addEventListener('submit', async event => {
+      event.preventDefault();
+      const status = document.getElementById('studentNoteStatus');
+      const field = document.getElementById('studentUpdateNote');
+      const note = field.value.trim();
+      if (!note || !currentStudent) { status.dataset.tone = 'error'; status.textContent = 'Write a message first.'; return; }
+      const button = event.submitter;
+      if (button) button.disabled = true;
       const { error } = await nexoraClient.from('student_updates').insert([{
         student_code: currentStudent.student_code,
         student_name: currentStudent.student_name,
         status: 'Student Note',
         student_note: note
       }]);
+      if (button) button.disabled = false;
+      if (error) { status.dataset.tone = 'error'; status.textContent = 'Could not send: ' + error.message; return; }
+      field.value = '';
+      status.dataset.tone = 'success';
+      status.textContent = 'Sent to your teacher.';
+    });
 
-      if (error) return alert('Error: ' + error.message);
-      document.getElementById('studentUpdateNote').value = '';
-      alert('✅ Sent to your teacher!');
-    }
+    document.querySelectorAll('[data-filter]').forEach(button => button.addEventListener('click', () => {
+      filter = button.dataset.filter;
+      document.querySelectorAll('[data-filter]').forEach(b => b.setAttribute('aria-pressed', String(b === button)));
+      renderAssignments();
+    }));
 
     if (window.NEXORA_CURRENT_STUDENT) initClassroom();
     else window.addEventListener('NEXORAStudentReady', initClassroom, { once: true });

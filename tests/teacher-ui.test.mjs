@@ -164,7 +164,7 @@ console.log('RFID panel');
   const asha = tables.student_rfid_cards.filter(c => c.student_id === 1);
   check('replacing a card keeps one active per student', asha.filter(c => c.active).length === 1 && asha.find(c => c.active).card_uid === '11223344', asha);
   check('reused uid updated, not inserted (uid is unique)', !log.some(l => l.op === 'insert'), log.map(l => l.op));
-  check('no error shown', doc.getElementById('rfidMessage').style.color !== 'rgb(239, 68, 68)', doc.getElementById('rfidMessage').textContent);
+  check('no error shown', doc.getElementById('rfidMessage').dataset.tone !== 'error', doc.getElementById('rfidMessage').textContent);
 
   // Register form with messy UID input.
   doc.getElementById('rfidRegisterStudent').value = '2';

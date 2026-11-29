@@ -1,309 +1,213 @@
 ﻿<!DOCTYPE html>
 <html lang="en" data-theme="dark">
 <head>
-<script src="nexora-api.js"></script>
-<script src="student-auth.js"></script>
-<script src="push-notifications.js" defer></script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#101426">
-  <title>NEXORA — Student Productivity Dashboard</title>
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#111114" media="(prefers-color-scheme: dark)">
+  <title>Dashboard · NEXORA</title>
   <link rel="manifest" href="manifest.json">
-  <script>
-    // Set the saved theme before CSS is parsed so page navigation never flashes
-    // or appears to change the user's theme.
-    (function () {
-      try {
-        var savedTheme = localStorage.getItem('auraway_theme');
-        var theme = savedTheme === 'light' ? 'light' : 'dark';
-        document.documentElement.setAttribute('data-theme', theme);
-      } catch (error) {
-        document.documentElement.setAttribute('data-theme', 'dark');
-      }
-    })();
-  </script>
-  <link rel="stylesheet" href="style.css?v=20261114-nav2">
+  <script>(function(){var t;try{t=localStorage.getItem('auraway_theme')}catch(e){}document.documentElement.setAttribute('data-theme',t==='light'||t==='dark'?t:(window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'))})();</script>
+  <link rel="stylesheet" href="style.css?v=20261129">
+  <script src="nexora-api.js"></script>
+  <script src="student-auth.js"></script>
+  <script src="push-notifications.js" defer></script>
   <script src="pwa-installer.js" defer></script>
   <script src="portal-switcher.js" defer></script>
   <style>
-    .NEXORA-school-snapshot{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:0 0 24px}
-    .NEXORA-school-snapshot .snapshot-item{min-width:0;padding:14px 16px;border:1px solid var(--border-color);border-radius:12px;background:var(--bg-primary)}
-    .NEXORA-school-snapshot .snapshot-label{display:block;color:var(--text-secondary);font-size:.78rem;margin-bottom:6px}
-    .NEXORA-school-snapshot .snapshot-value{font-size:1.15rem;font-weight:750;overflow-wrap:anywhere}
-    .NEXORA-school-snapshot .snapshot-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
-    .NEXORA-school-snapshot .snapshot-link{color:var(--accent-primary);font-weight:650;text-decoration:none}
-    .NEXORA-school-snapshot .snapshot-link:hover{text-decoration:underline}
-      /* High-visibility exam countdown */
-    .NEXORA-exam-focus{position:relative;overflow:hidden;padding:clamp(20px,4vw,32px);border:1px solid rgba(99,102,241,.38);background:radial-gradient(ellipse at 88% 8%,rgba(99,102,241,.22),transparent 48%),linear-gradient(125deg,rgba(30,41,75,.98),rgba(15,23,42,.98));box-shadow:0 16px 42px rgba(15,23,42,.18)}
-    [data-theme="light"] .NEXORA-exam-focus{background:radial-gradient(ellipse at 88% 8%,rgba(99,102,241,.14),transparent 48%),linear-gradient(125deg,#eef2ff,#fff);border-color:rgba(79,70,229,.25)}
-    .NEXORA-exam-focus-top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-    .NEXORA-exam-eyebrow{font-size:.7rem;font-weight:850;letter-spacing:.18em;color:#a5b4fc}
-    .NEXORA-exam-focus h2{font-size:clamp(1.2rem,3vw,1.65rem);font-weight:850;margin:5px 0 0}
-    .NEXORA-exam-manage{font-size:.8rem;font-weight:750;color:#a5b4fc;text-decoration:none;padding:9px 12px;border:1px solid rgba(165,180,252,.32);border-radius:10px}
-    .NEXORA-exam-name{font-size:clamp(1.15rem,3vw,1.55rem);font-weight:850;margin:20px 0 12px;letter-spacing:-.02em}
-    .NEXORA-exam-count-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;max-width:620px}
-    .NEXORA-exam-count-unit{min-width:0;padding:clamp(12px,3vw,20px) 8px;text-align:center;border:1px solid rgba(165,180,252,.24);border-radius:16px;background:rgba(99,102,241,.12)}
-    .NEXORA-exam-count-unit strong{display:block;font-size:clamp(2.25rem,9vw,4.5rem);line-height:1.02;font-weight:950;letter-spacing:-.055em;font-variant-numeric:tabular-nums;color:#fff}
-    [data-theme="light"] .NEXORA-exam-count-unit strong{color:#1e1b4b}
-    .NEXORA-exam-count-unit span{display:block;margin-top:8px;font-size:.68rem;font-weight:850;letter-spacing:.16em;color:#c7d2fe}
-    [data-theme="light"] .NEXORA-exam-count-unit span{color:#4338ca}
-    .NEXORA-exam-date{font-size:.88rem;font-weight:650;color:#cbd5e1;margin:14px 0 0}
-    [data-theme="light"] .NEXORA-exam-date{color:#475569}
-    @media(max-width:420px){.NEXORA-exam-focus{padding:17px}.NEXORA-exam-count-grid{gap:6px}.NEXORA-exam-count-unit{border-radius:12px}.NEXORA-exam-count-unit strong{font-size:clamp(2rem,12vw,3.1rem)}.NEXORA-exam-count-unit span{font-size:.58rem}}
-
-</style>
+    .dash-student { display: flex; flex-direction: column; }
+    .strip { display: flex; gap: 1px; background: var(--line); flex: 0 0 auto; }
+    .strip > * { background: var(--bg); }
+    .exam-kpi { flex: 1.3 1 260px; }
+    .exam-kpi .kpi-value { font-size: 26px; }
+    .exam-kpi .kpi-label a { margin-left: 6px; font-size: 12px; }
+    #statsSection { flex: 3 1 0; }
+    .panes { display: flex; gap: 1px; background: var(--line); flex: 1 1 auto; min-height: 0; border-top: 1px solid var(--line); }
+    .panes > .pane { flex: 1 1 0; min-width: 0; background: var(--bg); }
+    .mini-stats { display: flex; gap: 18px; flex-wrap: wrap; font-size: 12.5px; color: var(--text-2); margin-bottom: 8px; }
+    .mini-stats strong { color: var(--text); font-size: 14px; font-variant-numeric: tabular-nums; margin-left: 4px; }
+    .facts { display: grid; grid-template-columns: auto 1fr; margin: 0; }
+    .facts dt, .facts dd { padding: 9px 0; border-bottom: 1px solid var(--line); margin: 0; }
+    .facts dt { padding-right: 16px; }
+    .facts dt { color: var(--text-2); }
+    .facts dd { text-align: right; font-weight: 550; overflow-wrap: anywhere; }
+    .link-list { display: grid; gap: 1px; margin-top: 14px; }
+    .link-list a { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--line); color: var(--text); text-decoration: none; }
+    .link-list a:hover { color: var(--accent); }
+    .link-list a::after { content: "→"; color: var(--text-3); }
+    #pushPromptControls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    @media (max-width: 1023px) {
+      .strip { flex-wrap: wrap; }
+      #statsSection { flex-basis: 100%; }
+      .panes { flex-wrap: wrap; }
+      .panes > .pane { flex: 1 1 320px; }
+    }
+    @media (max-width: 767px) { .panes { flex-direction: column; } .panes > .pane { flex: 0 0 auto; } }
+  </style>
 </head>
-<body class="NEXORA-student-portal">
+<body class="app">
   <div class="app-container">
-  <button type="button" class="menu-toggle" id="menuToggle" aria-label="Open navigation menu" aria-controls="aurawaySidebar" aria-expanded="false"><span></span><span></span><span></span></button>
-  <div class="menu-backdrop" id="menuBackdrop" hidden></div>
-    <!-- Navigation Sidebar -->
+    <button type="button" class="menu-toggle" id="menuToggle" aria-label="Open navigation menu" aria-controls="aurawaySidebar" aria-expanded="false"><span></span><span></span><span></span></button>
+    <div class="menu-backdrop" id="menuBackdrop" hidden></div>
     <sidebar id="aurawaySidebar" aria-label="Main navigation">
-      <div class="logo-area">
-        <img class="nexora-app-logo" src="pwa-icon.svg" alt="NEXORA graduation cap and open book logo" width="34" height="34" style="border-radius:8px;object-fit:cover;vertical-align:middle;">
-        <span class="logo-text">NEXORA</span>
-      </div>
-      <div class="student-nav-tools">
-        <label class="student-nav-search-label" for="studentNavSearch">Find a feature</label>
-        <input id="studentNavSearch" class="student-nav-search" type="search" placeholder="Search menu..." autocomplete="off">
-      </div>
-      <nav class="student-nav-groups" id="studentNavGroups" aria-label="Student portal navigation">
-        <section class="student-nav-section"><h2>OVERVIEW</h2><ul>
-          <li><a href="index.html">📊 <span>Dashboard</span></a></li>
-        </ul></section>
-        <section class="student-nav-section"><h2>PLAN &amp; LEARN</h2><ul>
-          <li><a href="planner.html">📅 <span>Study Planner</span></a></li>
-          <li><a href="timetable.html">🗓️ <span>Timetable</span></a></li>
-          <li><a href="exam.html">🎯 <span>Exams</span></a></li>
-          <li><a href="quiz.html">🧠 <span>Daily Quiz</span></a></li>          <li><a href="marks.html">📈 <span>Marks Manager</span></a></li>
-          <li><a href="attendance.html">📋 <span>Attendance</span></a></li>
-          <li><a href="classroom.html">🎓 <span>Classroom</span></a></li>
-        </ul></section>
-        <section class="student-nav-section"><h2>INSIGHTS</h2><ul>
-          <li><a href="analytics.html">📊 <span>Analytics</span></a></li>
-        </ul></section>
-        <section class="student-nav-section"><h2>MORE</h2><ul>
-          <li><a href="settings.html">⚙️ <span>Settings</span></a></li>
-        </ul></section>
+      <div class="brand"><img src="pwa-icon.svg" alt="" width="24" height="24"><span>NEXORA</span><small>Student</small></div>
+      <nav class="nav" aria-label="Student portal">
+        <ul class="nav-links"><li><a href="index.html">Dashboard</a></li></ul>
+        <p class="nav-label">Learn</p>
+        <ul class="nav-links">
+          <li><a href="classroom.html">Classroom</a></li>
+          <li><a href="timetable.html">Timetable</a></li>
+          <li><a href="planner.html">Study planner</a></li>
+          <li><a href="exam.html">Exams</a></li>
+          <li><a href="quiz.html">Daily quiz</a></li>
+        </ul>
+        <p class="nav-label">Records</p>
+        <ul class="nav-links">
+          <li><a href="attendance.html">Attendance</a></li>
+          <li><a href="marks.html">Marks</a></li>
+          <li><a href="analytics.html">Analytics</a></li>
+        </ul>
       </nav>
+      <div class="sidebar-foot">
+        <a class="nav-foot-link" href="settings.html">Settings</a>
+        <button type="button" class="btn btn-ghost" id="themeToggle">Dark mode</button>
+        <div id="portalSwitcherSlot"></div>
+      </div>
     </sidebar>
 
-    <!-- Main Content -->
-    <main>
-      <div class="header-bar">
-        <div class="welcome-title">
-          <h1 id="greetingText">Welcome back, Student! 👋</h1>
-          <p id="currentDateText">Loading today's overview...</p>
-        </div>
-        <button class="btn student-theme-toggle" id="themeToggle" type="button" aria-label="Switch between dark and light theme">☀ Switch theme</button>
-      </div>
-
-      <section class="card NEXORA-exam-focus" id="examCountdownSection" aria-live="polite" style="margin-bottom:24px;display:block!important;visibility:visible!important;">
-        <div class="NEXORA-exam-focus-top">
-          <div><span class="NEXORA-exam-eyebrow">YOUR NEXT EXAM</span><h2>Exam Countdown 🎯</h2></div>
-          <a class="NEXORA-exam-manage" href="exam.html">Manage exams ↗</a>
-        </div>
-        <p id="dashExamName" class="NEXORA-exam-name">No upcoming exams scheduled</p>
-        <div class="NEXORA-exam-count-grid" aria-label="Time remaining until next exam">
-          <div class="NEXORA-exam-count-unit"><strong id="dashExamDays">--</strong><span>DAYS</span></div>
-          <div class="NEXORA-exam-count-unit"><strong id="dashExamHours">--</strong><span>HOURS</span></div>
-          <div class="NEXORA-exam-count-unit"><strong id="dashExamMinutes">--</strong><span>MINUTES</span></div>
-        </div>
-        <p id="dashExamCountdown" class="NEXORA-exam-date">Add an exam in the Exams section to see your countdown.</p>
-      </section>
-
-      <section class="card NEXORA-school-snapshot" aria-labelledby="schoolSnapshotTitle">
-        <div style="grid-column:1/-1;">
-          <div class="snapshot-heading">
-            <div>
-              <h2 id="schoolSnapshotTitle" style="font-size:1.05rem;">My School Snapshot</h2>
-              <p style="color:var(--text-secondary);font-size:.82rem;margin-top:3px;">Your school profile at a glance</p>
+    <main class="app-main">
+      <header class="topbar header-bar">
+        <div class="topbar-title"><h1 id="greetingText">Welcome back</h1><span class="sub" id="currentDateText"></span></div>
+        <div class="topbar-actions">
+          <details class="menu" id="dashboardCustomize">
+            <summary class="btn">Customize</summary>
+            <div class="menu-panel">
+              <p class="note">Choose what this dashboard shows. Saved on this device.</p>
+              <label class="check"><input type="checkbox" data-dashboard-section="statsSection" checked> Today's numbers</label>
+              <label class="check"><input type="checkbox" data-dashboard-section="assignmentProgressSection" checked> Assignments</label>
+              <label class="check"><input type="checkbox" data-dashboard-section="tasksQuickSection" checked> Study tasks</label>
+              <label class="check"><input type="checkbox" checked disabled> Next exam (always shown)</label>
             </div>
-            <a class="snapshot-link" href="analytics.html">View academic analytics →</a>
-          </div>
-          <div class="NEXORA-school-snapshot" style="margin:0;">
-            <div class="snapshot-item"><span class="snapshot-label">Class</span><span class="snapshot-value" id="snapshotClass">—</span></div>
-            <div class="snapshot-item"><span class="snapshot-label">Recorded attendance</span><span class="snapshot-value" id="snapshotAttendance">—</span></div>
-            <div class="snapshot-item"><span class="snapshot-label">Study hours on profile</span><span class="snapshot-value" id="snapshotStudyHours">—</span></div>
-          </div>
+          </details>
         </div>
-      </section>
+      </header>
 
-      <section class="card" id="NEXORASiblingAccounts" aria-labelledby="NEXORASiblingHeading" style="margin:16px 0;">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
-          <div><h2 id="NEXORASiblingHeading" style="font-size:1.05rem;margin:0;">👨‍👩‍👧 My Siblings</h2><p style="color:var(--text-secondary);font-size:.82rem;margin:4px 0 0;">Link a sibling using their student code and password. Your school data stays separate.</p></div>
-          <button type="button" class="btn" onclick="NEXORALoadSiblingAccounts()">Refresh</button>
-        </div>
-        <form data-sibling-link-form style="display:grid;gap:10px;margin-top:14px;padding:14px;border:1px solid var(--border-color);border-radius:12px;">
-          <strong>＋ Add a sibling</strong>
-          <label>Sibling student code<input name="code" required autocomplete="username" style="display:block;width:100%;box-sizing:border-box;padding:10px;margin-top:5px;border-radius:8px;border:1px solid var(--border-color);background:var(--bg-primary);color:var(--text-primary);"></label>
-          <label>Sibling password<input name="password" type="password" required autocomplete="current-password" style="display:block;width:100%;box-sizing:border-box;padding:10px;margin-top:5px;border-radius:8px;border:1px solid var(--border-color);background:var(--bg-primary);color:var(--text-primary);"></label>
-          <p data-switch-message role="status" style="margin:0;color:var(--text-secondary);font-size:.85rem;">Your sibling's own login verifies and approves the link. Passwords are not saved.</p>
-          <button class="btn" type="submit">Verify & link sibling</button>
-        </form>
-        <div data-sibling-list style="display:grid;gap:8px;margin-top:12px;">Loading linked accounts…</div>
-      </section>
-
-      <section class="card" id="pushPromptCard" hidden style="margin-bottom:24px;" aria-labelledby="pushPromptTitle">
-        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;">
-          <div>
-            <h3 id="pushPromptTitle">🔔 Turn on notifications</h3>
-            <p style="color:var(--text-secondary);font-size:.85rem;margin:4px 0 12px;">Never miss a new assignment, new marks or a message from your teacher.</p>
-          </div>
-          <button type="button" class="btn" id="pushPromptDismiss" style="background:transparent;border:1px solid var(--border-color);color:var(--text-primary);padding:6px 12px;font-size:.8rem;">Not now</button>
-        </div>
-        <div id="pushPromptControls"></div>
-      </section>
-
-      <!-- Real Live Stats Grid -->
-      <div class="grid-cards" id="statsSection">
-        <div class="card">
-          <h3>Daily Task Progress</h3>
-          <p id="dashCompletionPct" style="font-size: 2rem; font-weight: 700; color: var(--accent-primary); margin-top: 8px;">0%</p>
-          <p id="dashCompletionSub" style="color: var(--text-secondary); font-size: 0.85rem; margin-top: 4px;">0 of 0 tasks completed</p>
-        </div>
-        <div class="card">
-          <h3>Pending Assignments</h3>
-          <p id="dashPendingAssign" style="font-size: 2rem; font-weight: 700; color: #f59e0b; margin-top: 8px;">0 Due</p>
-          <p id="dashHydrationSub" style="color: var(--text-secondary); font-size: 0.85rem; margin-top: 4px;">Cloud assignment progress syncs after sign-in.</p>
-        </div>
-        <div class="card">
-          <h3>Study Streak 🔥</h3>
-          <p id="dashStudyStreak" style="font-size: 2rem; font-weight: 700; color: #f59e0b; margin-top: 8px;">0 days</p>
-          <p id="dashStreakSub" style="color: var(--text-secondary); font-size: 0.85rem; margin-top: 4px;">Complete a study task to start.</p>
-        </div>
+      <div class="notice" id="pushPromptCard" hidden role="region" aria-labelledby="pushPromptTitle">
+        <strong id="pushPromptTitle">Notifications</strong>
+        <div><div id="pushPromptControls"></div><button type="button" class="btn btn-ghost btn-sm" id="pushPromptDismiss">Not now</button></div>
       </div>
 
-      <section class="card" id="assignmentProgressSection" aria-labelledby="assignmentProgressTitle" style="margin-bottom:24px;">
-        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;">
-          <div>
-            <h2 id="assignmentProgressTitle" style="font-size:1.08rem;margin:0;">☁️ Cloud Assignment Progress</h2>
-            <p id="cloudAssignmentMessage" style="color:var(--text-secondary);font-size:.84rem;margin:5px 0 0;">Loading your latest classroom assignments…</p>
-          </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button type="button" class="btn" id="refreshCloudAssignments" style="padding:8px 12px;">Refresh</button>
-            <a class="btn" href="classroom.html" style="text-decoration:none;padding:8px 12px;">Open Classroom →</a>
-          </div>
+      <div class="view dash-student">
+        <div class="strip">
+          <section class="kpi exam-kpi" id="examCountdownSection" aria-live="polite" aria-label="Next exam">
+            <span class="kpi-label">Next exam<a href="exam.html">Manage</a></span>
+            <span class="kpi-value"><span id="dashExamDays">--</span><small>d</small> <span id="dashExamHours">--</span><small>h</small> <span id="dashExamMinutes">--</span><small>m</small></span>
+            <span class="kpi-note" id="dashExamName">No exam scheduled</span>
+            <span class="kpi-note" id="dashExamCountdown">Add one on the Exams page to start the countdown.</span>
+          </section>
+          <section class="kpis" id="statsSection" aria-label="Today">
+            <div class="kpi"><span class="kpi-label">Study tasks done</span><span class="kpi-value" id="dashCompletionPct">0%</span><span class="kpi-note" id="dashCompletionSub">0 of 0 tasks</span></div>
+            <div class="kpi"><span class="kpi-label">Assignments due</span><span class="kpi-value" id="dashPendingAssign">—</span><span class="kpi-note" id="dashHydrationSub">Syncs after sign-in</span></div>
+            <div class="kpi"><span class="kpi-label">Study streak</span><span class="kpi-value" id="dashStudyStreak">0 days</span><span class="kpi-note" id="dashStreakSub">Complete a task to start</span></div>
+          </section>
         </div>
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px;margin-top:16px;">
-          <div style="min-width:0;padding:12px 14px;border:1px solid var(--border-color);border-radius:12px;background:var(--bg-primary);"><span style="display:block;color:var(--text-secondary);font-size:.78rem;margin-bottom:6px;">Total</span><strong id="cloudAssignmentTotal" style="font-size:1.15rem;font-weight:750;">—</strong></div>
-          <div style="min-width:0;padding:12px 14px;border:1px solid var(--border-color);border-radius:12px;background:var(--bg-primary);"><span style="display:block;color:var(--text-secondary);font-size:.78rem;margin-bottom:6px;">Completed</span><strong id="cloudAssignmentCompleted" style="font-size:1.15rem;font-weight:750;">—</strong></div>
-          <div style="min-width:0;padding:12px 14px;border:1px solid var(--border-color);border-radius:12px;background:var(--bg-primary);"><span style="display:block;color:var(--text-secondary);font-size:.78rem;margin-bottom:6px;">Pending</span><strong id="cloudAssignmentPending" style="font-size:1.15rem;font-weight:750;">—</strong></div>
-        </div>
-        <div style="margin-top:16px;">
-          <div style="display:flex;justify-content:space-between;gap:10px;margin-bottom:7px;font-size:.86rem;">
-            <strong>Overall completion</strong><strong id="cloudAssignmentPercent">—</strong>
-          </div>
-          <div role="progressbar" aria-label="Cloud assignment completion" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="cloudAssignmentProgressBar" style="height:10px;border-radius:999px;background:var(--border-color);overflow:hidden;">
-            <div id="cloudAssignmentProgressFill" style="height:100%;width:0%;border-radius:inherit;background:var(--accent-primary);transition:width .25s ease;"></div>
-          </div>
-        </div>
-        <div style="margin-top:16px;">
-          <h3 style="font-size:.95rem;margin-bottom:8px;">Recent assignments</h3>
-          <ul id="cloudAssignmentList" style="list-style:none;display:grid;gap:8px;margin:0;padding:0;">
-            <li style="color:var(--text-secondary);font-size:.86rem;">Waiting for your secure student sign-in…</li>
-          </ul>
-        </div>
-      </section>
 
+        <div class="panes">
+          <section class="pane" id="assignmentProgressSection" aria-labelledby="assignmentProgressTitle">
+            <div class="pane-head">
+              <h2 id="assignmentProgressTitle">Assignments</h2>
+              <div class="pane-actions">
+                <button type="button" class="btn btn-ghost btn-sm" id="refreshCloudAssignments">Refresh</button>
+                <a class="btn btn-sm" href="classroom.html">Open classroom</a>
+              </div>
+            </div>
+            <div class="pane-body">
+              <div class="mini-stats">
+                <span>Total<strong id="cloudAssignmentTotal">—</strong></span>
+                <span>Completed<strong id="cloudAssignmentCompleted">—</strong></span>
+                <span>Pending<strong id="cloudAssignmentPending">—</strong></span>
+                <span>Done<strong id="cloudAssignmentPercent">—</strong></span>
+              </div>
+              <div class="progress" role="progressbar" aria-label="Assignment completion" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="cloudAssignmentProgressBar"><span id="cloudAssignmentProgressFill"></span></div>
+              <p id="cloudAssignmentMessage" class="note" style="margin:8px 0 4px;">Loading your classroom assignments…</p>
+              <ul id="cloudAssignmentList" style="list-style:none;margin:0;padding:0;">
+                <li class="empty">Waiting for sign-in…</li>
+              </ul>
+            </div>
+          </section>
 
+          <section class="pane" id="tasksQuickSection" aria-labelledby="tasksTitle">
+            <div class="pane-head">
+              <h2 id="tasksTitle">Study tasks <span class="sub">from your planner</span></h2>
+              <div class="pane-actions"><a class="btn btn-sm" href="planner.html">Add task</a></div>
+            </div>
+            <div class="pane-body">
+              <ul id="dashTaskList" style="list-style:none;margin:0;padding:0;"></ul>
+            </div>
+            <div class="pane-foot">
+              <a class="btn btn-sm" href="quiz.html">Daily quiz</a>
+              <a class="btn btn-sm" href="exam.html">Exams</a>
+              <a class="btn btn-sm" href="timetable.html">Timetable</a>
+            </div>
+          </section>
 
-      <!-- Today's Real Tasks & Quick Actions -->
-      <div class="grid-cards" id="tasksQuickSection" style="grid-template-columns: 2fr 1fr;">
-        <div class="card">
-          <h3>Upcoming Study Tasks</h3>
-          <p style="color: var(--text-secondary); font-size: 0.85rem; margin-bottom: 16px;">Synced from your Study Planner</p>
-          <ul id="dashTaskList" style="list-style: none; display: flex; flex-direction: column; gap: 12px;">
-            <!-- Populated live from localStorage -->
-          </ul>
-        </div>
-        <div class="card">
-          <h3>Quick Actions</h3>
-          <div style="display: flex; flex-direction: column; gap: 10px; margin-top: 12px;">
-            <button class="btn" style="background:transparent;border:1px solid var(--border-color);color:var(--text-primary);" onclick="location.href='quiz.html'">🧠 Open Daily Quiz</button>
-            <button class="btn" style="background: transparent; border: 1px solid var(--border-color); color: var(--text-primary);" onclick="location.href='planner.html'">➕ Add Study Task</button>
-            <button class="btn" style="background: transparent; border: 1px solid var(--border-color); color: var(--text-primary);" onclick="location.href='exam.html'">🎯 View Exams</button>
-          </div>
+          <section class="pane" id="schoolPane" aria-labelledby="schoolSnapshotTitle">
+            <div class="pane-head"><h2 id="schoolSnapshotTitle">My school</h2></div>
+            <div class="pane-body">
+              <dl class="facts">
+                <dt>Class</dt><dd id="snapshotClass">—</dd>
+                <dt>Recorded attendance</dt><dd id="snapshotAttendance">—</dd>
+                <dt>Study hours on profile</dt><dd id="snapshotStudyHours">—</dd>
+              </dl>
+              <nav class="link-list" aria-label="School records">
+                <a href="attendance.html">Attendance history</a>
+                <a href="marks.html">Exam results</a>
+                <a href="analytics.html">Analytics</a>
+              </nav>
+            </div>
+          </section>
         </div>
       </div>
-
-      <details class="card" id="dashboardCustomize" style="margin-top: 4px;">
-        <summary style="cursor: pointer; font-weight: 700;">⚙️ Customize Dashboard</summary>
-        <p style="color: var(--text-secondary); font-size: .85rem; margin: 8px 0 12px;">Choose which sections appear on your dashboard. Your choices are saved on this device.</p>
-        <div style="display: grid; gap: 10px;">
-          <label><input type="checkbox" data-dashboard-section="statsSection" checked> Show overview and study streak</label>
-          <label><input type="checkbox" data-dashboard-section="assignmentProgressSection" checked> Show cloud assignment progress</label>
-          <label><input type="checkbox" checked disabled> Always show next exam countdown</label>
-          <label><input type="checkbox" data-dashboard-section="tasksQuickSection" checked> Show tasks and quick actions</label>
-        </div>
-      </details>
     </main>
   </div>
 
+  <dialog id="NEXORASiblingAccounts" aria-labelledby="NEXORASiblingHeading">
+    <div class="dialog-head">
+      <h2 id="NEXORASiblingHeading">Siblings</h2>
+      <form method="dialog"><button class="btn btn-ghost btn-sm" type="submit">Close</button></form>
+    </div>
+    <div class="dialog-body">
+      <p class="note">Link a sibling's account with their student code and password. Each account's school records stay separate.</p>
+      <div data-sibling-list>Loading linked accounts…</div>
+      <form data-sibling-link-form class="form-stack section">
+        <h3>Add a sibling</h3>
+        <label class="field"><span>Sibling student code</span><input name="code" required autocomplete="username"></label>
+        <label class="field"><span>Sibling password</span><input name="password" type="password" required autocomplete="current-password"></label>
+        <p data-switch-message role="status" class="msg">Their own sign-in approves the link. Passwords are not saved.</p>
+        <button class="btn btn-primary" type="submit">Verify and link</button>
+      </form>
+    </div>
+  </dialog>
+
   <script>
-    // Persistent Theme Handling
-    const themeToggle = document.getElementById('themeToggle');
-    const html = document.documentElement;
-    const savedTheme = localStorage.getItem('auraway_theme') || 'dark';
-    html.setAttribute('data-theme', savedTheme);
-
-    themeToggle.addEventListener('click', () => {
-      const nextTheme = html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-      html.setAttribute('data-theme', nextTheme);
-      localStorage.setItem('auraway_theme', nextTheme);
-    });
-
-    // Student navigation: live filter and active-page highlighting
-    const studentNavSearch = document.getElementById('studentNavSearch');
-    const studentNavGroups = document.getElementById('studentNavGroups');
-    if (studentNavSearch && studentNavGroups) {
-      studentNavSearch.addEventListener('input', () => {
-        const query = studentNavSearch.value.trim().toLowerCase();
-        studentNavGroups.querySelectorAll('.student-nav-section').forEach(group => {
-          let matches = 0;
-          group.querySelectorAll('li').forEach(item => {
-            const match = item.textContent.toLowerCase().includes(query);
-            item.hidden = !match;
-            if (match) matches++;
-          });
-          group.hidden = matches === 0;
-        });
-      });
-      const currentPage = location.pathname.split('/').pop() || 'index.html';
-      studentNavGroups.querySelectorAll('a').forEach(link => {
-        if (link.getAttribute('href') === currentPage) {
-          link.classList.add('active');
-          link.closest('details')?.setAttribute('open', '');
-        }
-        link.addEventListener('click', () => {
-          if (window.matchMedia('(max-width: 767px)').matches) {
-            document.body.classList.remove('sidebar-open');
-            document.getElementById('menuToggle')?.setAttribute('aria-expanded', 'false');
-          }
-        });
-      });
-    }
-
-    // Dynamic Date & Greeting
+    // Date and greeting
     const now = new Date();
-    const options = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
-    document.getElementById('currentDateText').textContent = now.toLocaleDateString(undefined, options);
-
+    document.getElementById('currentDateText').textContent = now.toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
     const hour = now.getHours();
     const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
-    const studentProfile = JSON.parse(
-      localStorage.getItem('auraway_student_profile') || 'null'
-    );
-    const profileName = studentProfile?.student_name || 'Student';
-    document.getElementById('greetingText').textContent = `${greeting}, ${profileName}! 👋`;
-    // School snapshot uses only the signed-in student's existing profile fields.
-    // Official attendance and examination charts remain in Academic Analytics.
+    let studentProfile = null;
+    try { studentProfile = JSON.parse(localStorage.getItem('auraway_student_profile') || 'null'); } catch (_) {}
+    let displayName = '';
+    try { displayName = localStorage.getItem('auraway_profile_name') || ''; } catch (_) {}
+    document.getElementById('greetingText').textContent = greeting + ', ' + (displayName || studentProfile?.student_name || 'Student');
+    // Profile fields only. Official attendance and exam charts are on the Analytics page.
     document.getElementById('snapshotClass').textContent = studentProfile?.class_name || 'Not recorded';
     document.getElementById('snapshotAttendance').textContent = studentProfile?.attendance_pct || 'Not recorded';
     document.getElementById('snapshotStudyHours').textContent = studentProfile?.study_hours || 'Not recorded';
 
     // Notification prompt: shown until the student turns notifications on or taps "Not now".
     window.addEventListener("NEXORAStudentReady", async event => {
+      if (location.hash === '#siblings') NEXORAOpenSiblings();
       const card = document.getElementById("pushPromptCard");
       const code = event.detail?.profile?.student_code;
       let dismissed = false;
@@ -322,26 +226,53 @@
       });
     }, { once: true });
 
-    // Load Real Data from LocalStorage
-    const tasks = JSON.parse(localStorage.getItem('auraway_tasks')) || [];
-    // 1. Task Progress
+    // Study tasks saved on this device by the planner
+    let tasks = [];
+    try { tasks = JSON.parse(localStorage.getItem('auraway_tasks')) || []; } catch (_) {}
     const completedTasks = tasks.filter(t => t.completed).length;
     const pct = tasks.length > 0 ? Math.round((completedTasks / tasks.length) * 100) : 0;
     document.getElementById('dashCompletionPct').textContent = `${pct}%`;
-    document.getElementById('dashCompletionSub').textContent = `${completedTasks} of ${tasks.length} tasks completed`;
+    document.getElementById('dashCompletionSub').textContent = `${completedTasks} of ${tasks.length} tasks`;
 
-    // Cloud assignment totals are filled from the server after secure student authentication.
-    document.getElementById('dashPendingAssign').textContent = 'Loading…';
-    document.getElementById('dashHydrationSub').textContent = 'Syncing cloud assignments…';
+    document.getElementById('dashPendingAssign').textContent = '…';
+    document.getElementById('dashHydrationSub').textContent = 'Syncing…';
 
-    // Cloud assignment progress is loaded only after student-auth.js verifies the student's session.
+    function listRow(titleText, metaText, statusText, tone) {
+      const row = document.createElement('li');
+      row.className = 'row';
+      const main = document.createElement('div');
+      main.className = 'row-main';
+      const title = document.createElement('div');
+      title.className = 'row-title';
+      title.textContent = titleText;
+      const meta = document.createElement('span');
+      meta.className = 'row-meta';
+      meta.textContent = metaText;
+      main.append(title, meta);
+      row.append(main);
+      if (statusText) {
+        const status = document.createElement('span');
+        status.className = 'badge tone-' + tone;
+        status.textContent = statusText;
+        row.append(status);
+      }
+      return row;
+    }
+    function emptyRow(text) {
+      const item = document.createElement('li');
+      item.className = 'empty';
+      item.textContent = text;
+      return item;
+    }
+
+    // Assignment progress loads only after student-auth.js verifies the session.
     async function loadCloudAssignmentProgress(profile) {
       const message = document.getElementById('cloudAssignmentMessage');
       const list = document.getElementById('cloudAssignmentList');
       const refresh = document.getElementById('refreshCloudAssignments');
       if (!profile?.student_code || !nexoraClient) {
-        message.textContent = 'Sign in to view your cloud assignment progress.';
-        list.textContent = 'Your assignment records will appear here after sign-in.';
+        message.textContent = 'Sign in to see your assignments.';
+        list.replaceChildren(emptyRow('Your assignments appear here after sign-in.'));
         return;
       }
 
@@ -379,52 +310,34 @@
         document.getElementById('cloudAssignmentPercent').textContent = percent + '%';
         document.getElementById('cloudAssignmentProgressBar').setAttribute('aria-valuenow', String(percent));
         document.getElementById('cloudAssignmentProgressFill').style.width = percent + '%';
-        document.getElementById('dashPendingAssign').textContent = pending + ' Due';
-        document.getElementById('dashHydrationSub').textContent = completed + ' of ' + assigned.length + ' cloud assignments completed';
-        message.textContent = assigned.length
-          ? 'Live progress from your teacher-published classroom assignments.'
-          : 'No cloud assignments have been published for your account or class yet.';
+        document.getElementById('dashPendingAssign').textContent = String(pending);
+        document.getElementById('dashHydrationSub').textContent = completed + ' of ' + assigned.length + ' completed';
+        message.textContent = assigned.length ? 'Published by your teachers.' : 'No assignments published for you or your class yet.';
 
         list.replaceChildren();
         if (!assigned.length) {
-          const empty = document.createElement('li');
-          empty.style.cssText = 'color:var(--text-secondary);font-size:.86rem;padding:10px 0;';
-          empty.textContent = 'You’re all caught up — no assignments yet.';
-          list.append(empty);
+          list.append(emptyRow('You’re all caught up.'));
           return;
         }
-
-        assigned.slice(0, 4).forEach(item => {
+        // Pending work first, then the most recent completed items.
+        const ordered = [...assigned].sort((a, b) =>
+          (latestStatus.get(a.id) === 'Completed') - (latestStatus.get(b.id) === 'Completed'));
+        ordered.slice(0, 12).forEach(item => {
           const done = latestStatus.get(item.id) === 'Completed';
-          const row = document.createElement('li');
-          row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 12px;border:1px solid var(--border-color);border-radius:10px;';
-          const details = document.createElement('div');
-          details.style.minWidth = '0';
-          const title = document.createElement('strong');
-          title.style.cssText = 'display:block;overflow-wrap:anywhere;font-size:.9rem;';
-          title.textContent = item.title || 'Untitled assignment';
-          const meta = document.createElement('span');
-          meta.style.cssText = 'display:block;color:var(--text-secondary);font-size:.78rem;margin-top:3px;';
-          meta.textContent = [item.subject || 'General', item.due_date ? 'Due ' + item.due_date : 'No due date'].join(' • ');
-          details.append(title, meta);
-          const status = document.createElement('span');
-          status.style.cssText = 'font-size:.78rem;font-weight:700;white-space:nowrap;color:' + (done ? '#10b981' : '#d97706');
-          status.textContent = done ? '✓ Completed' : '● Pending';
-          row.append(details, status);
-          list.append(row);
+          list.append(listRow(
+            item.title || 'Untitled assignment',
+            [item.subject || 'General', item.due_date ? 'Due ' + item.due_date : 'No due date'].join(' · '),
+            done ? 'Done' : 'Pending',
+            done ? 'ok' : 'warn'
+          ));
         });
-        if (assigned.length > 4) {
-          const more = document.createElement('li');
-          more.style.cssText = 'font-size:.8rem;color:var(--text-secondary);';
-          more.textContent = '+' + (assigned.length - 4) + ' more — open Classroom to view all.';
-          list.append(more);
-        }
+        if (assigned.length > 12) list.append(emptyRow((assigned.length - 12) + ' more in Classroom.'));
       } catch (error) {
         console.error('Cloud assignment progress could not be loaded:', error);
-        message.textContent = 'Could not sync assignment progress. Please try Refresh or open Classroom.';
-        list.textContent = 'Your cloud assignment data is safe. No local or cloud records were changed.';
-        document.getElementById('dashPendingAssign').textContent = 'Unavailable';
-        document.getElementById('dashHydrationSub').textContent = 'Cloud sync needs a retry';
+        message.textContent = 'Could not sync assignments. Try Refresh, or open Classroom.';
+        list.replaceChildren(emptyRow('Nothing was changed.'));
+        document.getElementById('dashPendingAssign').textContent = '—';
+        document.getElementById('dashHydrationSub').textContent = 'Sync failed';
       } finally {
         refresh.disabled = false;
       }
@@ -441,7 +354,7 @@
       }, { once: true });
     }
 
-    // Study streak from real study task activity dates
+    // Study streak from the days on which study tasks were completed
     function getStudyStreak() {
       let days = [];
       try { days = JSON.parse(localStorage.getItem('auraway_study_days') || '[]'); } catch (e) {}
@@ -455,17 +368,17 @@
     }
     const studyStreak = getStudyStreak();
     document.getElementById('dashStudyStreak').textContent = `${studyStreak} ${studyStreak === 1 ? 'day' : 'days'}`;
-    document.getElementById('dashStreakSub').textContent = studyStreak ? 'Keep it going — study a little each day!' : 'Complete a study task to start.';
+    document.getElementById('dashStreakSub').textContent = studyStreak ? 'Keep it going' : 'Complete a task to start';
 
-    // Live exam countdown — refreshes every minute using the student's local time.
+    // Countdown to the next exam, refreshed every minute in the student's local time.
     function renderDashboardExamCountdown() {
       const name = document.getElementById('dashExamName');
       const countdown = document.getElementById('dashExamCountdown');
-      if (!name || !countdown) return;
-      const daysDisplay=document.getElementById('dashExamDays');
-      const hoursDisplay=document.getElementById('dashExamHours');
-      const minutesDisplay=document.getElementById('dashExamMinutes');
-      const setLargeCountdown=(days,hours,minutes)=>{if(daysDisplay)daysDisplay.textContent=days;if(hoursDisplay)hoursDisplay.textContent=hours;if(minutesDisplay)minutesDisplay.textContent=minutes;};
+      const setCountdown = (d, h, m) => {
+        document.getElementById('dashExamDays').textContent = d;
+        document.getElementById('dashExamHours').textContent = h;
+        document.getElementById('dashExamMinutes').textContent = m;
+      };
       let scheduledExams = [];
       try {
         const stored = JSON.parse(localStorage.getItem('auraway_exams') || '[]');
@@ -479,30 +392,29 @@
         .filter(exam => exam.target >= today)
         .sort((a,b) => a.target - b.target)[0];
       if (!upcoming) {
-        name.textContent = 'No upcoming exams scheduled';
-        setLargeCountdown('--','--','--');
-        countdown.textContent = 'Add your next exam date to start the live countdown.';
-        name.innerHTML = 'No upcoming exams yet · <a href="exam.html">Add an exam</a>';
+        setCountdown('--', '--', '--');
+        name.textContent = 'No exam scheduled';
+        countdown.textContent = 'Add one on the Exams page to start the countdown.';
         return;
       }
-      name.textContent = upcoming.subject || 'Upcoming examination';
+      name.textContent = upcoming.subject || 'Upcoming exam';
       const remaining = upcoming.target.getTime() - now.getTime();
       if (remaining <= 0) {
-        setLargeCountdown('0','0','0');
-        countdown.textContent = 'Your exam is today! All the best.';
+        setCountdown('0', '0', '0');
+        countdown.textContent = 'Today. All the best.';
         return;
       }
       const days = Math.floor(remaining / 86400000);
       const hours = Math.floor((remaining % 86400000) / 3600000);
       const minutes = Math.floor((remaining % 3600000) / 60000);
-      setLargeCountdown(String(days).padStart(2,'0'),String(hours).padStart(2,'0'),String(minutes).padStart(2,'0'));
-      countdown.textContent = 'Exam date: ' + new Date(upcoming.date+'T00:00:00').toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long',year:'numeric'}) + ' · ' + days + ' days remaining';
+      setCountdown(String(days).padStart(2,'0'), String(hours).padStart(2,'0'), String(minutes).padStart(2,'0'));
+      countdown.textContent = new Date(upcoming.date + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
     }
     renderDashboardExamCountdown();
     window.setInterval(renderDashboardExamCountdown, 60000);
     window.addEventListener('storage', event => { if (event.key === 'auraway_exams') renderDashboardExamCountdown(); });
 
-    // Dashboard section visibility preferences
+    // Which dashboard sections are shown (saved on this device)
     const dashboardPrefs = (() => { try { return JSON.parse(localStorage.getItem('auraway_dashboard_prefs') || '{}'); } catch (e) { return {}; } })();
     document.querySelectorAll('[data-dashboard-section]').forEach(input => {
       const sectionId = input.dataset.dashboardSection;
@@ -511,22 +423,30 @@
       input.addEventListener('change', () => {
         dashboardPrefs[sectionId] = input.checked;
         document.getElementById(sectionId).hidden = !input.checked;
-        localStorage.setItem('auraway_dashboard_prefs', JSON.stringify(dashboardPrefs));
+        try { localStorage.setItem('auraway_dashboard_prefs', JSON.stringify(dashboardPrefs)); } catch (_) {}
       });
     });
+    document.addEventListener('click', event => {
+      const menu = document.getElementById('dashboardCustomize');
+      if (menu.open && !menu.contains(event.target)) menu.open = false;
+    });
 
-    // 4. Upcoming Tasks Preview
+    // Upcoming study tasks
     const dashTaskList = document.getElementById('dashTaskList');
-    const pendingTasks = tasks.filter(t => !t.completed).slice(0, 4);
-
+    const pendingTasks = tasks.filter(t => !t.completed)
+      .sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')))
+      .slice(0, 12);
     if (pendingTasks.length === 0) {
-      dashTaskList.innerHTML = `<li style="color: var(--text-secondary); padding: 12px;">All caught up! No pending tasks in your planner.</li>`;
+      dashTaskList.append(emptyRow('No pending tasks in your planner.'));
     } else {
+      const tone = { High: 'bad', Medium: 'warn', Low: 'muted' };
       pendingTasks.forEach(task => {
-        const li = document.createElement('li');
-        li.style.cssText = 'padding: 12px; background: rgba(59,130,246,0.06); border-left: 4px solid var(--accent-primary); border-radius: 6px;';
-        li.innerHTML = `<strong>${task.subject}</strong> — ${task.title} <span style="display:block; font-size:0.8rem; color:var(--text-secondary); margin-top:2px;">Due: ${task.date} &bull; ${task.priority} Priority</span>`;
-        dashTaskList.appendChild(li);
+        dashTaskList.append(listRow(
+          task.title || 'Untitled task',
+          [task.subject, task.date ? 'Due ' + task.date : ''].filter(Boolean).join(' · '),
+          task.priority || '',
+          tone[task.priority] || 'muted'
+        ));
       });
     }
   </script>

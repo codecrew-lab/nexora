@@ -3,180 +3,121 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>NEXORA — Attendance Management</title>
-  <link rel="stylesheet" href="style.css">
+  <title>Attendance · NEXORA</title>
+  <script>(function(){var t;try{t=localStorage.getItem('auraway_theme')}catch(e){}document.documentElement.setAttribute('data-theme',t==='light'||t==='dark'?t:(window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'))})();</script>
+  <link rel="stylesheet" href="style.css?v=20261129">
   <script src="nexora-api.js"></script>
   <script src="attendance-utils.js"></script>
   <script src="student-auth.js"></script>
-  <style>
-    .att-controls {
-      display: grid;
-      grid-template-columns: 1fr 1fr auto;
-      gap: 12px;
-      margin-top: 14px;
-    }
-    @media (max-width: 768px) {
-      .att-controls {
-        grid-template-columns: 1fr;
-      }
-    }
-    .input-field {
-      background: var(--bg-primary);
-      border: 1px solid var(--border-color);
-      color: var(--text-primary);
-      padding: 10px 14px;
-      border-radius: var(--radius);
-      font-size: 0.95rem;
-      width: 100%;
-    }
-    .att-history-item {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding: 12px 16px;
-      background: var(--bg-primary);
-      border: 1px solid var(--border-color);
-      border-radius: var(--radius);
-      margin-bottom: 10px;
-    }
-    .status-pill {
-      padding: 4px 10px;
-      border-radius: 6px;
-      font-size: 0.8rem;
-      font-weight: 700;
-    }
-    .pill-present { background: rgba(16, 185, 129, 0.15); color: #10b981; }
-    .pill-absent { background: rgba(239, 68, 68, 0.15); color: #ef4444; }
-    .pill-leave { background: rgba(245, 158, 11, 0.15); color: #f59e0b; }
-  </style>
   <script src="portal-switcher.js" defer></script>
+  <style>
+    .att-history-item { display: grid; grid-template-columns: 130px 110px minmax(0, 1fr); gap: 12px; }
+    .att-history-item .att-time { font-size: 12.5px; color: var(--text-2); }
+    .list-head { display: grid; grid-template-columns: 130px 110px minmax(0, 1fr); gap: 12px; }
+    @media (max-width: 560px) { .att-history-item, .list-head { grid-template-columns: 1fr auto; } .att-history-item .att-time { grid-column: 1 / -1; } .list-head span:last-child { display: none; } }
+  </style>
 </head>
-<body>
+<body class="app">
   <div class="app-container">
-  <button type="button" class="menu-toggle" id="menuToggle" aria-label="Open navigation menu" aria-controls="aurawaySidebar" aria-expanded="false"><span></span><span></span><span></span></button>
-  <div class="menu-backdrop" id="menuBackdrop" hidden></div>
-    <!-- Navigation Sidebar -->
+    <button type="button" class="menu-toggle" id="menuToggle" aria-label="Open navigation menu" aria-controls="aurawaySidebar" aria-expanded="false"><span></span><span></span><span></span></button>
+    <div class="menu-backdrop" id="menuBackdrop" hidden></div>
     <sidebar id="aurawaySidebar" aria-label="Main navigation">
-      <div class="logo-area" style="display:flex;align-items:center;gap:8px;"><img class="nexora-app-logo" src="pwa-icon.png" width="28" height="28" alt="NEXORA" style="border-radius:7px;object-fit:cover;"><span class="logo-text">NEXORA</span></div>
-      <ul class="nav-links" id="aurawayNavLinks">
-        <li><a href="index.html">📊 Dashboard</a></li>
-        <li><a href="planner.html">📅 Study Planner</a></li>
-        <li><a href="timetable.html">🗓️ Timetable</a></li>
-        <li><a href="exam.html">🎯 Exams</a></li>
-        <li><a href="marks.html">📈 Marks Manager</a></li>
-        <li><a href="attendance.html">📋 Attendance</a></li>
-        <li><a href="classroom.html">🎓 Classroom</a></li>
-        <li><a href="settings.html">⚙️ Settings</a></li>
-      </ul>
-      <button class="btn" id="themeToggle" style="margin-top: auto;">Theme</button>
+      <div class="brand"><img src="pwa-icon.svg" alt="" width="24" height="24"><span>NEXORA</span><small>Student</small></div>
+      <nav class="nav" aria-label="Student portal">
+        <ul class="nav-links"><li><a href="index.html">Dashboard</a></li></ul>
+        <p class="nav-label">Learn</p>
+        <ul class="nav-links">
+          <li><a href="classroom.html">Classroom</a></li>
+          <li><a href="timetable.html">Timetable</a></li>
+          <li><a href="planner.html">Study planner</a></li>
+          <li><a href="exam.html">Exams</a></li>
+          <li><a href="quiz.html">Daily quiz</a></li>
+        </ul>
+        <p class="nav-label">Records</p>
+        <ul class="nav-links">
+          <li><a href="attendance.html">Attendance</a></li>
+          <li><a href="marks.html">Marks</a></li>
+          <li><a href="analytics.html">Analytics</a></li>
+        </ul>
+      </nav>
+      <div class="sidebar-foot">
+        <a class="nav-foot-link" href="settings.html">Settings</a>
+        <button type="button" class="btn btn-ghost" id="themeToggle">Dark mode</button>
+        <div id="portalSwitcherSlot"></div>
+      </div>
     </sidebar>
 
-    <!-- Main Content -->
-    <main>
-      <div class="header-bar">
-        <div class="welcome-title">
-          <h1>Attendance Tracker 📋</h1>
-          <p>Log daily school attendance, authorized leaves, and monitor your attendance percentage.</p>
-        </div>
+    <main class="app-main">
+      <header class="topbar header-bar">
+        <div class="topbar-title"><h1>Attendance</h1><span class="sub">Recorded by your RFID card tap or by your teacher</span></div>
+        <div class="topbar-actions"></div>
+      </header>
+
+      <div class="kpis" style="border-bottom:1px solid var(--line);">
+        <div class="kpi"><span class="kpi-label">Attendance</span><span class="kpi-value" id="attPercentage">—</span><span class="kpi-note" id="attStatusNote">75% is the minimum</span></div>
+        <div class="kpi"><span class="kpi-label">Present</span><span class="kpi-value" id="presentCount">0</span><span class="kpi-note" id="totalDaysNote">of 0 recorded days</span></div>
+        <div class="kpi"><span class="kpi-label">Absent or on leave</span><span class="kpi-value" id="absentLeaveCount">0</span><span class="kpi-note">days</span></div>
+        <div class="kpi"><span class="kpi-label">Late arrivals</span><span class="kpi-value" id="lateCount">0</span><span class="kpi-note">RFID taps after the cut-off</span></div>
       </div>
 
-      <!-- Summary Stats Grid -->
-      <div class="grid-cards" style="margin-bottom: 24px;">
-        <div class="card">
-          <h3>Attendance Percentage</h3>
-          <p id="attPercentage" style="font-size: 2.2rem; font-weight: 800; color: #10b981; margin-top: 8px;">100%</p>
-          <p id="attStatusNote" style="color: var(--text-secondary); font-size: 0.85rem; margin-top: 4px;">Target: 75% minimum</p>
+      <section class="pane" style="flex:1 1 auto;" aria-labelledby="historyTitle">
+        <div class="pane-head"><h2 id="historyTitle">History</h2></div>
+        <div class="pane-body">
+          <div class="list-head" aria-hidden="true"><span>Date</span><span>Status</span><span>Time</span></div>
+          <div id="attHistoryList"></div>
         </div>
-        <div class="card">
-          <h3>Present Days</h3>
-          <p id="presentCount" style="font-size: 2.2rem; font-weight: 800; color: var(--accent-primary); margin-top: 8px;">0</p>
-          <p id="totalDaysNote" style="color: var(--text-secondary); font-size: 0.85rem; margin-top: 4px;">Out of 0 recorded school days</p>
-        </div>
-        <div class="card">
-          <h3>Absent / Leave</h3>
-          <p id="absentLeaveCount" style="font-size: 2.2rem; font-weight: 800; color: #f59e0b; margin-top: 8px;">0</p>
-          <p style="color: var(--text-secondary); font-size: 0.85rem; margin-top: 4px;">Days missed or on leave</p>
-        </div>
-      </div>
-
-      <div class="card" style="margin-bottom:24px;">
-        <h3>Teacher-managed attendance</h3>
-        <p style="color:var(--text-secondary);margin-top:8px;">Attendance is recorded when you tap your RFID card at the classroom reader, or by your teacher. Taps after the school's late cut-off are marked Late.</p>
-      </div>
-
-      <!-- Attendance Log History -->
-      <div class="card">
-        <h3>Attendance History</h3>
-        <div id="attHistoryList" style="margin-top: 14px;">
-          <!-- Injected via JS -->
-        </div>
-      </div>
+      </section>
     </main>
   </div>
 
   <script>
-    const themeToggle = document.getElementById('themeToggle');
-    const html = document.documentElement;
-    html.setAttribute('data-theme', localStorage.getItem('auraway_theme') || 'dark');
-    themeToggle.addEventListener('click', () => {
-      const next = html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-      html.setAttribute('data-theme', next);
-      localStorage.setItem('auraway_theme', next);
-    });
-
     const attHistoryList = document.getElementById('attHistoryList');
+    const say = text => { const p = document.createElement('p'); p.className = 'empty'; p.textContent = text; attHistoryList.replaceChildren(p); };
 
-    function renderAttendance(rows) {
-      attHistoryList.innerHTML = '';
+    function renderAttendance(rows, emptyText) {
       const total = rows.length;
       const present = rows.filter(row => row.status === 'Present').length;
-      const missed = rows.filter(row => row.status !== 'Present').length;
+      const missed = total - present;
+      const late = rows.filter(row => NexoraAttendance.isLate(row)).length;
       const pct = total ? Math.round((present / total) * 100) : 0;
       const pctEl = document.getElementById('attPercentage');
       pctEl.textContent = total ? pct + '%' : '—';
-      pctEl.style.color = pct >= 75 ? '#10b981' : '#ef4444';
-      document.getElementById('attStatusNote').textContent = total ? (pct >= 75 ? 'Great standing (Above 75%)' : 'Warning: Below 75% target') : 'No teacher records yet';
+      pctEl.className = 'kpi-value' + (total ? (pct >= 75 ? ' text-ok' : ' text-bad') : '');
+      document.getElementById('attStatusNote').textContent = total ? (pct >= 75 ? 'Above the 75% minimum' : 'Below the 75% minimum') : '75% is the minimum';
       document.getElementById('presentCount').textContent = present;
-      document.getElementById('totalDaysNote').textContent = 'Out of ' + total + ' recorded school days';
+      document.getElementById('totalDaysNote').textContent = 'of ' + total + ' recorded days';
       document.getElementById('absentLeaveCount').textContent = missed;
-      if (!total) {
-        attHistoryList.textContent = 'No attendance records have been added by your teacher yet.';
-        return;
-      }
+      document.getElementById('lateCount').textContent = late;
+      if (!total) { say(emptyText || 'No attendance has been recorded yet.'); return; }
+      attHistoryList.replaceChildren();
       rows.forEach(item => {
-        const pillClass = item.status === 'Present' ? 'pill-present' : item.status === 'Absent' ? 'pill-absent' : 'pill-leave';
+        const tone = item.status === 'Present' ? 'ok' : item.status === 'Absent' ? 'bad' : 'warn';
         const row = document.createElement('div');
         row.className = 'att-history-item';
-        const date = document.createElement('strong');
+        const date = document.createElement('span');
+        date.className = 'num';
         date.textContent = item.attendance_date;
         const status = document.createElement('span');
-        status.className = 'status-pill ' + pillClass;
-        status.textContent = item.status;
-        row.append(date, status);
-        const timingText = NexoraAttendance.timeDetails(item);
-        if (timingText) {
-          const timing = document.createElement('small');
-          timing.textContent = timingText;
-          timing.style.cssText = 'display:block;flex-basis:100%;margin-top:4px;color:var(--text-secondary);font-size:.78rem;';
-          row.appendChild(timing);
-        }
-        attHistoryList.appendChild(row);
+        const pill = document.createElement('span');
+        pill.className = 'badge tone-' + tone;
+        pill.textContent = item.status;
+        status.append(pill);
+        const timing = document.createElement('span');
+        timing.className = 'att-time';
+        timing.textContent = NexoraAttendance.timeDetails(item);
+        row.append(date, status, timing);
+        attHistoryList.append(row);
       });
     }
 
     async function loadTeacherAttendance() {
       const code = window.NEXORA_CURRENT_STUDENT?.student_code;
-      if (!code || !nexoraClient) {
-        attHistoryList.textContent = 'Please sign in with your student code to view attendance.';
-        renderAttendance([]);
-        return;
-      }
-      attHistoryList.textContent = 'Loading teacher attendance…';
+      if (!code || !nexoraClient) { renderAttendance([], 'Sign in with your student code to see attendance.'); return; }
+      say('Loading attendance…');
       const { data, error } = await nexoraClient.from('attendance_records').select('*').eq('student_code', code).order('attendance_date', { ascending: false }).limit(365);
       if (error) {
-        attHistoryList.textContent = 'Could not load attendance. Your school administrator may need to run the attendance SQL setup.';
         console.error('Attendance lookup failed:', error);
-        renderAttendance([]);
+        renderAttendance([], 'Could not load attendance. Please try again later.');
         return;
       }
       renderAttendance(data || []);

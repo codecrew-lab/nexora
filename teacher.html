@@ -3,10 +3,12 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#101426">
-  <title>NEXORA — Teacher Portal</title>
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#111114" media="(prefers-color-scheme: dark)">
+  <title>Teacher portal · NEXORA-T</title>
   <link rel="manifest" href="manifest.json">
-  <link rel="stylesheet" href="style.css?v=20261114-nav2">
+  <script>(function(){var t;try{t=localStorage.getItem('auraway_theme')}catch(e){}document.documentElement.setAttribute('data-theme',t==='light'||t==='dark'?t:(window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'))})();</script>
+  <link rel="stylesheet" href="style.css?v=20261129">
   <script src="pwa-installer.js" defer></script>
   <script src="portal-switcher.js" defer></script>
   <script src="nexora-api.js"></script>
@@ -14,508 +16,554 @@
   <script src="teacher-rfid.js"></script>
   <script src="teacher-enroll.js"></script>
   <style>
-    body { background: var(--bg-primary); color: var(--text-primary); }
-    .standalone-wrap { max-width: 1000px; margin: 0 auto; padding: 24px 16px; }
-    .portal-form { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
-    .input-field { background: var(--bg-primary); border: 1px solid var(--border-color); color: var(--text-primary); padding: 10px 12px; border-radius: var(--radius); font-size: 0.9rem; width: 100%; }
-    .student-row { display: flex; align-items: center; justify-content: space-between; padding: 12px; border: 1px solid var(--border-color); border-radius: var(--radius); margin-bottom: 8px; background: var(--bg-primary); gap: 10px; flex-wrap: wrap; }
-    .code-badge { background: rgba(16, 185, 129, 0.15); color: #10b981; padding: 4px 10px; border-radius: 6px; font-weight: 700; font-size: 0.85rem; }
-    .stat-box { background: var(--bg-primary); border: 1px solid var(--border-color); padding: 14px; border-radius: var(--radius); }
+    /* Views: one screen per sidebar item. */
+    .view > .kpis { border-bottom: 1px solid var(--line); flex: 0 0 auto; }
+    .bar { display: flex; align-items: flex-end; gap: 8px; flex-wrap: wrap; padding: 12px var(--pad); border-bottom: 1px solid var(--line); flex: 0 0 auto; }
+    .bar > .field { flex: 0 1 200px; }
+    .bar .bar-note { flex: 1 1 260px; font-size: 12.5px; color: var(--text-3); align-self: center; }
+    .split-2-1 { grid-template-columns: minmax(0, 1.7fr) minmax(320px, 1fr); grid-auto-flow: row; }
+    .split-1-1 { grid-template-columns: minmax(340px, .9fr) minmax(0, 1.1fr); grid-auto-flow: row; }
+    .split-3 { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1.1fr); grid-auto-flow: row; }
 
-    .teacher-command-center{margin:0 0 22px;padding:clamp(18px,2.5vw,26px);border:1px solid var(--border-color);border-radius:20px;background:linear-gradient(130deg,rgba(99,102,241,.14),rgba(56,189,248,.07)),var(--bg-card);box-shadow:var(--shadow)}
-    .teacher-command-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
-    .teacher-command-heading h2{margin:4px 0;font-size:clamp(1.2rem,2.5vw,1.55rem);letter-spacing:-.03em}
-    .teacher-command-heading p{margin:0;color:var(--text-secondary);font-size:.88rem}
-    .teacher-eyebrow{font-size:.68rem;font-weight:800;letter-spacing:.14em;color:var(--accent-hover)}
-    .teacher-live-label{display:inline-flex;align-items:center;gap:7px;padding:6px 10px;border:1px solid var(--border-color);border-radius:99px;color:var(--text-secondary);font-size:.75rem}
-    .teacher-live-label span{width:7px;height:7px;border-radius:50%;background:#10b981;box-shadow:0 0 0 4px rgba(16,185,129,.12)}
-    .teacher-overview-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:18px}
-    .teacher-overview-card{min-width:0;padding:14px;border:1px solid var(--border-color);border-radius:14px;background:var(--bg-card)}
-    .teacher-overview-card span,.teacher-overview-card small{display:block;color:var(--text-secondary);font-size:.78rem}
-    .teacher-overview-card strong{display:block;margin:5px 0;font-size:1.75rem;line-height:1.2;font-weight:800}
-    .teacher-quick-actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:15px}
-    .teacher-secondary-action{background:var(--bg-secondary);color:var(--text-primary);box-shadow:none}
-    .teacher-roster-tools{display:grid;grid-template-columns:minmax(180px,1fr) minmax(150px,.55fr) auto;gap:9px;margin:14px 0}
-    .teacher-roster-tools .input-field{min-width:0}
-    .teacher-roster-count{align-self:center;color:var(--text-secondary);font-size:.78rem;white-space:nowrap}
-    #studentsRosterList .student-row[hidden]{display:none!important}
+    /* Overview */
+    .overview-split { grid-template-columns: minmax(0, 2.2fr) minmax(260px, 1fr); grid-auto-flow: row; }
+    .charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; flex: 1 1 auto; min-height: 0; }
+    .charts > div { display: flex; flex-direction: column; min-height: 0; }
+    .charts h3 { font-size: 12.5px; color: var(--text-2); font-weight: 500; margin-bottom: 6px; }
+    .mini-stats { display: flex; gap: 22px; flex-wrap: wrap; font-size: 12.5px; color: var(--text-2); margin-bottom: 14px; }
+    .mini-stats strong { color: var(--text); font-size: 15px; margin-left: 5px; font-variant-numeric: tabular-nums; }
+    .action-list { display: grid; }
+    .action-list a, .action-list button { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 0; border: 0; border-bottom: 1px solid var(--line); background: none; color: var(--text); text-decoration: none; font: inherit; text-align: left; cursor: pointer; }
+    .action-list a:hover, .action-list button:hover { color: var(--accent); }
+    .action-list a::after, .action-list button::after { content: "→"; color: var(--text-3); }
+    .action-list small { display: block; color: var(--text-3); font-size: 12px; }
 
-    .quiz-manager-grid{display:grid;grid-template-columns:minmax(280px,.9fr) minmax(320px,1.1fr);gap:16px}
-    .quiz-manager-card{min-width:0;padding:18px;border:1px solid var(--border-color);border-radius:16px;background:var(--bg-card)}
-    .quiz-manager-fields{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-    .quiz-manager-fields .full{grid-column:1/-1}
-    .quiz-manager-options{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-    .quiz-manager-question{padding:12px;border:1px solid var(--border-color);border-radius:12px;background:var(--bg-primary);margin-top:9px}
-    .quiz-manager-question p{margin:5px 0;color:var(--text-secondary);font-size:.82rem}
-    .quiz-bank-pagination{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;margin-top:12px;padding-top:12px;border-top:1px solid var(--border-color)}
-    .quiz-bank-pagination .btn{min-width:112px}
-    .quiz-bank-progress{font-size:.76rem;color:var(--text-secondary);text-align:center}
-    .quiz-manager-actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:9px}
-    .quiz-manager-actions button{padding:6px 10px;font-size:.78rem}
-    @media(max-width:760px){.quiz-manager-grid{grid-template-columns:1fr}}
-    @media(max-width:520px){.quiz-manager-fields,.quiz-manager-options{grid-template-columns:1fr}.quiz-manager-fields .full{grid-column:auto}}
+    /* Students */
+    #studentsRosterList .student-row[hidden] { display: none !important; }
+    .student-row .row-side .btn { height: 28px; padding: 0 8px; font-size: 12.5px; }
+    #studentsRosterList .row-meta .rfid-badge { height: 18px; padding: 0 5px; font-size: 11.5px; }
+    #enrollResult, #newCodeBanner { padding: 10px 12px; border-left: 2px solid var(--ok); background: var(--ok-soft); font-size: 13px; }
+    #enrollTappedCards { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12.5px; color: var(--text-3); }
+    .uid-row { display: flex; gap: 8px; }
+    .uid-row input { flex: 1; }
 
-    @media(max-width:600px){.teacher-overview-grid{grid-template-columns:1fr 1fr}.teacher-overview-card:last-child{grid-column:1/-1}.teacher-roster-tools{grid-template-columns:1fr}.teacher-roster-count{white-space:normal}}
+    /* Attendance */
+    .attendance-summary { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 0; background: var(--bg); border-bottom: 1px solid var(--line-strong); font-size: 13px; }
+    .attendance-status-select { width: 150px; }
+    #teacherAttendanceManager .pane-foot:has(> #saveClassAttendance[style*="none"]):has(> p:empty) { display: none; }
 
+    /* RFID */
+    .rfid-big { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .rfid-inactive { opacity: .6; }
+    .rfid-section-title { margin: 16px 0 4px; }
+    #rfidRegisterForm { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) auto; gap: 8px; margin: 10px 0; }
+    details > summary { cursor: pointer; font-weight: 600; font-size: 13px; padding: 4px 0; }
+    #rfidUnknownCards select { width: 190px; }
 
-    /* RFID attendance panel (teacher-rfid.js) and attendance register */
-    .rfid-muted{color:var(--text-secondary);font-size:.85rem}
-    .rfid-block{display:block;margin-top:3px}
-    .rfid-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px;margin:14px 0}
-    .rfid-row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 12px;border:1px solid var(--border-color);border-radius:var(--radius);background:var(--bg-primary);margin-bottom:8px}
-    .rfid-badge{display:inline-flex;align-items:center;padding:3px 9px;border-radius:99px;font-size:.72rem;font-weight:700;white-space:nowrap}
-    .rfid-badge-green{background:rgba(16,185,129,.15);color:#10b981}
-    .rfid-badge-red{background:rgba(239,68,68,.15);color:#ef4444}
-    .rfid-badge-amber{background:rgba(245,158,11,.15);color:#f59e0b}
-    .rfid-badge-grey{background:rgba(148,163,184,.15);color:var(--text-secondary)}
-    .rfid-uid{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.04em}
-    .rfid-big{font-size:1.6rem}
-    .rfid-inactive{opacity:.6}
-    .rfid-section-title{margin:18px 0 8px}
-    .rfid-feed{max-height:420px;overflow:auto}
-    .attendance-summary{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;padding:10px 12px;border-radius:var(--radius);background:rgba(99,102,241,.08);font-size:.88rem}
+    /* Completion */
+    .completion-block { padding: 12px 0; border-bottom: 1px solid var(--line); }
+    .completion-block:last-child { border-bottom: 0; }
+    .completion-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 2px 18px; margin-top: 8px; }
+    .completion-grid div { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; font-size: 13px; border-bottom: 1px dashed var(--line); }
+
+    /* Timetable */
+    #teacherTimetableForm { display: grid; grid-template-columns: 1.1fr .9fr 1.6fr 1fr .9fr .9fr 1.4fr auto auto; gap: 8px; align-items: end; }
+    .tt-week { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 1px; background: var(--line); flex: 1 1 auto; min-height: 0; }
+    .tt-day { background: var(--bg); display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+    .tt-day h3 { padding: 10px 12px 8px; border-bottom: 1px solid var(--line); }
+    .tt-slots { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 0 12px; }
+    .tt-slot { padding: 8px 0; border-bottom: 1px solid var(--line); }
+    .tt-slot-time { font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+    .tt-slot .row-side { margin-top: 4px; gap: 4px; }
+
+    /* Quiz and exams */
+    .quiz-manager-options { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .quiz-manager-question { display: block; }
+    .quiz-manager-question p { margin: 3px 0; font-size: 13px; color: var(--text-2); }
+    .quiz-manager-actions { display: flex; gap: 6px; margin-top: 6px; }
+    .quiz-bank-pagination { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding-top: 10px; }
+    .quiz-bank-progress { font-size: 12px; color: var(--text-3); }
+    #teacherExamStudentOptions { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 4px 12px; max-height: 220px; overflow: auto; padding: 6px 0; }
+
+    @media (max-width: 1280px) {
+      #teacherTimetableForm { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+      .split-3 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+      .split-3 > :last-child { grid-column: 1 / -1; }
+    }
+    @media (max-width: 1023px) {
+      .split-2-1, .split-1-1, .split-3, .overview-split { grid-template-columns: minmax(0, 1fr); }
+      .split-3 > :last-child { grid-column: auto; }
+      .tt-week { grid-auto-flow: row; grid-auto-columns: auto; }
+      .tt-slots { overflow: visible; }
+      .charts { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 640px) {
+      #teacherTimetableForm, #rfidRegisterForm, .quiz-manager-options { grid-template-columns: minmax(0, 1fr); }
+      .attendance-status-select { width: 100%; }
+    }
   </style>
 </head>
-<body class="NEXORA-Teacher-portal">
-  <section id="teacherLoginPanel" class="standalone-wrap" style="max-width:440px;">
-    <div class="card">
-      <div style="display:flex; align-items:center; gap:12px; margin-bottom:12px;">
-        <img class="nexora-app-logo" src="pwa-icon.svg" alt="NEXORA graduation cap and open book logo" width="40" height="40" style="border-radius:9px;object-fit:cover;vertical-align:middle;">
-        <h1 style="margin:0;">NEXORA-T — Teacher Sign In 👩‍🏫</h1>
+<body class="app NEXORA-Teacher-portal">
+  <section id="teacherLoginPanel" class="auth-screen">
+    <div class="auth-panel">
+      <div class="brand"><img src="pwa-icon.svg" alt="" width="24" height="24"><span>NEXORA-T</span></div>
+      <div>
+        <h1>Teacher sign in</h1>
+        <p class="lede">Enter your login code and secret access code.</p>
       </div>
-      <p style="color:var(--text-secondary);margin:8px 0 16px;">Enter your login code and secret access code to continue.</p>
-      <form class="portal-form" id="teacherLoginForm">
-        <input id="teacherLoginCode" class="input-field" type="password" inputmode="numeric" autocomplete="off" placeholder="Login Code" required>
-        <input id="teacherAccessCode" class="input-field" type="password" autocomplete="current-password" placeholder="Secret Access Code" required>
-        <button class="btn" id="teacherLoginButton" type="submit">Sign In</button>
-        <p id="teacherLoginError" role="alert" aria-live="polite" style="color:#ef4444;"></p>
+      <form id="teacherLoginForm">
+        <label class="field"><span>Login code</span><input id="teacherLoginCode" type="password" inputmode="numeric" autocomplete="off" required></label>
+        <label class="field"><span>Secret access code</span><input id="teacherAccessCode" type="password" autocomplete="current-password" required></label>
+        <p id="teacherLoginError" role="alert" aria-live="polite" data-tone="error"></p>
+        <button class="btn btn-primary" id="teacherLoginButton" type="submit">Sign in</button>
       </form>
+      <div class="auth-foot"><a href="portals.html">All portals</a><div id="portalSwitcherSlot"></div></div>
     </div>
   </section>
+
   <div class="app-container" id="teacherAppContainer" style="display:none;">
     <button type="button" class="menu-toggle" id="menuToggle" aria-label="Open navigation menu" aria-controls="aurawaySidebar" aria-expanded="false"><span></span><span></span><span></span></button>
     <div class="menu-backdrop" id="menuBackdrop" hidden></div>
     <sidebar id="aurawaySidebar" aria-label="Teacher navigation">
-      <div class="logo-area">
-        <img class="nexora-app-logo" src="pwa-icon.svg" alt="NEXORA graduation cap and open book logo" width="34" height="34" style="border-radius:8px;object-fit:cover;vertical-align:middle;">
-        <span class="logo-text">NEXORA-T</span>
-      </div>
-      <nav aria-label="Teacher portal navigation">
+      <div class="brand"><img src="pwa-icon.svg" alt="" width="24" height="24"><span>NEXORA</span><small>Teacher</small></div>
+      <nav class="nav" aria-label="Teacher portal">
+        <ul class="nav-links"><li><a href="#overview">Overview</a></li></ul>
+        <p class="nav-label">Students</p>
         <ul class="nav-links">
-          <li><a href="#teacherCommandCenter">🏠 <span>Overview</span></a></li>
-          <li><a href="#teacherStudentsSection">👥 <span>Students</span></a></li>
-          <li><a href="#teacherTimetableManager">🗓️ <span>Timetable</span></a></li>
-          <li><a href="#teacherAttendanceManager">📋 <span>Attendance</span></a></li>
-          <li><a href="#teacherRfidSection">📡 <span>RFID Attendance</span></a></li>
-          <li><a href="#teacherMarksSection">📝 <span>Marks</span></a></li>
-          <li><a href="#teacherAssignmentsSection" id="teacherAssignmentsNav">📚 <span>Assignments</span></a></li>
-          <li><a href="#teacherAssignmentStatusPage" id="teacherAssignmentStatusNav">📊 <span>Assignment Completion Status</span></a></li>
-          <li><a href="#teacherExamManager">📝 <span>Assigned Exams</span></a></li>
-          <li><a href="#teacherQuizManager">🧠 <span>Quiz Manager</span></a></li>          <li><a href="#teacherActivitySection">🔔 <span>Activity</span></a></li>
-          <li><a href="#teacherAnalyticsSection">📊 <span>Analytics</span></a></li>
+          <li><a href="#students">Students <span class="nav-count" id="navStudentCount"></span></a></li>
+          <li><a href="#attendance">Attendance</a></li>
+          <li><a href="#rfid">RFID cards</a></li>
+        </ul>
+        <p class="nav-label">Teaching</p>
+        <ul class="nav-links">
+          <li><a href="#assignments" id="teacherAssignmentsNav">Assignments</a></li>
+          <li><a href="#completion" id="teacherAssignmentStatusNav">Completion</a></li>
+          <li><a href="#marks">Marks</a></li>
+          <li><a href="#exams">Exams</a></li>
+          <li><a href="#quiz">Quiz questions</a></li>
+          <li><a href="#timetable">Timetable</a></li>
+          <li><a href="#notify">Notifications</a></li>
         </ul>
       </nav>
-      <button class="btn" id="teacherSignOut" style="margin-top:18px;background:#64748b;">Sign out</button>
+      <div class="sidebar-foot">
+        <p class="sidebar-user" id="teacherPortalHeading">Signed in</p>
+        <button type="button" class="btn btn-ghost" id="themeToggle">Dark mode</button>
+        <div id="portalSwitcherSlot2"></div>
+        <button type="button" class="btn btn-ghost" id="teacherSignOut">Sign out</button>
+      </div>
     </sidebar>
-    <main class="standalone-wrap" id="teacherPortalContent" style="display:none;">
-    <div class="header-bar" id="teacherTop" style="margin-bottom: 24px;">
-      <div class="welcome-title">
-        <h1 id="teacherPortalHeading">NEXORA-T — Teacher Portal 👩‍🏫</h1>
-        <p>Generate student login codes, manage profiles, assign homework, and view student activity.</p>
-      </div>
-      <button class="btn" id="themeToggle">Theme</button>
-    </div>
 
+    <main class="app-main" id="teacherPortalContent" style="display:none;">
+      <header class="topbar header-bar" id="teacherTop">
+        <div class="topbar-title"><h1 id="teacherViewTitle">Overview</h1><span class="sub" id="teacherViewSub"></span></div>
+        <div class="topbar-actions" id="teacherTopActions"></div>
+      </header>
 
-
-    <section class="teacher-command-center" id="teacherCommandCenter" aria-label="Teacher command center">
-      <div class="teacher-command-heading">
-        <div><span class="teacher-eyebrow">OVERVIEW</span><h2>Teacher Command Center</h2><p>Your school workspace at a glance.</p></div>
-        <span class="teacher-live-label"><span></span> Portal ready</span>
-      </div>
-      <div class="teacher-overview-grid">
-        <article class="teacher-overview-card"><span>Registered students</span><strong id="teacherOverviewStudents">—</strong><small>Across all classes</small></article>
-        <article class="teacher-overview-card"><span>Classes</span><strong id="teacherOverviewClasses">—</strong><small>Unique class groups</small></article>
-        <article class="teacher-overview-card"><span>Login accounts ready</span><strong id="teacherOverviewAccounts">—</strong><small>Students with linked accounts</small></article>
-      </div>
-      <div class="teacher-quick-actions">
-        <button type="button" class="btn" onclick="document.getElementById('enrollStudentForm').scrollIntoView({behavior:'smooth',block:'center'});document.getElementById('enrollName').focus({preventScroll:true})">＋ Add user</button>
-        <button type="button" class="btn teacher-secondary-action" onclick="document.getElementById('teacherAttendanceManager').scrollIntoView({behavior:'smooth'})">Mark attendance</button>
-        <button type="button" class="btn teacher-secondary-action" id="openTeacherAssignmentsPage">＋ Create / Publish Assignment</button>
-        <button type="button" class="btn teacher-secondary-action" onclick="document.getElementById('teacherPushSection').scrollIntoView({behavior:'smooth'})">🔔 Send notification</button>
-        <button type="button" class="btn teacher-secondary-action" id="openAssignmentStatusFromDashboard">📊 Assignment Completion Status</button>
-        <button type="button" class="btn teacher-secondary-action" onclick="document.getElementById('teacherExamManager').scrollIntoView({behavior:'smooth'})">＋ Assign an Exam</button>
-      </div>
-
-      <div class="card" style="margin-top:20px;">
-        <h3>📈 Assignment Dashboard</h3>
-        <p style="font-size:.82rem;color:var(--text-secondary);margin:4px 0 12px;">A live summary of published work and student completion.</p>
-        <div class="grid-cards" style="grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;">
-          <div class="stat-box"><small style="color:var(--text-secondary);">📚 Total Assignments</small><h2 id="assignmentStatTotal" style="margin-top:6px;">—</h2></div>
-          <div class="stat-box"><small style="color:var(--text-secondary);">✅ Completed</small><h2 id="assignmentStatCompleted" style="margin-top:6px;color:#10b981;">—</h2></div>
-          <div class="stat-box"><small style="color:var(--text-secondary);">⏳ Pending</small><h2 id="assignmentStatPending" style="margin-top:6px;color:#f59e0b;">—</h2></div>
-          <div class="stat-box"><small style="color:var(--text-secondary);">🎯 Completion Rate</small><h2 id="assignmentStatRate" style="margin-top:6px;">—</h2></div>
+      <!-- Overview -->
+      <section class="view" data-view="overview" id="teacherCommandCenter" aria-label="Overview">
+        <div class="kpis">
+          <div class="kpi"><span class="kpi-label">Students</span><span class="kpi-value" id="teacherOverviewStudents">—</span><span class="kpi-note">registered</span></div>
+          <div class="kpi"><span class="kpi-label">Classes</span><span class="kpi-value" id="teacherOverviewClasses">—</span><span class="kpi-note">class groups</span></div>
+          <div class="kpi"><span class="kpi-label">Logins set up</span><span class="kpi-value" id="teacherOverviewAccounts">—</span><span class="kpi-note">students with a password</span></div>
+          <div class="kpi"><span class="kpi-label">Assignments</span><span class="kpi-value" id="assignmentStatTotal">—</span><span class="kpi-note">published</span></div>
+          <div class="kpi"><span class="kpi-label">Work completed</span><span class="kpi-value" id="assignmentStatCompleted">—</span><span class="kpi-note">student items</span></div>
+          <div class="kpi"><span class="kpi-label">Work pending</span><span class="kpi-value" id="assignmentStatPending">—</span><span class="kpi-note">student items</span></div>
+          <div class="kpi"><span class="kpi-label">Completion</span><span class="kpi-value" id="assignmentStatRate">—</span><span class="kpi-note">across all work</span></div>
         </div>
-        <div style="display:flex;gap:9px;flex-wrap:wrap;margin-top:14px;">
-          <button type="button" class="btn" id="openAssignmentsFromSummary">📚 Open Assignments — Create, Edit & Delete</button>
-          <button type="button" class="btn teacher-secondary-action" id="openStatusFromSummary">📊 View Completion Status</button>
-        </div>
-      </div>
-    </section>
-
-
-    <section id="teacherPushSection" class="card" style="margin:0 0 22px;scroll-margin-top:20px;" aria-labelledby="teacherPushHeading">
-      <div class="teacher-command-heading" style="margin-bottom:14px;">
-        <div><span class="teacher-eyebrow">ANNOUNCEMENTS</span><h2 id="teacherPushHeading">🔔 Send Notification</h2><p>Send an instant alert to students and parents who have turned on notifications. New assignments, marks and attendance are sent automatically.</p></div>
-      </div>
-      <form id="teacherPushForm" style="display:grid;gap:10px;">
-        <input id="pushTitle" class="input-field" maxlength="80" required placeholder="Title (e.g. School closed tomorrow)">
-        <textarea id="pushMessage" class="input-field" maxlength="300" rows="3" required placeholder="Message (up to 300 characters)" style="resize:vertical;font-family:inherit;"></textarea>
-        <div style="display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));">
-          <label style="display:grid;gap:4px;font-size:.85rem;color:var(--text-secondary);">Send to<select id="pushTarget" class="input-field"><option value="ALL">All students</option></select></label>
-          <label style="display:grid;gap:4px;font-size:.85rem;color:var(--text-secondary);">Who receives it<select id="pushAudience" class="input-field"><option value="both">Students and parents</option><option value="students">Students only</option><option value="parents">Parents only</option></select></label>
-        </div>
-        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;"><button type="submit" class="btn" id="pushSendButton">📣 Send notification</button><p id="pushSendStatus" role="status" style="margin:0;font-size:.85rem;color:var(--text-secondary);"></p></div>
-      </form>
-    </section>
-
-    <section id="teacherExamManager" class="card" style="margin:0 0 22px;scroll-margin-top:20px;">
-      <div class="teacher-command-heading" style="margin-bottom:14px;">
-        <div><span class="teacher-eyebrow">NEXORA EXAM CENTRE</span><h2>＋ Assign an Exam to Students</h2><p>Create a scheduled exam and publish it to all students or selected students. It appears in their Student Portal.</p></div>
-        <span class="teacher-live-label"><span></span> Teacher controls</span>
-      </div>
-      <form id="teacherExamCreateForm" class="quiz-manager-card" style="display:grid;gap:12px;">
-        <div class="quiz-manager-fields">
-          <label>Exam title<input id="teacherExamTitle" class="input-field" maxlength="160" required placeholder="e.g. Unit Test 1"></label>
-          <label>Subject<input id="teacherExamSubject" class="input-field" maxlength="100" required placeholder="e.g. Mathematics"></label>
-          <label>Start date and time<input id="teacherExamStartsAt" class="input-field" type="datetime-local" required></label>
-          <label>Duration (minutes)<input id="teacherExamDuration" class="input-field" type="number" min="1" max="600" value="60" required></label>
-          <label class="full">Instructions (optional)<textarea id="teacherExamInstructions" class="input-field" rows="3" maxlength="5000" placeholder="Exam instructions for students"></textarea></label>
-        </div>
-        <div style="border:1px solid var(--border-color);border-radius:12px;padding:12px;">
-          <strong>Assign to</strong>
-          <label style="display:flex;gap:9px;align-items:center;margin:10px 0;"><input type="checkbox" id="teacherExamAllStudents" checked> All registered students</label>
-          <div id="teacherExamStudentPicker" hidden>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0;">
-              <button type="button" class="btn teacher-secondary-action" id="teacherExamSelectAll" style="padding:6px 10px;">Select all</button>
-              <button type="button" class="btn teacher-secondary-action" id="teacherExamClearSelection" style="padding:6px 10px;">Clear selection</button>
+        <div class="split overview-split">
+          <section class="pane" id="teacherAnalyticsSection" aria-labelledby="teacherAnalyticsHeading">
+            <div class="pane-head">
+              <h2 id="teacherAnalyticsHeading">Class analytics</h2>
+              <div class="pane-actions"><button type="button" class="btn btn-ghost btn-sm" id="refreshTeacherAnalytics">Refresh</button></div>
             </div>
-            <div id="teacherExamStudentOptions" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px;max-height:260px;overflow:auto;"></div>
-          </div>
-          <p id="teacherExamTargetSummary" style="font-size:.82rem;color:var(--text-secondary);margin:8px 0 0;">This exam will be assigned to all registered students.</p>
-        </div>
-        <p id="teacherExamCreateMessage" role="status" aria-live="polite" style="min-height:20px;margin:0;color:var(--text-secondary);"></p>
-        <div><button type="submit" class="btn" id="teacherExamPublishButton">Publish exam to students</button></div>
-      </form>
-      <div style="margin-top:18px;"><h3>Published exams</h3><div id="teacherExamList" aria-live="polite"><p style="color:var(--text-secondary);">Loading exams…</p></div></div>
-    </section>
-    <section id="teacherQuizManager" class="card" style="margin:0 0 22px;scroll-margin-top:20px;">
-      <div class="teacher-command-heading" style="margin-bottom:14px;">
-        <div><span class="teacher-eyebrow">NEXORA LEARNING</span><h2>Daily Quiz Question Manager</h2><p>Create, update and publish general subject questions for Standards 5–12.</p></div>
-        <span class="teacher-live-label"><span></span> Teacher controls</span>
-      </div>
-      <div class="quiz-manager-grid">
-        <form id="teacherQuizQuestionForm" class="quiz-manager-card">
-          <input type="hidden" id="teacherQuizQuestionId">
-          <h3 id="teacherQuizFormHeading" style="margin:0 0 12px;">＋ Add a question</h3>
-          <div class="quiz-manager-fields">
-            <label class="full" style="font-size:.82rem;color:var(--text-secondary);">Subject
-              <select id="teacherQuizSubject" class="input-field" required>
-                <option>Mathematics</option><option>Science</option><option>English</option><option>Social Science</option><option>Malayalam</option><option>Computer Science</option>
-              </select>
-            </label>
-            <label class="full" style="font-size:.82rem;color:var(--text-secondary);">Question
-              <textarea id="teacherQuizQuestionText" class="input-field" rows="3" maxlength="500" required placeholder="Enter a general subject question"></textarea>
-            </label>
-            <div class="full"><span style="font-size:.82rem;color:var(--text-secondary);">Four answer options</span></div>
-            <div class="quiz-manager-options full">
-              <input id="teacherQuizOption0" class="input-field" maxlength="160" required placeholder="Option A">
-              <input id="teacherQuizOption1" class="input-field" maxlength="160" required placeholder="Option B">
-              <input id="teacherQuizOption2" class="input-field" maxlength="160" required placeholder="Option C">
-              <input id="teacherQuizOption3" class="input-field" maxlength="160" required placeholder="Option D">
+            <div class="pane-body" style="display:flex;flex-direction:column;">
+              <div class="mini-stats">
+                <span>Attendance rate<strong id="teacherAnalyticsAttendance">—</strong></span>
+                <span>Assignment completion<strong id="teacherAnalyticsCompletion">—</strong></span>
+                <span>Students tracked<strong id="teacherAnalyticsStudents">—</strong></span>
+              </div>
+              <div class="charts">
+                <div><h3>Attendance by class</h3><div class="chart"><canvas id="teacherAttendanceChart" role="img" aria-label="Attendance rate by class"></canvas></div></div>
+                <div><h3>Assignment completion by class</h3><div class="chart"><canvas id="teacherAssignmentChart" role="img" aria-label="Assignment completion rate by class"></canvas></div></div>
+              </div>
+              <p id="teacherAnalyticsMessage" role="status" class="note" style="margin-top:10px;">Loading class analytics…</p>
             </div>
-            <label class="full" style="font-size:.82rem;color:var(--text-secondary);">Correct answer
-              <select id="teacherQuizCorrectOption" class="input-field" required><option value="0">Option A</option><option value="1">Option B</option><option value="2">Option C</option><option value="3">Option D</option></select>
-            </label>
-            <label class="full" style="font-size:.82rem;color:var(--text-secondary);">Short explanation (optional)
-              <textarea id="teacherQuizExplanation" class="input-field" rows="2" maxlength="500" placeholder="Explain why this answer is correct"></textarea>
-            </label>
-          </div>
-          <p id="teacherQuizFormMessage" role="status" style="font-size:.82rem;color:var(--text-secondary);min-height:20px;"></p>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button class="btn" id="teacherQuizSaveButton" type="submit">Save question</button>
-            <button class="btn teacher-secondary-action" id="teacherQuizResetButton" type="button">Clear form</button>
-          </div>
-        </form>
-        <div class="quiz-manager-card">
-          <div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;">
-            <h3 style="margin:0;">Question bank</h3>
-            <button class="btn teacher-secondary-action" id="teacherQuizRefreshButton" type="button">↻ Refresh</button>
-          </div>
-          <div style="display:grid;grid-template-columns:1fr auto;gap:8px;margin-top:12px;">
-            <select id="teacherQuizFilter" class="input-field"><option value="">All subjects</option><option>Mathematics</option><option>Science</option><option>English</option><option>Social Science</option><option>Malayalam</option><option>Computer Science</option></select>
-            <span id="teacherQuizQuestionCount" class="quiz-status" style="align-self:center;white-space:nowrap;">— questions</span>
-          </div>
-          <p id="teacherQuizListMessage" class="quiz-status" role="status"></p>
-          <div id="teacherQuizQuestionList" aria-live="polite"><p class="quiz-status">Loading question bank…</p></div>
+          </section>
+          <section class="pane" aria-labelledby="quickActionsTitle">
+            <div class="pane-head"><h2 id="quickActionsTitle">Quick actions</h2></div>
+            <div class="pane-body">
+              <nav class="action-list" aria-label="Quick actions">
+                <a href="#students" data-focus="enrollName"><span>Add a student<small>Login and RFID card in one step</small></span></a>
+                <a href="#attendance"><span>Mark attendance<small>RFID taps are already filled in</small></span></a>
+                <a href="#assignments" id="openTeacherAssignmentsPage"><span>Publish an assignment<small>To everyone or one class</small></span></a>
+                <a href="#completion" id="openAssignmentStatusFromDashboard"><span>Check completion<small>Who has finished each assignment</small></span></a>
+                <a href="#exams"><span>Assign an exam<small>Shows in students' portals</small></span></a>
+                <a href="#notify"><span>Send a notification<small>To students and parents</small></span></a>
+              </nav>
+            </div>
+          </section>
         </div>
-      </div>
-    </section>
+      </section>
 
-    <div id="teacherStudentsSection">
-    <div class="grid-cards" style="grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); margin-bottom: 20px;">
-      <!-- Add a user: student record, login and RFID card in one step (teacher-enroll.js) -->
-      <div class="card" id="enrollStudentCard">
-        <h3>➕ Add User &amp; Map RFID Card</h3>
-        <p style="font-size:0.8rem; color:var(--text-secondary);">Creates the student, their login and their attendance card in one step.</p>
-        <form id="enrollStudentForm" class="portal-form" autocomplete="off">
-          <input type="text" id="enrollName" class="input-field" placeholder="Student Full Name" maxlength="120" required>
-          <input type="text" id="enrollClass" class="input-field" placeholder="Class (e.g. Class 8A)" maxlength="60" list="enrollClassList" required>
-          <datalist id="enrollClassList"></datalist>
-          <div style="display:flex;gap:8px;">
-            <input type="text" id="enrollPassword" class="input-field" placeholder="Login password (10+ characters)" minlength="10" maxlength="72" autocomplete="off" spellcheck="false" required style="flex:1;min-width:0;">
-            <button type="button" class="btn teacher-secondary-action" id="enrollGeneratePassword">Generate</button>
+      <!-- Students -->
+      <section class="view" data-view="students" id="teacherStudentsSection" aria-label="Students" hidden>
+        <div class="split split-2-1">
+          <section class="pane" aria-labelledby="rosterTitle">
+            <div class="pane-head">
+              <h2 id="rosterTitle">Registered students</h2>
+              <div class="pane-actions"><button type="button" class="btn btn-sm" onclick="toggleSelectAll()">Select all</button></div>
+            </div>
+            <div class="toolbar">
+              <input id="teacherStudentSearch" type="search" placeholder="Search name, class or code" aria-label="Search students">
+              <select id="teacherStudentClassFilter" aria-label="Filter by class" style="flex:0 1 180px;"><option value="">All classes</option></select>
+              <span id="teacherRosterCount" class="count" aria-live="polite">0 students</span>
+            </div>
+            <div class="pane-body" id="studentsRosterList"><p class="empty">Loading students…</p></div>
+          </section>
+
+          <section class="pane" aria-label="Add and edit students">
+            <div class="pane-body" style="padding-top:12px;">
+              <div class="section" id="enrollStudentCard">
+                <h3>Add a student</h3>
+                <p class="note" style="margin:-4px 0 10px;">Creates the student, their login and their RFID card together.</p>
+                <form id="enrollStudentForm" class="form-stack" autocomplete="off">
+                  <label class="field"><span>Full name</span><input type="text" id="enrollName" maxlength="120" required></label>
+                  <label class="field"><span>Class</span><input type="text" id="enrollClass" placeholder="Class 8A" maxlength="60" list="enrollClassList" required></label>
+                  <datalist id="enrollClassList"></datalist>
+                  <div class="field"><label for="enrollPassword" class="field-label">Login password</label>
+                    <div class="uid-row">
+                      <input type="text" id="enrollPassword" placeholder="10 or more characters" minlength="10" maxlength="72" autocomplete="off" spellcheck="false" required>
+                      <button type="button" class="btn" id="enrollGeneratePassword">Generate</button>
+                    </div>
+                  </div>
+                  <label class="field"><span>RFID card UID <span class="faint">(optional)</span></span><input type="text" id="enrollCardUid" class="rfid-uid" placeholder="39C38E02" maxlength="40" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+                  <div id="enrollTappedCards" aria-live="polite"></div>
+                  <div class="form-actions"><button type="submit" class="btn btn-primary" id="enrollSubmit">Add user</button></div>
+                </form>
+                <p id="enrollMessage" role="status" class="msg" style="margin-top:8px;"></p>
+                <div id="enrollResult" hidden style="margin-top:10px;"></div>
+                <div id="newCodeBanner" style="display:none;margin-top:10px;">
+                  <small class="muted">Login code for the student and parent</small>
+                  <p id="generatedCodeDisplay" class="rfid-big mono"></p>
+                  <p id="generatedLoginPassword" style="font-weight:600;word-break:break-all;"></p>
+                  <small id="generatedLoginInfo" class="muted" style="display:block;margin-top:4px;">Share the password with the student directly.</small>
+                </div>
+              </div>
+
+              <div class="section">
+                <h3>Edit selected students</h3>
+                <p class="note" style="margin:-4px 0 10px;">Tick students in the list. Filled-in fields are applied to all of them; the name only when one is ticked.</p>
+                <form id="editStudentsForm" class="form-stack">
+                  <label class="field"><span>Name</span><input type="text" id="editNameInput"></label>
+                  <div class="form-grid">
+                    <label class="field"><span>Study tracking</span><input type="text" id="editStudyHours" placeholder="12 hrs/week"></label>
+                    <label class="field"><span>Attendance</span><input type="text" id="editAttendance" placeholder="96%"></label>
+                  </div>
+                  <label class="field"><span>Teacher's request</span><input type="text" id="editTeacherReq" placeholder="Submit the science record"></label>
+                  <label class="field"><span>What to improve</span><input type="text" id="editImprove" placeholder="Practise fractions"></label>
+                  <div class="form-actions"><button type="submit" class="btn btn-primary">Apply to selected</button><span id="editStudentsMessage" class="msg" role="status"></span></div>
+                </form>
+              </div>
+            </div>
+          </section>
+        </div>
+      </section>
+
+      <!-- Attendance -->
+      <section class="view" data-view="attendance" id="teacherAttendanceManager" aria-label="Attendance" hidden>
+        <div class="bar">
+          <label class="field"><span>Class</span><select id="attendanceClassSelect"><option value="">Select class</option></select></label>
+          <label class="field"><span>Date</span><input id="attendanceDateInput" type="date"></label>
+          <button type="button" class="btn btn-primary" id="loadAttendanceClass">Load class</button>
+          <p class="bar-note">Students who tapped their card are already marked. Set the rest and save; only changed rows are saved. Deleting a record never deletes the student.</p>
+        </div>
+        <div class="pane" style="flex:1 1 auto;">
+          <div class="pane-body" id="teacherAttendanceRoster"><p class="empty">Choose a class and date, then Load class.</p></div>
+          <div class="pane-foot">
+            <button type="button" class="btn btn-primary" id="saveClassAttendance" style="display:none;">Save Class Attendance</button>
+            <p id="attendanceSaveMessage" role="status" class="msg"></p>
           </div>
-          <input type="text" id="enrollCardUid" class="input-field rfid-uid" placeholder="RFID card UID (optional), e.g. 39C38E02" maxlength="40" autocomplete="off" autocapitalize="characters" spellcheck="false">
-          <div id="enrollTappedCards" style="font-size:0.8rem;" aria-live="polite"></div>
-          <button type="submit" class="btn" id="enrollSubmit">Add user</button>
-        </form>
-        <p id="enrollMessage" role="status" style="font-size:0.85rem;margin-top:8px;"></p>
-        <div id="enrollResult" hidden style="margin-top:12px; padding:12px; border:1px dashed #10b981; border-radius:var(--radius);"></div>
-        <div id="newCodeBanner" style="display:none; margin-top:12px; padding:12px; border:1px dashed #10b981; border-radius:var(--radius); text-align:center;">
-          <small>Login code for the Student & Parent:</small>
-          <h2 id="generatedCodeDisplay" style="color:#10b981; margin:4px 0;"></h2>
-          <p id="generatedLoginPassword" style="margin-top:8px;font-weight:700;word-break:break-all;"></p>
-          <small id="generatedLoginInfo" style="display:block;margin-top:6px;color:var(--text-secondary);">Keep the student password private and share it directly with the student.</small>
         </div>
-      </div>
+      </section>
 
-      <!-- Edit Selected Student(s) -->
-      <div class="card">
-        <h3>✏️ Edit Selected Student(s)</h3>
-        <p style="font-size:0.8rem; color:var(--text-secondary);">Check one or multiple students below to update individually or in bulk.</p>
-        <form id="editStudentsForm" class="portal-form">
-          <input type="text" id="editNameInput" class="input-field" placeholder="Rename Student (for single selection)">
-          <input type="text" id="editStudyHours" class="input-field" placeholder="Study Tracking (e.g. 12 hrs/week)">
-          <input type="text" id="editAttendance" class="input-field" placeholder="Attendance (e.g. 96%)">
-          <input type="text" id="editTeacherReq" class="input-field" placeholder="Teacher Request (e.g. Submit science record)">
-          <input type="text" id="editImprove" class="input-field" placeholder="What to Improve (e.g. Practice fractions)">
-          <button type="submit" class="btn" style="background:#10b981;">Apply Update to Selected</button>
-        </form>
-      </div>
-    </div>
-
-    <!-- Registered Students Roster -->
-    <div class="card" style="margin-bottom: 20px;">
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-        <h3>📋 Registered Students & Codes</h3>
-        <button class="btn" style="font-size:0.8rem; padding:6px 12px;" onclick="toggleSelectAll()">Select / Deselect All</button>
-      </div>
-      <div class="teacher-roster-tools">
-        <input id="teacherStudentSearch" class="input-field" type="search" placeholder="Search name, class or student code…" aria-label="Search students">
-        <select id="teacherStudentClassFilter" class="input-field" aria-label="Filter students by class"><option value="">All classes</option></select>
-        <span id="teacherRosterCount" class="teacher-roster-count" aria-live="polite">0 students</span>
-      </div>
-      <div id="studentsRosterList">
-        <p style="color:var(--text-secondary);">Loading students...</p>
-      </div>
-    </div>
-
-    </div>
-
-    <section id="teacherTimetableManager" class="card" style="margin:0 0 20px;" aria-labelledby="teacherTimetableHeading">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
-        <div><h3 id="teacherTimetableHeading">🗓️ Shared School Timetable</h3><p style="color:var(--text-secondary);font-size:.85rem;margin:4px 0 12px;">Only the teacher account can publish or change periods. Students and parents get read-only access.</p></div>
-        <button type="button" class="btn teacher-secondary-action" id="refreshTeacherTimetable">Refresh</button>
-      </div>
-      <form id="teacherTimetableForm" class="portal-form" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;">
-        <select id="ttTeacherDay" class="input-field" required><option>Monday</option><option>Tuesday</option><option>Wednesday</option><option>Thursday</option><option>Friday</option><option>Saturday</option><option>Sunday</option></select>
-        <select id="ttTeacherType" class="input-field"><option value="class">Class</option><option value="study">Study</option><option value="break">Break</option><option value="other">Other</option></select>
-        <input id="ttTeacherTitle" class="input-field" maxlength="80" placeholder="Subject / activity" required>
-        <input id="ttTeacherRoom" class="input-field" maxlength="50" placeholder="Room (optional)">
-        <input id="ttTeacherStart" class="input-field" type="time" value="09:00" required>
-        <input id="ttTeacherEnd" class="input-field" type="time" value="09:45" required>
-        <input id="ttTeacherNote" class="input-field" maxlength="140" placeholder="Note (optional)">
-        <button class="btn" type="submit" id="ttTeacherSave">＋ Add period</button>
-        <button class="btn teacher-secondary-action" type="button" id="ttTeacherCancel" hidden>Cancel edit</button>
-      </form>
-      <p id="ttTeacherMessage" role="status" style="font-size:.82rem;color:var(--text-secondary);margin:8px 0;"></p>
-      <div id="teacherTimetableList" style="display:grid;gap:8px;"><p style="color:var(--text-secondary);">Loading timetable…</p></div>
-    </section>
-
-    <!-- Teacher Attendance Manager -->
-    <div class="card" style="margin-bottom:20px;" id="teacherAttendanceManager">
-      <h3>📋 Class Attendance Manager</h3>
-      <p style="color:var(--text-secondary);font-size:.88rem;margin:6px 0 12px;">Choose a class and date. Students who tapped their RFID card are already marked; set the rest and save. Only changed rows are saved. Deleting one record never deletes a student's profile or other attendance.</p>
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-bottom:14px;">
-        <select id="attendanceClassSelect" class="input-field"><option value="">Select class</option></select>
-        <input id="attendanceDateInput" class="input-field" type="date">
-        <button type="button" class="btn" id="loadAttendanceClass">Load Class</button>
-      </div>
-      <div id="teacherAttendanceRoster"><p style="color:var(--text-secondary);">Select a class to load its students.</p></div>
-      <button type="button" class="btn" id="saveClassAttendance" style="margin-top:12px;display:none;background:#059669;">Save Class Attendance</button>
-      <p id="attendanceSaveMessage" role="status" style="margin-top:10px;"></p>
-    </div>
-
-    <!-- RFID Attendance (logic in teacher-rfid.js) -->
-    <section class="card" style="margin-bottom:20px;" id="teacherRfidSection" aria-labelledby="teacherRfidHeading">
-      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;">
-        <div>
-          <h3 id="teacherRfidHeading">📡 RFID Attendance</h3>
-          <p class="rfid-muted" style="margin-top:6px;">Students tap their card at the classroom reader and are marked Present automatically. Assign new cards, follow today's taps and check that readers are online.</p>
-        </div>
-        <div style="display:flex;align-items:center;gap:8px;">
+      <!-- RFID (logic in teacher-rfid.js) -->
+      <section class="view" data-view="rfid" id="teacherRfidSection" aria-labelledby="teacherRfidHeading" hidden>
+        <div class="bar" style="align-items:center;">
+          <h2 id="teacherRfidHeading" class="sr-only">RFID attendance</h2>
+          <p id="rfidMessage" role="status" class="rfid-muted" style="flex:1 1 300px;">Students tap their card at the classroom reader and are marked present.</p>
           <small class="rfid-muted" id="rfidUpdatedAt"></small>
-          <button type="button" class="btn" id="rfidRefresh" style="padding:7px 12px;">Refresh</button>
+          <button type="button" class="btn btn-sm" id="rfidRefresh">Refresh</button>
         </div>
-      </div>
-      <p id="rfidMessage" role="status" class="rfid-muted" style="margin-top:8px;"></p>
+        <div class="split split-3">
+          <section class="pane" aria-label="Today and readers">
+            <div class="pane-body" style="padding-top:12px;">
+              <div class="section">
+                <h3>Today</h3>
+                <div id="rfidTodaySummary"><span class="rfid-muted">Loading…</span></div>
+                <form id="rfidLateForm" class="form-row" style="margin-top:12px;">
+                  <label class="field" style="flex:0 1 150px;"><span>Late after</span><input id="rfidLateAfter" type="time" required></label>
+                  <button type="submit" class="btn">Save</button>
+                </form>
+              </div>
+              <div class="section">
+                <h3>Readers</h3>
+                <div id="rfidReaders"><span class="rfid-muted">Loading…</span></div>
+              </div>
+            </div>
+          </section>
+          <section class="pane" aria-label="Cards">
+            <div class="pane-body" style="padding-top:12px;">
+              <div class="section">
+                <h3>Unknown cards</h3>
+                <div id="rfidUnknownCards"><span class="rfid-muted">Loading…</span></div>
+              </div>
+              <div class="section">
+                <details>
+                  <summary>Registered cards (<span id="rfidCardCount">0</span> active)</summary>
+                  <form id="rfidRegisterForm">
+                    <select id="rfidRegisterStudent" required aria-label="Student"><option value="">Choose student</option></select>
+                    <input id="rfidRegisterUid" class="rfid-uid" placeholder="Card UID, e.g. 39C38E02" autocomplete="off" autocapitalize="characters" required aria-label="Card UID">
+                    <button type="submit" class="btn btn-primary" id="rfidRegisterButton">Register card</button>
+                  </form>
+                  <input id="rfidCardSearch" type="search" placeholder="Search by student or UID" aria-label="Search cards" style="margin-bottom:4px;">
+                  <div id="rfidCardList"></div>
+                </details>
+              </div>
+            </div>
+          </section>
+          <section class="pane" aria-labelledby="tapsTitle">
+            <div class="pane-head"><h2 id="tapsTitle">Today's taps</h2></div>
+            <div class="pane-body" id="rfidScanFeed"><span class="rfid-muted">Loading…</span></div>
+          </section>
+        </div>
+      </section>
 
-      <div class="rfid-grid">
-        <div class="stat-box">
-          <h4>Today</h4>
-          <div id="rfidTodaySummary" style="margin-top:8px;"><span class="rfid-muted">Loading…</span></div>
-          <form id="rfidLateForm" style="display:flex;align-items:center;gap:8px;margin-top:12px;flex-wrap:wrap;">
-            <label for="rfidLateAfter" class="rfid-muted">Late after</label>
-            <input id="rfidLateAfter" class="input-field" type="time" style="max-width:130px;" required>
-            <button type="submit" class="btn" style="padding:7px 12px;">Save</button>
+      <!-- Assignments -->
+      <section class="view" data-view="assignments" id="teacherAssignmentsSection" aria-labelledby="teacherAssignmentsHeading" hidden>
+        <div class="split split-1-1">
+          <section class="pane">
+            <div class="pane-head"><h2 id="teacherAssignmentsHeading">New assignment</h2></div>
+            <div class="pane-body">
+              <form id="assignHwForm" class="form-stack">
+                <input type="hidden" id="hwAssignmentId">
+                <label class="field"><span>Title</span><input type="text" id="hwTitle" required></label>
+                <div class="form-grid">
+                  <label class="field"><span>Subject</span><input type="text" id="hwSubject" placeholder="Mathematics" required></label>
+                  <label class="field"><span>Due date</span><input type="date" id="hwDue" required></label>
+                </div>
+                <label class="field"><span>Publish to</span><select id="hwTarget"><option value="ALL">All students</option></select></label>
+                <div class="form-actions"><button type="submit" class="btn btn-primary" id="hwSubmitButton">Publish assignment</button><button type="button" class="btn" id="hwCancelEdit" hidden>Cancel edit</button></div>
+                <p id="hwMessage" class="msg" role="status">Published work appears in students' Classroom and in the parent portal.</p>
+              </form>
+            </div>
+          </section>
+          <section class="pane">
+            <div class="pane-head">
+              <h2>Published</h2>
+              <div class="pane-actions"><button type="button" class="btn btn-ghost btn-sm" id="refreshTeacherAssignments">Refresh</button></div>
+            </div>
+            <div class="pane-body" id="teacherAssignmentManageList" aria-live="polite"><p class="empty">Loading assignments…</p></div>
+          </section>
+        </div>
+      </section>
+
+      <!-- Completion -->
+      <section class="view" data-view="completion" id="teacherAssignmentStatusPage" aria-labelledby="teacherAssignmentStatusHeading" hidden>
+        <section class="pane" style="flex:1 1 auto;">
+          <div class="pane-head">
+            <h2 id="teacherAssignmentStatusHeading">Completion by assignment</h2>
+            <div class="pane-actions"><button type="button" class="btn btn-ghost btn-sm" id="refreshAssignmentStatus">Refresh</button></div>
+          </div>
+          <div class="pane-body" id="teacherAssignmentOverview"><p class="empty">Loading assignment status…</p></div>
+        </section>
+      </section>
+
+      <!-- Marks -->
+      <section class="view" data-view="marks" id="teacherMarksSection" aria-labelledby="teacherMarksHeading" hidden>
+        <div class="split split-1-1">
+          <section class="pane">
+            <div class="pane-head"><h2 id="teacherMarksHeading">Record a result</h2><span class="sub">Each student sees only their own marks</span></div>
+            <div class="pane-body">
+              <form id="teacherMarksForm" class="form-stack">
+                <label class="field"><span>Student</span><select id="teacherMarkStudent" required><option value="">Choose student</option></select></label>
+                <div class="form-grid">
+                  <label class="field"><span>Exam</span><input id="teacherMarkExam" maxlength="120" placeholder="Unit test 1" required></label>
+                  <label class="field"><span>Subject</span><input id="teacherMarkSubject" maxlength="80" required></label>
+                  <label class="field"><span>Marks obtained</span><input id="teacherMarkObtained" type="number" min="0" step="0.01" required></label>
+                  <label class="field"><span>Maximum marks</span><input id="teacherMarkTotal" type="number" min="0.01" step="0.01" required></label>
+                </div>
+                <label class="field"><span>Date</span><input id="teacherMarkDate" type="date" required></label>
+                <label class="field"><span>Note <span class="faint">(optional)</span></span><input id="teacherMarkNote" maxlength="500"></label>
+                <div class="form-actions"><button type="submit" class="btn btn-primary">Save examination result</button></div>
+                <p id="teacherMarksMessage" role="status" class="msg"></p>
+              </form>
+            </div>
+          </section>
+          <section class="pane">
+            <div class="pane-head"><h2>Recently recorded</h2></div>
+            <div class="pane-body" id="teacherMarksRecent"><p class="empty">Loading results…</p></div>
+          </section>
+        </div>
+      </section>
+
+      <!-- Exams -->
+      <section class="view" data-view="exams" id="teacherExamManager" aria-label="Exams" hidden>
+        <div class="split split-1-1">
+          <section class="pane">
+            <div class="pane-head"><h2>Assign an exam</h2><span class="sub">Appears in students' Exams page</span></div>
+            <div class="pane-body">
+              <form id="teacherExamCreateForm" class="form-stack">
+                <div class="form-grid">
+                  <label class="field"><span>Exam title</span><input id="teacherExamTitle" maxlength="160" required placeholder="Unit test 1"></label>
+                  <label class="field"><span>Subject</span><input id="teacherExamSubject" maxlength="100" required placeholder="Mathematics"></label>
+                  <label class="field"><span>Starts</span><input id="teacherExamStartsAt" type="datetime-local" required></label>
+                  <label class="field"><span>Duration (minutes)</span><input id="teacherExamDuration" type="number" min="1" max="600" value="60" required></label>
+                  <label class="field full"><span>Instructions <span class="faint">(optional)</span></span><textarea id="teacherExamInstructions" rows="3" maxlength="5000"></textarea></label>
+                </div>
+                <div class="section" style="padding-bottom:0;">
+                  <label class="check"><input type="checkbox" id="teacherExamAllStudents" checked> Assign to all registered students</label>
+                  <div id="teacherExamStudentPicker" hidden style="margin-top:8px;">
+                    <div class="form-actions">
+                      <button type="button" class="btn btn-sm" id="teacherExamSelectAll">Select all</button>
+                      <button type="button" class="btn btn-sm" id="teacherExamClearSelection">Clear</button>
+                    </div>
+                    <div id="teacherExamStudentOptions"></div>
+                  </div>
+                  <p id="teacherExamTargetSummary" class="note" style="margin-top:6px;">This exam will be assigned to all registered students.</p>
+                </div>
+                <p id="teacherExamCreateMessage" role="status" aria-live="polite" class="msg"></p>
+                <div class="form-actions"><button type="submit" class="btn btn-primary" id="teacherExamPublishButton">Publish exam</button></div>
+              </form>
+            </div>
+          </section>
+          <section class="pane">
+            <div class="pane-head"><h2>Published exams</h2></div>
+            <div class="pane-body" id="teacherExamList" aria-live="polite"><p class="empty">Loading exams…</p></div>
+          </section>
+        </div>
+      </section>
+
+      <!-- Quiz -->
+      <section class="view" data-view="quiz" id="teacherQuizManager" aria-label="Quiz questions" hidden>
+        <div class="split split-1-1">
+          <section class="pane">
+            <div class="pane-head"><h2 id="teacherQuizFormHeading">Add a question</h2><span class="sub">Standards 5–12</span></div>
+            <div class="pane-body">
+              <form id="teacherQuizQuestionForm" class="form-stack">
+                <input type="hidden" id="teacherQuizQuestionId">
+                <label class="field"><span>Subject</span>
+                  <select id="teacherQuizSubject" required>
+                    <option>Mathematics</option><option>Science</option><option>English</option><option>Social Science</option><option>Malayalam</option><option>Computer Science</option>
+                  </select>
+                </label>
+                <label class="field"><span>Question</span><textarea id="teacherQuizQuestionText" rows="3" maxlength="500" required></textarea></label>
+                <div class="field"><span class="field-label">Answer options</span>
+                  <div class="quiz-manager-options">
+                    <input id="teacherQuizOption0" maxlength="160" required placeholder="A" aria-label="Option A">
+                    <input id="teacherQuizOption1" maxlength="160" required placeholder="B" aria-label="Option B">
+                    <input id="teacherQuizOption2" maxlength="160" required placeholder="C" aria-label="Option C">
+                    <input id="teacherQuizOption3" maxlength="160" required placeholder="D" aria-label="Option D">
+                  </div>
+                </div>
+                <label class="field"><span>Correct answer</span>
+                  <select id="teacherQuizCorrectOption" required><option value="0">A</option><option value="1">B</option><option value="2">C</option><option value="3">D</option></select>
+                </label>
+                <label class="field"><span>Explanation <span class="faint">(optional)</span></span><textarea id="teacherQuizExplanation" rows="2" maxlength="500"></textarea></label>
+                <p id="teacherQuizFormMessage" role="status" class="msg"></p>
+                <div class="form-actions">
+                  <button class="btn btn-primary" id="teacherQuizSaveButton" type="submit">Save question</button>
+                  <button class="btn" id="teacherQuizResetButton" type="button">Clear</button>
+                </div>
+              </form>
+            </div>
+          </section>
+          <section class="pane">
+            <div class="pane-head">
+              <h2>Question bank <span class="sub" id="teacherQuizQuestionCount">— questions</span></h2>
+              <div class="pane-actions">
+                <select id="teacherQuizFilter" aria-label="Filter by subject" style="width:auto;height:28px;font-size:12.5px;"><option value="">All subjects</option><option>Mathematics</option><option>Science</option><option>English</option><option>Social Science</option><option>Malayalam</option><option>Computer Science</option></select>
+                <button class="btn btn-ghost btn-sm" id="teacherQuizRefreshButton" type="button">Refresh</button>
+              </div>
+            </div>
+            <p id="teacherQuizListMessage" class="quiz-status note" role="status" style="padding:0 var(--pad);"></p>
+            <div class="pane-body" id="teacherQuizQuestionList" aria-live="polite"><p class="empty">Loading question bank…</p></div>
+          </section>
+        </div>
+      </section>
+
+      <!-- Timetable -->
+      <section class="view" data-view="timetable" id="teacherTimetableManager" aria-labelledby="teacherTimetableHeading" hidden>
+        <div class="bar" style="display:block;">
+          <h2 id="teacherTimetableHeading" class="sr-only">School timetable</h2>
+          <form id="teacherTimetableForm">
+            <label class="field"><span>Day</span><select id="ttTeacherDay" required><option>Monday</option><option>Tuesday</option><option>Wednesday</option><option>Thursday</option><option>Friday</option><option>Saturday</option><option>Sunday</option></select></label>
+            <label class="field"><span>Type</span><select id="ttTeacherType"><option value="class">Class</option><option value="study">Study</option><option value="break">Break</option><option value="other">Other</option></select></label>
+            <label class="field"><span>Subject or activity</span><input id="ttTeacherTitle" maxlength="80" required></label>
+            <label class="field"><span>Room</span><input id="ttTeacherRoom" maxlength="50"></label>
+            <label class="field"><span>Start</span><input id="ttTeacherStart" type="time" value="09:00" required></label>
+            <label class="field"><span>End</span><input id="ttTeacherEnd" type="time" value="09:45" required></label>
+            <label class="field"><span>Note</span><input id="ttTeacherNote" maxlength="140"></label>
+            <button class="btn btn-primary" type="submit" id="ttTeacherSave">Add period</button>
+            <button class="btn" type="button" id="ttTeacherCancel" hidden>Cancel</button>
           </form>
+          <div style="display:flex;justify-content:space-between;gap:10px;align-items:center;margin-top:8px;">
+            <p id="ttTeacherMessage" role="status" class="msg">Students and parents see this timetable read-only.</p>
+            <button type="button" class="btn btn-ghost btn-sm" id="refreshTeacherTimetable">Refresh</button>
+          </div>
         </div>
-        <div class="stat-box">
-          <h4>Readers</h4>
-          <div id="rfidReaders" style="margin-top:8px;"><span class="rfid-muted">Loading…</span></div>
+        <div id="teacherTimetableList" class="tt-week"><p class="empty" style="padding:var(--pad);background:var(--bg);">Loading timetable…</p></div>
+      </section>
+
+      <!-- Notifications -->
+      <section class="view" data-view="notify" id="teacherPushSection" aria-labelledby="teacherPushHeading" hidden>
+        <div class="pane" style="flex:1 1 auto;">
+          <div class="pane-head"><h2 id="teacherPushHeading">Send a notification</h2></div>
+          <div class="pane-body">
+            <form id="teacherPushForm" class="form-stack" style="max-width:560px;">
+              <p class="note">Goes to students and parents who turned on notifications. New assignments, marks and attendance are sent automatically.</p>
+              <label class="field"><span>Title</span><input id="pushTitle" maxlength="80" required placeholder="School closed tomorrow"></label>
+              <label class="field"><span>Message</span><textarea id="pushMessage" maxlength="300" rows="4" required placeholder="Up to 300 characters"></textarea></label>
+              <div class="form-grid">
+                <label class="field"><span>Send to</span><select id="pushTarget"><option value="ALL">All students</option></select></label>
+                <label class="field"><span>Who receives it</span><select id="pushAudience"><option value="both">Students and parents</option><option value="students">Students only</option><option value="parents">Parents only</option></select></label>
+              </div>
+              <div class="form-actions"><button type="submit" class="btn btn-primary" id="pushSendButton">Send notification</button><p id="pushSendStatus" role="status" class="msg"></p></div>
+            </form>
+          </div>
         </div>
-      </div>
-
-      <h4 class="rfid-section-title">Unknown cards</h4>
-      <div id="rfidUnknownCards"><span class="rfid-muted">Loading…</span></div>
-
-      <h4 class="rfid-section-title">Today's taps</h4>
-      <div id="rfidScanFeed" class="rfid-feed"><span class="rfid-muted">Loading…</span></div>
-
-      <details style="margin-top:16px;">
-        <summary style="cursor:pointer;font-weight:700;">Registered cards (<span id="rfidCardCount">0</span> active)</summary>
-        <form id="rfidRegisterForm" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin:12px 0;">
-          <select id="rfidRegisterStudent" class="input-field" required><option value="">Choose student</option></select>
-          <input id="rfidRegisterUid" class="input-field rfid-uid" placeholder="Card UID, e.g. 39C38E02" autocomplete="off" autocapitalize="characters" required>
-          <button type="submit" class="btn" id="rfidRegisterButton">Register card</button>
-        </form>
-        <input id="rfidCardSearch" class="input-field" type="search" placeholder="Search by student or UID" style="margin-bottom:10px;">
-        <div id="rfidCardList"></div>
-      </details>
-    </section>
-
-
-    <section id="teacherAnalyticsSection" class="card" style="margin:0 0 20px;" aria-labelledby="teacherAnalyticsHeading">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
-        <div><h3 id="teacherAnalyticsHeading">📊 Class Analytics</h3><p style="color:var(--text-secondary);font-size:.85rem;margin-top:4px;">Attendance and assignment progress across your registered students.</p></div>
-        <button type="button" class="btn" id="refreshTeacherAnalytics" style="padding:7px 12px;">Refresh</button>
-      </div>
-      <div class="grid-cards" style="grid-template-columns:repeat(auto-fit,minmax(145px,1fr));margin-top:14px;">
-        <div class="stat-box"><small style="color:var(--text-secondary);">Attendance rate</small><h2 id="teacherAnalyticsAttendance">—</h2></div>
-        <div class="stat-box"><small style="color:var(--text-secondary);">Assignment completion</small><h2 id="teacherAnalyticsCompletion">—</h2></div>
-        <div class="stat-box"><small style="color:var(--text-secondary);">Students tracked</small><h2 id="teacherAnalyticsStudents">—</h2></div>
-      </div>
-      <div class="grid-cards" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));margin-top:14px;">
-        <div class="stat-box"><h4>Attendance by class</h4><canvas id="teacherAttendanceChart" height="220" style="display:block;width:100%;height:220px;margin-top:10px;" role="img" aria-label="Attendance rate by class"></canvas></div>
-        <div class="stat-box"><h4>Assignment completion by class</h4><canvas id="teacherAssignmentChart" height="220" style="display:block;width:100%;height:220px;margin-top:10px;" role="img" aria-label="Assignment completion rate by class"></canvas></div>
-      </div>
-      <p id="teacherAnalyticsMessage" role="status" style="color:var(--text-secondary);font-size:.85rem;margin-top:12px;">Loading class analytics…</p>
-    </section>
-
-    <section id="teacherMarksSection" class="card" style="margin:0 0 20px;" aria-labelledby="teacherMarksHeading">
-      <h3 id="teacherMarksHeading">📝 Examination Marks Manager</h3>
-      <p style="color:var(--text-secondary);font-size:.85rem;margin:5px 0 14px;">Record official exam results. Each student can see only their own marks in the Student Portal.</p>
-      <form id="teacherMarksForm" class="portal-form">
-        <select id="teacherMarkStudent" class="input-field" required><option value="">Choose student</option></select>
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;">
-          <input id="teacherMarkExam" class="input-field" maxlength="120" placeholder="Exam name" required>
-          <input id="teacherMarkSubject" class="input-field" maxlength="80" placeholder="Subject" required>
-        </div>
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;">
-          <input id="teacherMarkObtained" class="input-field" type="number" min="0" step="0.01" placeholder="Marks obtained" required>
-          <input id="teacherMarkTotal" class="input-field" type="number" min="0.01" step="0.01" placeholder="Maximum marks" required>
-          <input id="teacherMarkDate" class="input-field" type="date" required>
-        </div>
-        <input id="teacherMarkNote" class="input-field" maxlength="500" placeholder="Optional teacher note">
-        <button type="submit" class="btn">Save examination result</button>
-        <p id="teacherMarksMessage" role="status" style="margin:0;color:var(--text-secondary);"></p>
-      </form>
-      <div style="margin-top:18px;">
-        <h4>Recently recorded results</h4>
-        <div id="teacherMarksRecent" style="margin-top:10px;"><p style="color:var(--text-secondary);">Loading results…</p></div>
-      </div>
-    </section>
-
-    <section id="teacherActivitySection" class="card" style="margin:0 0 20px;" aria-labelledby="teacherActivityHeading">
-      <h3 id="teacherActivityHeading" style="margin:0;">🔔 Live Student Updates &amp; Completions</h3>
-      <p style="margin:8px 0 0;color:var(--text-secondary);font-size:.85rem;">No live student updates are displayed here.</p>
-    </section>
-
-    <section id="teacherAssignmentsSection" class="card" hidden style="margin:0 0 20px;" aria-labelledby="teacherAssignmentsHeading">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
-        <div>
-          <h2 id="teacherAssignmentsHeading">📚 Create & Publish Assignments</h2>
-          <p style="font-size:.85rem;color:var(--text-secondary);margin:5px 0 12px;">Create homework and publish it to all students or a selected class.</p>
-        </div>
-        <button type="button" class="btn teacher-secondary-action" id="backFromTeacherAssignments">← Back to dashboard</button>
-      </div>
-      <form id="assignHwForm" class="portal-form">
-        <input type="hidden" id="hwAssignmentId">
-        <input type="text" id="hwTitle" class="input-field" placeholder="Homework Title" required>
-        <input type="text" id="hwSubject" class="input-field" placeholder="Subject (e.g. Mathematics)" required>
-        <input type="date" id="hwDue" class="input-field" required>
-        <label for="hwTarget" style="font-size:.85rem;color:var(--text-secondary);">Publish to</label>
-        <select id="hwTarget" class="input-field">
-          <option value="ALL">All students</option>
-        </select>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;"><button type="submit" class="btn" id="hwSubmitButton">🚀 Publish Assignment</button><button type="button" class="btn teacher-secondary-action" id="hwCancelEdit" hidden>Cancel edit</button></div>
-        <p style="font-size:.8rem;color:var(--text-secondary);margin:0;">Choose all students or a class. Published assignments appear in the students' Classroom and parent portal.</p>
-      </form>
-      <div class="card" style="margin-top:20px;">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
-          <h3 style="margin:0;">Manage Published Assignments</h3>
-          <button type="button" class="btn teacher-secondary-action" id="refreshTeacherAssignments">↻ Refresh</button>
-        </div>
-        <p style="font-size:.82rem;color:var(--text-secondary);">Edit assignment details or delete an assignment that is no longer needed.</p>
-        <div id="teacherAssignmentManageList" aria-live="polite"><p style="color:var(--text-secondary);">Loading assignments…</p></div>
-      </div>
-    </section>
-
-    <section id="teacherAssignmentStatusPage" class="card" hidden style="margin:0 0 20px;" aria-labelledby="teacherAssignmentStatusHeading">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
-        <div>
-          <h2 id="teacherAssignmentStatusHeading">📊 Assignment Completion Status</h2>
-          <p style="font-size:.85rem;color:var(--text-secondary);margin:5px 0 12px;">Review completion for each published assignment and its assigned students.</p>
-        </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button type="button" class="btn teacher-secondary-action" id="backFromAssignmentStatus">← Back to dashboard</button>
-          <button type="button" class="btn" id="refreshAssignmentStatus" style="padding:6px 12px;">Refresh Status</button>
-        </div>
-      </div>
-      <div id="teacherAssignmentOverview" style="margin-top:12px;">
-        <p style="color:var(--text-secondary);">Loading assignment status...</p>
-      </div>
-    </section>
+      </section>
     </main>
   </div>
 
-  <div id="studentPasswordModal" role="dialog" aria-modal="true" aria-labelledby="studentPasswordTitle" style="display:none;position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.72);align-items:center;justify-content:center;padding:18px;">
-    <form id="studentPasswordForm" class="card" style="width:min(100%,420px);display:grid;gap:12px;">
-      <h2 id="studentPasswordTitle">Set permanent student password</h2>
-      <p style="color:var(--text-secondary);font-size:.9rem;">Create a password the student can keep using. You can change it later.</p>
-      <label for="studentPasswordInput">New password</label>
-      <input id="studentPasswordInput" class="input-field" type="password" autocomplete="new-password" minlength="10" maxlength="72" required placeholder="At least 10 characters">
-      <label for="studentPasswordConfirm">Confirm password</label>
-      <input id="studentPasswordConfirm" class="input-field" type="password" autocomplete="new-password" minlength="10" maxlength="72" required placeholder="Enter it again">
-      <p id="studentPasswordError" role="alert" style="color:#ef4444;margin:0;"></p>
-      <div style="display:flex;gap:8px;justify-content:flex-end;">
-        <button type="button" class="btn" id="cancelStudentPassword" style="background:#64748b;">Cancel</button>
-        <button type="submit" class="btn" id="saveStudentPassword">Save password</button>
+  <div id="studentPasswordModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="studentPasswordTitle" style="display:none;">
+    <form id="studentPasswordForm" class="modal-panel">
+      <div class="dialog-head"><h2 id="studentPasswordTitle">Set student password</h2></div>
+      <div class="dialog-body">
+        <p class="note">The student keeps using this password until you change it here.</p>
+        <label class="field"><span>New password</span><input id="studentPasswordInput" type="password" autocomplete="new-password" minlength="10" maxlength="72" required placeholder="At least 10 characters"></label>
+        <label class="field"><span>Confirm password</span><input id="studentPasswordConfirm" type="password" autocomplete="new-password" minlength="10" maxlength="72" required></label>
+        <p id="studentPasswordError" role="alert" data-tone="error"></p>
+        <div class="form-actions" style="justify-content:flex-end;">
+          <button type="button" class="btn" id="cancelStudentPassword">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="saveStudentPassword">Save password</button>
+        </div>
       </div>
     </form>
   </div>
   <script>
+    // The login screen and the sidebar each have a slot; the switcher uses the visible one.
+    function moveSwitcherSlot(toSidebar) {
+      const login = document.querySelector('#teacherLoginPanel #portalSwitcherSlot, #teacherLoginPanel #portalSwitcherSlot2');
+      const side = document.querySelector('#aurawaySidebar #portalSwitcherSlot, #aurawaySidebar #portalSwitcherSlot2');
+      if (!login || !side) return;
+      (toSidebar ? side : login).id = 'portalSwitcherSlot';
+      (toSidebar ? login : side).id = 'portalSwitcherSlot2';
+      const switcher = document.getElementById('NEXORAPortalSwitcher');
+      if (switcher) document.getElementById('portalSwitcherSlot').append(switcher);
+    }
+
+    let teacherSignedIn = false;
+
     async function showTeacherPortal(session) {
       window.NEXORA_TEACHER_USER_ID = session?.user?.id;
       const email = session?.user?.email?.toLowerCase();
@@ -528,10 +576,13 @@
         return;
       }
       const name = session.user.user_metadata?.display_name || 'Teacher';
+      teacherSignedIn = true;
       document.getElementById('teacherLoginPanel').style.display = 'none';
       document.getElementById('teacherAppContainer').style.display = 'flex';
-      document.getElementById('teacherPortalContent').style.display = 'block';
-      document.getElementById('teacherPortalHeading').textContent = 'NEXORA — ' + name;
+      document.getElementById('teacherPortalContent').style.display = 'flex';
+      document.getElementById('teacherPortalHeading').textContent = 'Signed in as ' + name;
+      moveSwitcherSlot(true);
+      showTeacherView(location.hash.slice(1));
       await loadStudentsRoster();
       await loadTeacherMarks();
       await loadTeacherAnalytics();
@@ -539,6 +590,7 @@
       await loadTeacherAssignmentManager();
       await loadTeacherQuizManager();
       await loadTeacherExams();
+      window.NexoraTeacherTimetable?.init();
     }
 
     async function signInTeacher(event) {
@@ -568,7 +620,7 @@
         errorBox.textContent = error.message || 'Teacher sign-in failed. Please try again.';
       } finally {
         button.disabled = false;
-        button.textContent = 'Sign In';
+        button.textContent = 'Sign in';
       }
     }
 
@@ -576,6 +628,7 @@
 
     document.getElementById('teacherSignOut').addEventListener('click', async () => {
       await nexoraClient.auth.signOut();
+      window.location.hash = '';
       window.location.reload();
     });
 
@@ -589,22 +642,71 @@
       else if (data.session) await nexoraClient.auth.signOut();
     })();
 
-    const html = document.documentElement;
-    html.setAttribute('data-theme', localStorage.getItem('auraway_theme') || 'dark');
-    document.getElementById('themeToggle').addEventListener('click', () => {
-      const next = html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-      html.setAttribute('data-theme', next);
-      localStorage.setItem('auraway_theme', next);
+    // ---------------------------------------------------------------- views
+    const TEACHER_VIEWS = {
+      overview: ['Overview', ''],
+      students: ['Students', 'Add students, set passwords and map RFID cards'],
+      attendance: ['Attendance', 'Daily register by class'],
+      rfid: ['RFID cards', 'Readers, today’s taps and card registry'],
+      assignments: ['Assignments', 'Create, edit and delete homework'],
+      completion: ['Completion', 'Who has finished each assignment'],
+      marks: ['Marks', 'Official examination results'],
+      exams: ['Exams', 'Scheduled exams for students'],
+      quiz: ['Quiz questions', 'The shared daily quiz bank'],
+      timetable: ['Timetable', 'The shared school timetable'],
+      notify: ['Notifications', 'Instant alerts to phones']
+    };
+    let activeTeacherView = null;
+
+    function showTeacherView(name) {
+      if (!TEACHER_VIEWS[name]) name = 'overview';
+      document.querySelectorAll('#teacherPortalContent [data-view]').forEach(view => { view.hidden = view.dataset.view !== name; });
+      document.querySelectorAll('#aurawaySidebar .nav a[href^="#"]').forEach(link => {
+        const on = link.getAttribute('href') === '#' + name;
+        link.classList.toggle('active', on);
+        if (on) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
+      });
+      const [title, sub] = TEACHER_VIEWS[name];
+      document.getElementById('teacherViewTitle').textContent = title;
+      document.getElementById('teacherViewSub').textContent = sub;
+      document.title = title + ' · NEXORA-T';
+      const changed = activeTeacherView !== name;
+      activeTeacherView = name;
+      if (!teacherSignedIn) return;
+      if (name === 'assignments' && changed) loadTeacherAssignmentManager();
+      if (name === 'completion') loadAssignmentOverview();
+      if (name === 'overview') redrawTeacherCharts();
+    }
+    window.addEventListener('hashchange', () => showTeacherView(location.hash.slice(1)));
+    // Quick actions that should put the cursor in a field.
+    document.addEventListener('click', event => {
+      const link = event.target.closest('a[data-focus]');
+      if (!link) return;
+      setTimeout(() => document.getElementById(link.dataset.focus)?.focus(), 0);
     });
+    function goToView(name) {
+      if (location.hash !== '#' + name) location.hash = name;
+      else showTeacherView(name);
+    }
+    // "Map card" on a roster row: open the RFID screen with that student chosen.
+    function openRfidAssign(studentId) {
+      showTeacherView('rfid');
+      if (location.hash !== '#rfid') history.pushState(null, '', '#rfid');
+      NexoraRfidAdmin.startAssign(studentId);
+    }
 
     let allStudents = [];
-    let teacherRosterLimit = 4;
+    let teacherRosterLimit = 60;
+
+    function escapeHtml(value) {
+      return String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+    }
 
     async function loadStudentsRoster() {
       const container = document.getElementById('studentsRosterList');
       const { data, error } = await nexoraClient.from('students').select('*').order('created_at', { ascending: false });
       if (error) {
-        container.innerHTML = `<p style="color:#ef4444;">Error: ${error.message}</p>`;
+        container.innerHTML = '<p class="empty text-bad">Error: ' + escapeHtml(error.message) + '</p>';
         return;
       }
       allStudents = data || [];
@@ -618,11 +720,11 @@
       window.NexoraRfidAdmin?.studentsChanged(allStudents);
       window.NexoraEnroll?.studentsChanged(allStudents);
       if (allStudents.length === 0) {
-        container.innerHTML = '<p style="color:var(--text-secondary);">No students added yet.</p>';
+        container.innerHTML = '<p class="empty">No students yet. Add the first one with the form on the right.</p>';
         return;
       }
       container.innerHTML = '';
-      teacherRosterLimit = 4;
+      teacherRosterLimit = 60;
       allStudents.forEach(st => {
         const div = document.createElement('div');
         div.className = 'student-row';
@@ -630,24 +732,21 @@
         div.dataset.studentClass = String(st.class_name || '').toLowerCase();
         div.dataset.studentCode = String(st.student_code || '').toLowerCase();
         div.innerHTML = `
-          <div style="display:flex; align-items:center; gap:10px;">
-            <input type="checkbox" class="student-checkbox" value="${st.id}">
-            <div>
-              <strong>${st.student_name}</strong> <span style="color:var(--text-secondary); font-size:0.85rem;">(${st.class_name})</span>
-              <div style="font-size:0.8rem; color:var(--text-secondary); margin-top:2px;">
-                Study: ${st.study_hours || '0 hrs'} &bull; Attendance: ${st.attendance_pct || '100%'}
-              </div>
-            </div>
-          </div>
-          <div style="display:flex; align-items:center; gap:8px;">
-            <span class="code-badge">${st.student_code}</span>
-            <span class="rfid-badge rfid-badge-grey rfid-uid" data-card-for="${st.id}">No card</span>
-            <button class="btn" style="padding:4px 10px; font-size:0.75rem; background:#4338ca;" data-map-card="${st.id}" onclick="NexoraRfidAdmin.startAssign(${st.id})">Map card</button>
-            <button class="btn" style="padding:4px 10px; font-size:0.75rem;" onclick="quickSelectStudent(${st.id})">Edit</button>
-            <button class="btn" style="padding:4px 10px; font-size:0.75rem; background:#0f766e;" onclick="createStudentLogin(${st.id})">${st.auth_user_id ? 'Change Password' : 'Set Password'}</button>
-            <button class="btn" style="padding:4px 10px; font-size:0.75rem; background:#ef4444;" onclick="deleteStudent(${st.id}, '${st.student_name.replace(/'/g, "\\'")}')">Delete</button>
+          <label class="row-lead">
+            <input type="checkbox" class="student-checkbox" value="${st.id}" aria-label="Select ${escapeHtml(st.student_name)}">
+            <span class="row-main">
+              <span class="row-title">${escapeHtml(st.student_name)} <span class="faint" style="font-weight:400;">${escapeHtml(st.class_name)}</span></span>
+              <span class="row-meta"><span class="mono">${escapeHtml(st.student_code)}</span> · <span class="rfid-badge rfid-badge-grey rfid-uid" data-card-for="${st.id}">No card</span> · ${st.auth_user_id ? 'Login set' : '<span class="text-warn">No password</span>'} · Attendance ${escapeHtml(st.attendance_pct || '—')}</span>
+            </span>
+          </label>
+          <div class="row-side">
+            <button type="button" class="btn" data-map-card="${st.id}" onclick="openRfidAssign(${st.id})">Map card</button>
+            <button type="button" class="btn" onclick="quickSelectStudent(${st.id})">Edit</button>
+            <button type="button" class="btn" onclick="createStudentLogin(${st.id})">${st.auth_user_id ? 'Password' : 'Set password'}</button>
+            <button type="button" class="btn btn-danger" data-delete-student="${st.id}" aria-label="Delete ${escapeHtml(st.student_name)}">Delete</button>
           </div>
         `;
+        div.querySelector('[data-delete-student]').addEventListener('click', () => deleteStudent(st.id, st.student_name));
         container.appendChild(div);
       });
       filterTeacherRoster();
@@ -659,6 +758,7 @@
       document.getElementById('teacherOverviewStudents').textContent = allStudents.length;
       document.getElementById('teacherOverviewClasses').textContent = classes.size;
       document.getElementById('teacherOverviewAccounts').textContent = allStudents.filter(student => Boolean(student.auth_user_id)).length;
+      document.getElementById('navStudentCount').textContent = allStudents.length || '';
       filterTeacherRoster();
     }
 
@@ -694,17 +794,17 @@
       container.querySelector('#teacherRosterMore')?.remove();
       const shown = Math.min(teacherRosterLimit, matchingRows.length);
       const count = document.getElementById('teacherRosterCount');
-      if (count) count.textContent = 'Showing ' + shown + ' of ' + matchingRows.length + ' matching students';
+      if (count) count.textContent = shown < matchingRows.length ? shown + ' of ' + matchingRows.length + ' students' : matchingRows.length + (matchingRows.length === 1 ? ' student' : ' students');
 
       if (matchingRows.length > shown) {
         const more = document.createElement('button');
         more.type = 'button';
         more.id = 'teacherRosterMore';
-        more.className = 'btn teacher-secondary-action';
-        more.style.cssText = 'display:block;margin:14px auto 4px;padding:10px 22px;';
-        more.textContent = 'Show 5 more (' + (matchingRows.length - shown) + ' remaining)';
+        more.className = 'btn btn-sm';
+        more.style.margin = '12px 0';
+        more.textContent = 'Show more (' + (matchingRows.length - shown) + ' remaining)';
         more.addEventListener('click', () => {
-          teacherRosterLimit += 5;
+          teacherRosterLimit += 60;
           filterTeacherRoster();
         });
         container.appendChild(more);
@@ -712,11 +812,11 @@
     }
 
     document.getElementById('teacherStudentSearch').addEventListener('input', () => {
-      teacherRosterLimit = 4;
+      teacherRosterLimit = 60;
       filterTeacherRoster();
     });
     document.getElementById('teacherStudentClassFilter').addEventListener('change', () => {
-      teacherRosterLimit = 4;
+      teacherRosterLimit = 60;
       filterTeacherRoster();
     });
 
@@ -734,36 +834,54 @@
       if (selected && allStudents.some(student => String(student.id) === selected)) select.value = selected;
     }
 
+    function rowNode(titleText, metaText, side) {
+      const row = document.createElement('div');
+      row.className = 'student-row';
+      const main = document.createElement('div');
+      main.className = 'row-main';
+      const title = document.createElement('div');
+      title.className = 'row-title';
+      title.textContent = titleText;
+      main.append(title);
+      if (metaText) {
+        const meta = document.createElement('span');
+        meta.className = 'row-meta';
+        meta.textContent = metaText;
+        main.append(meta);
+      }
+      row.append(main);
+      if (side) row.append(side);
+      return row;
+    }
+    function emptyNode(text) {
+      const p = document.createElement('p');
+      p.className = 'empty';
+      p.textContent = text;
+      return p;
+    }
+
     async function loadTeacherMarks() {
       const container = document.getElementById('teacherMarksRecent');
       if (!container) return;
       const { data, error } = await nexoraClient.from('student_marks')
         .select('id,student_id,exam_name,subject,marks_obtained,marks_total,assessed_on')
-        .order('assessed_on', { ascending: false }).limit(20);
+        .order('assessed_on', { ascending: false }).limit(40);
       if (error) {
-        container.textContent = 'Could not load examination results: ' + error.message;
+        container.replaceChildren(emptyNode('Could not load results: ' + error.message));
         return;
       }
-      container.innerHTML = '';
+      container.replaceChildren();
       if (!data?.length) {
-        container.textContent = 'No examination results recorded yet.';
+        container.append(emptyNode('No results recorded yet.'));
         return;
       }
       data.forEach(mark => {
         const student = allStudents.find(item => item.id === mark.student_id);
-        const row = document.createElement('div');
-        row.className = 'student-row';
-        const detail = document.createElement('div');
-        const title = document.createElement('strong');
-        title.textContent = (student?.student_name || 'Student') + ' · ' + mark.subject;
-        const sub = document.createElement('div');
-        sub.style.cssText = 'color:var(--text-secondary);font-size:.82rem;margin-top:3px;';
-        sub.textContent = mark.exam_name + ' · ' + mark.assessed_on;
-        detail.append(title, sub);
-        const score = document.createElement('strong');
-        score.textContent = mark.marks_obtained + ' / ' + mark.marks_total + ' (' + Math.round(Number(mark.marks_obtained) / Number(mark.marks_total) * 100) + '%)';
-        row.append(detail, score);
-        container.appendChild(row);
+        const pct = Math.round(Number(mark.marks_obtained) / Number(mark.marks_total) * 100);
+        const score = document.createElement('span');
+        score.className = 'row-side num';
+        score.textContent = mark.marks_obtained + ' / ' + mark.marks_total + ' · ' + pct + '%';
+        container.append(rowNode((student?.student_name || 'Student') + ' · ' + mark.subject, mark.exam_name + ' · ' + mark.assessed_on, score));
       });
     }
 
@@ -778,7 +896,8 @@
       const assessedOn = document.getElementById('teacherMarkDate').value;
       const note = document.getElementById('teacherMarkNote').value.trim();
       if (!studentId || !examName || !subject || !assessedOn || !Number.isFinite(obtained) || !Number.isFinite(total) || total <= 0 || obtained < 0 || obtained > total) {
-        message.textContent = 'Check the student, exam details and marks. Obtained marks must not exceed the maximum.';
+        message.dataset.tone = 'error';
+        message.textContent = 'Check the student, exam details and marks. Marks obtained cannot be more than the maximum.';
         return;
       }
       const button = event.submitter;
@@ -795,10 +914,12 @@
       });
       if (button) { button.disabled = false; button.textContent = 'Save examination result'; }
       if (error) {
+        message.dataset.tone = 'error';
         message.textContent = 'Could not save marks: ' + error.message;
         return;
       }
-      message.textContent = 'Result saved. The student can now see it in their Marks Manager.';
+      message.dataset.tone = 'success';
+      message.textContent = 'Saved. The student can see it now.';
       event.target.reset();
       document.getElementById('teacherMarkDate').value = new Date().toISOString().slice(0, 10);
       await loadTeacherMarks();
@@ -815,13 +936,11 @@
 
     function populateAttendanceClasses() {
       const select = document.getElementById('attendanceClassSelect');
+      const current = select.value;
       const classes = [...new Set(allStudents.map(student => student.class_name).filter(Boolean))].sort();
-      select.innerHTML = '<option value="">Select class</option>' + classes.map(name => {
-        const option = document.createElement('option');
-        option.value = name;
-        option.textContent = name;
-        return option.outerHTML;
-      }).join('');
+      select.replaceChildren(new Option('Select class', ''));
+      classes.forEach(name => select.append(new Option(name, name)));
+      if (classes.includes(current)) select.value = current;
     }
 
     function populateAssignmentTargets() {
@@ -829,17 +948,8 @@
       if (!select) return;
       const currentValue = select.value || 'ALL';
       const classes = [...new Set(allStudents.map(student => student.class_name).filter(Boolean))].sort();
-      select.innerHTML = '';
-      const allOption = document.createElement('option');
-      allOption.value = 'ALL';
-      allOption.textContent = 'All students';
-      select.appendChild(allOption);
-      classes.forEach(className => {
-        const option = document.createElement('option');
-        option.value = 'CLASS:' + className;
-        option.textContent = className;
-        select.appendChild(option);
-      });
+      select.replaceChildren(new Option('All students', 'ALL'));
+      classes.forEach(className => select.append(new Option(className, 'CLASS:' + className)));
       if ([...select.options].some(option => option.value === currentValue)) select.value = currentValue;
     }
 
@@ -874,6 +984,7 @@
       const message = document.getElementById('pushMessage').value.trim();
       if (!title || !message) return;
       button.disabled = true;
+      status.dataset.tone = '';
       status.textContent = 'Sending…';
       try {
         const { data, error } = await nexoraClient.functions.invoke('push-notify', {
@@ -882,12 +993,14 @@
         if (error || data?.error) {
           throw new Error(data?.error || error?.message || 'Could not send the notification.');
         }
+        status.dataset.tone = data.sent ? 'success' : '';
         status.textContent = data.sent
-          ? '✅ Sent to ' + data.sent + (data.sent === 1 ? ' device.' : ' devices.')
+          ? 'Sent to ' + data.sent + (data.sent === 1 ? ' device.' : ' devices.')
           : 'No one in this group has turned on notifications yet.';
         if (data.sent) event.target.reset();
       } catch (error) {
-        status.textContent = '⚠️ ' + error.message;
+        status.dataset.tone = 'error';
+        status.textContent = error.message;
       } finally {
         button.disabled = false;
       }
@@ -900,6 +1013,7 @@
       const saveButton = document.getElementById('saveClassAttendance');
       const message = document.getElementById('attendanceSaveMessage');
       message.textContent = '';
+      message.dataset.tone = '';
       if (!className || !date) {
         roster.textContent = 'Choose both a class and date.';
         saveButton.style.display = 'none';
@@ -934,33 +1048,31 @@
         const row = document.createElement('div');
         row.className = 'student-row';
         const info = document.createElement('div');
-        const name = document.createElement('strong');
+        info.className = 'row-main';
+        const name = document.createElement('div');
+        name.className = 'row-title';
         name.textContent = student.student_name;
-        const code = document.createElement('small');
-        code.textContent = student.student_code;
-        code.style.color = 'var(--text-secondary)';
-        info.append(name, document.createElement('br'), code);
-        const timing = document.createElement('small');
-        timing.style.cssText = 'display:block;margin-top:5px;color:var(--text-secondary);font-size:.78rem;';
-        timing.textContent = record ? NexoraAttendance.timeDetails(record) : 'Not marked yet';
-        info.appendChild(timing);
+        const code = document.createElement('span');
+        code.className = 'row-meta';
+        code.textContent = student.student_code + ' · ' + (record ? NexoraAttendance.timeDetails(record) || 'Recorded' : 'Not marked yet');
+        info.append(name, code);
         const actions = document.createElement('div');
-        actions.style.cssText = 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;';
+        actions.className = 'row-side';
         const select = document.createElement('select');
         select.className = 'input-field attendance-status-select';
+        select.setAttribute('aria-label', 'Attendance for ' + student.student_name);
         select.dataset.studentCode = student.student_code;
         select.dataset.original = record?.status || '';
-        select.style.maxWidth = '180px';
         if (!record) {
           const blank = document.createElement('option');
           blank.value = '';
-          blank.textContent = '— Not marked —';
+          blank.textContent = 'Not marked';
           select.appendChild(blank);
         }
         ['Present','Absent','Leave'].forEach(status => {
           const option = document.createElement('option');
           option.value = status;
-          option.textContent = status === 'Present' ? 'Present ✅' : status === 'Absent' ? 'Absent ❌' : 'Leave 📝';
+          option.textContent = status;
           select.appendChild(option);
         });
         select.value = record?.status || '';
@@ -970,9 +1082,8 @@
         if (record?.id) {
           const deleteButton = document.createElement('button');
           deleteButton.type = 'button';
-          deleteButton.className = 'btn';
+          deleteButton.className = 'btn btn-ghost btn-sm';
           deleteButton.textContent = 'Delete record';
-          deleteButton.style.cssText = 'background:#b91c1c;padding:8px 11px;';
           deleteButton.addEventListener('click', () => deleteAttendanceRecord(
             record.id,
             student.student_name,
@@ -989,18 +1100,17 @@
       const summary = document.createElement('div');
       summary.className = 'attendance-summary';
       const summaryText = document.createElement('span');
-      summaryText.textContent = '📡 ' + counts.rfid + ' tapped in' + (counts.late ? ' (' + counts.late + ' late)' : '') +
-        ' · ✍️ ' + counts.teacher + ' marked by teacher · ⏳ ' + counts.unmarked + ' not marked';
+      summaryText.textContent = counts.rfid + ' tapped in' + (counts.late ? ' (' + counts.late + ' late)' : '') +
+        ' · ' + counts.teacher + ' marked by teacher · ' + counts.unmarked + ' not marked';
       summary.appendChild(summaryText);
       if (counts.unmarked) {
         const bulk = document.createElement('span');
-        bulk.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;';
-        [['Absent', 'Mark rest Absent', '#b45309'], ['Present', 'Mark rest Present', '#059669']].forEach(([status, label, colour]) => {
+        bulk.className = 'row-side';
+        [['Absent', 'Mark rest Absent'], ['Present', 'Mark rest Present']].forEach(([status, label]) => {
           const button = document.createElement('button');
           button.type = 'button';
-          button.className = 'btn';
+          button.className = 'btn btn-sm';
           button.textContent = label;
-          button.style.cssText = 'padding:6px 10px;font-size:.8rem;background:' + colour + ';';
           button.addEventListener('click', () => markUnmarkedAttendance(status));
           bulk.appendChild(button);
         });
@@ -1010,7 +1120,7 @@
       saveButton.style.display = 'inline-flex';
       updateAttendanceSaveState();
       if (statusMessage) {
-        message.style.color = '#10b981';
+        message.dataset.tone = 'success';
         message.textContent = statusMessage;
       }
     }
@@ -1054,7 +1164,7 @@
       if (error || !data?.length) {
         button.disabled = false;
         button.textContent = 'Delete record';
-        message.style.color = '#ef4444';
+        message.dataset.tone = 'error';
         message.textContent = error
           ? 'Delete failed. Only an authorised teacher can delete attendance. ' + error.message
           : 'This record was not deleted. Check teacher permissions or refresh the register.';
@@ -1082,7 +1192,7 @@
         .upsert(records, { onConflict: 'student_code,attendance_date' });
       if (error) {
         updateAttendanceSaveState();
-        message.style.color = '#ef4444';
+        message.dataset.tone = 'error';
         message.textContent = 'Save failed: ' + error.message + '. Sign in again and retry; if it keeps failing, check the database setup.';
         return;
       }
@@ -1092,9 +1202,23 @@
 
     document.getElementById('attendanceDateInput').value = NexoraAttendance.todayIso();
     document.getElementById('loadAttendanceClass').addEventListener('click', () => loadAttendanceRoster());
+    ['attendanceClassSelect', 'attendanceDateInput'].forEach(id => document.getElementById(id).addEventListener('change', () => {
+      if (document.getElementById('attendanceClassSelect').value) loadAttendanceRoster();
+    }));
     document.getElementById('saveClassAttendance').addEventListener('click', saveClassAttendance);
 
-        async function loadAssignmentOverview() {
+    function assignmentTargets(assignment) {
+      return assignment.target_code === 'ALL'
+        ? allStudents
+        : assignment.target_code.startsWith('CLASS:')
+          ? allStudents.filter(student => student.class_name === assignment.target_code.slice(6))
+          : allStudents.filter(student => student.student_code === assignment.target_code);
+    }
+    function targetLabel(code) {
+      return code === 'ALL' ? 'All students' : code.startsWith('CLASS:') ? code.slice(6) : code;
+    }
+
+    async function loadAssignmentOverview() {
       const container = document.getElementById('teacherAssignmentOverview');
       const [{ data: assignments, error: assignmentError }, { data: updates, error: updatesError }] = await Promise.all([
         nexoraClient.from('assignments').select('*').order('due_date', { ascending: true }),
@@ -1105,7 +1229,7 @@
       ]);
 
       if (assignmentError || updatesError) {
-        container.textContent = 'Could not load assignment status. ' + (assignmentError || updatesError).message;
+        container.replaceChildren(emptyNode('Could not load assignment status. ' + (assignmentError || updatesError).message));
         return;
       }
       const latest = new Map();
@@ -1117,11 +1241,7 @@
       let totalTargets = 0;
       let completedTargets = 0;
       (assignments || []).forEach(assignment => {
-        const targets = assignment.target_code === 'ALL'
-          ? allStudents
-          : assignment.target_code.startsWith('CLASS:')
-            ? allStudents.filter(student => student.class_name === assignment.target_code.slice(6))
-            : allStudents.filter(student => student.student_code === assignment.target_code);
+        const targets = assignmentTargets(assignment);
         totalTargets += targets.length;
         targets.forEach(student => {
           if (latest.get(assignment.id + ':' + student.student_code) === 'Completed') completedTargets++;
@@ -1135,165 +1255,146 @@
       document.getElementById('assignmentStatRate').textContent = completionRate + '%';
 
       if (!assignments || assignments.length === 0) {
-        container.innerHTML = '<p style="color:var(--text-secondary);">No assignments published yet.</p>';
+        container.replaceChildren(emptyNode('No assignments published yet.'));
         return;
       }
 
-      container.innerHTML = '';
+      container.replaceChildren();
       assignments.forEach(assignment => {
-        const targets = assignment.target_code === 'ALL'
-          ? allStudents
-          : assignment.target_code.startsWith('CLASS:')
-            ? allStudents.filter(student => student.class_name === assignment.target_code.slice(6))
-            : allStudents.filter(student => student.student_code === assignment.target_code);
-        const section = document.createElement('div');
-        section.className = 'student-row';
-        section.style.display = 'block';
-
-        const heading = document.createElement('strong');
-        heading.textContent = assignment.title + ' — ' + assignment.subject;
-        const due = document.createElement('p');
-        due.style.cssText = 'color:var(--text-secondary);font-size:.8rem;margin:4px 0 10px;';
-        due.textContent = 'Due: ' + assignment.due_date + (assignment.target_code === 'ALL' ? ' • All students' : ' • ' + assignment.target_code);
-        section.append(heading, due);
+        const targets = assignmentTargets(assignment);
+        const done = targets.filter(student => latest.get(assignment.id + ':' + student.student_code) === 'Completed').length;
+        const block = document.createElement('div');
+        block.className = 'completion-block';
+        const head = document.createElement('div');
+        head.className = 'row';
+        head.style.cssText = 'padding:0;border:0;';
+        const main = document.createElement('div');
+        main.className = 'row-main';
+        const title = document.createElement('div');
+        title.className = 'row-title';
+        title.textContent = assignment.title + ' · ' + assignment.subject;
+        const meta = document.createElement('span');
+        meta.className = 'row-meta';
+        meta.textContent = 'Due ' + assignment.due_date + ' · ' + targetLabel(assignment.target_code);
+        main.append(title, meta);
+        const badge = document.createElement('span');
+        badge.className = 'badge ' + (targets.length && done === targets.length ? 'tone-ok' : 'tone-muted');
+        badge.textContent = done + ' of ' + targets.length + ' done';
+        head.append(main, badge);
+        block.append(head);
 
         if (!targets.length) {
           const empty = document.createElement('p');
-          empty.style.color = 'var(--text-secondary)';
-          empty.textContent = 'No matching students are currently registered.';
-          section.appendChild(empty);
+          empty.className = 'note';
+          empty.textContent = 'No matching students are registered.';
+          block.appendChild(empty);
         } else {
+          const grid = document.createElement('div');
+          grid.className = 'completion-grid';
           targets.forEach(student => {
-            const row = document.createElement('div');
-            row.style.cssText = 'display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--border-color);';
+            const cell = document.createElement('div');
             const name = document.createElement('span');
             name.textContent = student.student_name;
-            const status = document.createElement('strong');
-            const current = latest.get(assignment.id + ':' + student.student_code);
-            status.textContent = current === 'Completed' ? '✅ Done' : '⏳ Not Done';
-            status.style.color = current === 'Completed' ? '#10b981' : '#f59e0b';
-            row.append(name, status);
-            section.appendChild(row);
+            const status = document.createElement('span');
+            const finished = latest.get(assignment.id + ':' + student.student_code) === 'Completed';
+            status.className = finished ? 'text-ok' : 'faint';
+            status.textContent = finished ? 'Done' : 'Not done';
+            cell.append(name, status);
+            grid.appendChild(cell);
           });
+          block.appendChild(grid);
         }
-        container.appendChild(section);
+        container.appendChild(block);
       });
     }
 
-    const teacherMain = document.getElementById('teacherPortalContent');
-    const assignmentStatusPage = document.getElementById('teacherAssignmentStatusPage');
-    let assignmentStatusHiddenSections = [];
-
-    let activeTeacherSubpage = null;
-
-    function openTeacherSubpage(page) {
-      const target = page === 'assignments' ? document.getElementById('teacherAssignmentsSection') : assignmentStatusPage;
-      if (activeTeacherSubpage === page) {
-        if (page === 'status') loadAssignmentOverview();
-        return;
-      }
-      if (!activeTeacherSubpage) {
-        assignmentStatusHiddenSections = [...teacherMain.children].filter(node => node !== document.getElementById('teacherTop') && node !== target && !node.hidden);
-        assignmentStatusHiddenSections.forEach(node => { node.hidden = true; });
-      } else {
-        document.getElementById('teacherAssignmentsSection').hidden = true;
-        assignmentStatusPage.hidden = true;
-      }
-      target.hidden = false;
-      activeTeacherSubpage = page;
-      target.scrollIntoView({behavior:'smooth',block:'start'});
-      if (page === 'status') loadAssignmentOverview();
-    }
-
-    function closeTeacherSubpage() {
-      document.getElementById('teacherAssignmentsSection').hidden = true;
-      assignmentStatusPage.hidden = true;
-      assignmentStatusHiddenSections.forEach(node => { node.hidden = false; });
-      assignmentStatusHiddenSections = [];
-      activeTeacherSubpage = null;
-      document.getElementById('teacherCommandCenter').scrollIntoView({behavior:'smooth',block:'start'});
-    }
-
-    document.getElementById('openTeacherAssignmentsPage').addEventListener('click', () => openTeacherSubpage('assignments'));
-    document.getElementById('openTeacherAssignmentsPage').addEventListener('click', loadTeacherAssignmentManager);
-    document.getElementById('teacherAssignmentsNav').addEventListener('click', loadTeacherAssignmentManager);
-    document.getElementById('teacherAssignmentsNav').addEventListener('click', event => { event.preventDefault(); openTeacherSubpage('assignments'); });
-    document.getElementById('backFromTeacherAssignments').addEventListener('click', closeTeacherSubpage);
-    document.getElementById('openAssignmentStatusFromDashboard').addEventListener('click', () => openTeacherSubpage('status'));
-    document.getElementById('openAssignmentsFromSummary').addEventListener('click', () => {
-      openTeacherSubpage('assignments');
-      loadTeacherAssignmentManager();
-    });
-    document.getElementById('openStatusFromSummary').addEventListener('click', () => openTeacherSubpage('status'));
-    document.getElementById('openAssignmentStatusPage')?.addEventListener('click', () => openTeacherSubpage('status'));
-    document.getElementById('teacherAssignmentStatusNav').addEventListener('click', event => { event.preventDefault(); openTeacherSubpage('status'); });
-    document.getElementById('backFromAssignmentStatus').addEventListener('click', closeTeacherSubpage);
     document.getElementById('refreshAssignmentStatus').addEventListener('click', loadAssignmentOverview);
 
-
-    function drawTeacherClassChart(canvasId, labels, values, color) {
+    // ---------------------------------------------------------------- class charts
+    let teacherChartData = { classes: [], attendance: [], completion: [] };
+    function drawTeacherClassChart(canvasId, labels, values, colorVar) {
       const canvas = document.getElementById(canvasId); if (!canvas) return;
-      const width = canvas.clientWidth || 300, height = 220, dpr = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const width = rect.width, height = rect.height, dpr = window.devicePixelRatio || 1;
       canvas.width = Math.round(width * dpr); canvas.height = Math.round(height * dpr);
-      const ctx = canvas.getContext('2d'); ctx.setTransform(dpr,0,0,dpr,0,0); ctx.clearRect(0,0,width,height);
-      const textColor = getComputedStyle(document.documentElement).getPropertyValue('--text-secondary').trim() || '#9ca3af';
-      if (!labels.length) { ctx.fillStyle=textColor; ctx.font='13px system-ui'; ctx.textAlign='center'; ctx.fillText('No class data yet',width/2,110); return; }
-      const left=34,right=10,top=12,bottom=42,plotH=height-top-bottom,slot=(width-left-right)/labels.length,bw=Math.min(38,slot*.55);
-      ctx.font='11px system-ui'; ctx.textAlign='right'; ctx.fillStyle=textColor;
-      [0,25,50,75,100].forEach(v=>{const y=top+plotH*(1-v/100);ctx.globalAlpha=.2;ctx.strokeStyle=textColor;ctx.beginPath();ctx.moveTo(left,y);ctx.lineTo(width-right,y);ctx.stroke();ctx.globalAlpha=1;ctx.fillText(v+'%',left-6,y+4);});
-      values.forEach((v,i)=>{const x=left+i*slot+(slot-bw)/2,bh=plotH*Math.max(0,Math.min(100,v))/100;ctx.fillStyle=color;ctx.beginPath();ctx.roundRect(x,top+plotH-bh,bw,bh,5);ctx.fill();ctx.fillStyle=textColor;ctx.textAlign='center';ctx.fillText(labels[i].length>10?labels[i].slice(0,9)+'…':labels[i],x+bw/2,height-20);ctx.fillText(Math.round(v)+'%',x+bw/2,Math.max(10,top+plotH-bh-6));});
+      const ctx = canvas.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, width, height);
+      const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+      const textColor = css('--text-3') || '#888';
+      ctx.font = '11px ' + (css('--font') || 'system-ui');
+      if (!labels.length) { ctx.fillStyle = textColor; ctx.textAlign = 'center'; ctx.fillText('No class data yet', width / 2, height / 2); return; }
+      const left = 34, right = 4, top = 14, bottom = 22, plotH = height - top - bottom, slot = (width - left - right) / labels.length, bw = Math.min(30, slot * .55);
+      ctx.textAlign = 'right';
+      [0, 25, 50, 75, 100].forEach(v => {
+        const y = Math.round(top + plotH * (1 - v / 100)) + .5;
+        ctx.strokeStyle = css('--line'); ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(left, y); ctx.lineTo(width - right, y); ctx.stroke();
+        ctx.fillStyle = textColor; ctx.fillText(v + '%', left - 6, y + 4);
+      });
+      values.forEach((v, i) => {
+        const x = left + i * slot + (slot - bw) / 2, bh = plotH * Math.max(0, Math.min(100, v)) / 100;
+        ctx.fillStyle = css(colorVar); ctx.fillRect(x, top + plotH - Math.max(1, bh), bw, Math.max(1, bh));
+        ctx.fillStyle = textColor; ctx.textAlign = 'center';
+        ctx.fillText(labels[i].length > 10 ? labels[i].slice(0, 9) + '…' : labels[i], x + bw / 2, height - 6);
+        ctx.fillText(Math.round(v) + '%', x + bw / 2, Math.max(10, top + plotH - bh - 5));
+      });
+    }
+    function redrawTeacherCharts() {
+      drawTeacherClassChart('teacherAttendanceChart', teacherChartData.classes, teacherChartData.attendance, '--chart-2');
+      drawTeacherClassChart('teacherAssignmentChart', teacherChartData.classes, teacherChartData.completion, '--chart-1');
     }
     async function loadTeacherAnalytics() {
-      const message=document.getElementById('teacherAnalyticsMessage');
-      if(!nexoraClient||!allStudents.length){
-        document.getElementById('teacherAnalyticsAttendance').textContent='—';
-        document.getElementById('teacherAnalyticsCompletion').textContent='—';
-        document.getElementById('teacherAnalyticsStudents').textContent=allStudents.length;
-        message.textContent=allStudents.length?'Analytics service unavailable.':'Add students to start seeing class analytics.';
-        drawTeacherClassChart('teacherAttendanceChart',[],[],'#10b981');
-        drawTeacherClassChart('teacherAssignmentChart',[],[],'#6366f1');
+      const message = document.getElementById('teacherAnalyticsMessage');
+      if (!nexoraClient || !allStudents.length) {
+        document.getElementById('teacherAnalyticsAttendance').textContent = '—';
+        document.getElementById('teacherAnalyticsCompletion').textContent = '—';
+        document.getElementById('teacherAnalyticsStudents').textContent = allStudents.length;
+        message.textContent = allStudents.length ? 'Analytics service unavailable.' : 'Add students to start seeing class analytics.';
+        teacherChartData = { classes: [], attendance: [], completion: [] };
+        redrawTeacherCharts();
         return;
       }
-      const codes=allStudents.map(s=>s.student_code);
-      const [attendanceResult,assignmentResult,updatesResult]=await Promise.all([
-        nexoraClient.from('attendance_records').select('student_code,status').in('student_code',codes).limit(2000),
+      const codes = allStudents.map(s => s.student_code);
+      const [attendanceResult, assignmentResult, updatesResult] = await Promise.all([
+        nexoraClient.from('attendance_records').select('student_code,status').in('student_code', codes).limit(2000),
         nexoraClient.from('assignments').select('id,target_code'),
-        nexoraClient.from('student_updates').select('assignment_id,student_code,status,updated_at').in('status',['Completed','Not Completed']).order('updated_at',{ascending:false}).limit(5000)
+        nexoraClient.from('student_updates').select('assignment_id,student_code,status,updated_at').in('status', ['Completed', 'Not Completed']).order('updated_at', { ascending: false }).limit(5000)
       ]);
-      const error=attendanceResult.error||assignmentResult.error||updatesResult.error;
-      if(error){message.textContent='Could not load analytics. Check teacher data permissions and refresh. '+error.message;return;}
-      const attendance=attendanceResult.data||[], assignments=assignmentResult.data||[], updates=updatesResult.data||[];
-      const latest=new Map();updates.forEach(u=>{const k=u.assignment_id+':'+u.student_code;if(!latest.has(k))latest.set(k,u.status);});
-      let totalPresent=0,totalAttendance=0,totalTargets=0,totalDone=0;
-      const classes=[...new Set(allStudents.map(s=>s.class_name).filter(Boolean))].sort();
-      const attendanceRates=[],completionRates=[];
-      classes.forEach(className=>{
-        const students=allStudents.filter(s=>s.class_name===className),classCodes=new Set(students.map(s=>s.student_code));
-        const records=attendance.filter(r=>classCodes.has(r.student_code));
-        const present=records.filter(r=>String(r.status).toLowerCase()==='present').length;
-        const aRate=records.length?present/records.length*100:0;
-        let targets=0,done=0;
-        assignments.forEach(a=>students.forEach(s=>{
-          if(a.target_code==='ALL'||a.target_code==='CLASS:'+className||a.target_code===s.student_code){
-            targets++;if(latest.get(a.id+':'+s.student_code)==='Completed')done++;
+      const error = attendanceResult.error || assignmentResult.error || updatesResult.error;
+      if (error) { message.textContent = 'Could not load analytics. ' + error.message; return; }
+      const attendance = attendanceResult.data || [], assignments = assignmentResult.data || [], updates = updatesResult.data || [];
+      const latest = new Map(); updates.forEach(u => { const k = u.assignment_id + ':' + u.student_code; if (!latest.has(k)) latest.set(k, u.status); });
+      let totalPresent = 0, totalAttendance = 0, totalTargets = 0, totalDone = 0;
+      const classes = [...new Set(allStudents.map(s => s.class_name).filter(Boolean))].sort();
+      const attendanceRates = [], completionRates = [];
+      classes.forEach(className => {
+        const students = allStudents.filter(s => s.class_name === className), classCodes = new Set(students.map(s => s.student_code));
+        const records = attendance.filter(r => classCodes.has(r.student_code));
+        const present = records.filter(r => String(r.status).toLowerCase() === 'present').length;
+        let targets = 0, done = 0;
+        assignments.forEach(a => students.forEach(s => {
+          if (a.target_code === 'ALL' || a.target_code === 'CLASS:' + className || a.target_code === s.student_code) {
+            targets++; if (latest.get(a.id + ':' + s.student_code) === 'Completed') done++;
           }
         }));
-        attendanceRates.push(aRate);completionRates.push(targets?done/targets*100:0);
-        totalPresent+=present;totalAttendance+=records.length;totalTargets+=targets;totalDone+=done;
+        attendanceRates.push(records.length ? present / records.length * 100 : 0);
+        completionRates.push(targets ? done / targets * 100 : 0);
+        totalPresent += present; totalAttendance += records.length; totalTargets += targets; totalDone += done;
       });
-      document.getElementById('teacherAnalyticsAttendance').textContent=totalAttendance?Math.round(totalPresent/totalAttendance*100)+'%':'—';
-      document.getElementById('teacherAnalyticsCompletion').textContent=totalTargets?Math.round(totalDone/totalTargets*100)+'%':'—';
-      document.getElementById('teacherAnalyticsStudents').textContent=allStudents.length;
-      drawTeacherClassChart('teacherAttendanceChart',classes,attendanceRates,'#10b981');
-      drawTeacherClassChart('teacherAssignmentChart',classes,completionRates,'#6366f1');
-      message.textContent=totalAttendance?'Based on '+totalAttendance+' saved attendance records and '+totalTargets+' assigned student-work items.':'No attendance records yet. Save class attendance to populate the chart.';
+      document.getElementById('teacherAnalyticsAttendance').textContent = totalAttendance ? Math.round(totalPresent / totalAttendance * 100) + '%' : '—';
+      document.getElementById('teacherAnalyticsCompletion').textContent = totalTargets ? Math.round(totalDone / totalTargets * 100) + '%' : '—';
+      document.getElementById('teacherAnalyticsStudents').textContent = allStudents.length;
+      teacherChartData = { classes, attendance: attendanceRates, completion: completionRates };
+      redrawTeacherCharts();
+      message.textContent = totalAttendance ? 'From ' + totalAttendance + ' attendance records and ' + totalTargets + ' assigned work items.' : 'No attendance records yet. Save class attendance to fill the chart.';
     }
-    document.getElementById('refreshTeacherAnalytics').addEventListener('click',loadTeacherAnalytics);
-    window.addEventListener('resize',()=>{if(document.getElementById('teacherAnalyticsSection'))loadTeacherAnalytics();});
+    document.getElementById('refreshTeacherAnalytics').addEventListener('click', loadTeacherAnalytics);
+    window.addEventListener('resize', () => { if (activeTeacherView === 'overview') redrawTeacherCharts(); });
+    window.addEventListener('nexora:theme', redrawTeacherCharts);
 
     function toggleSelectAll() {
-      const boxes = document.querySelectorAll('.student-checkbox');
-      const anyUnchecked = Array.from(boxes).some(b => !b.checked);
+      const boxes = [...document.querySelectorAll('.student-checkbox')].filter(box => !box.closest('.student-row')?.hidden);
+      const anyUnchecked = boxes.some(b => !b.checked);
       boxes.forEach(b => b.checked = anyUnchecked);
     }
 
@@ -1306,7 +1407,8 @@
         document.getElementById('editAttendance').value = st.attendance_pct || '';
         document.getElementById('editTeacherReq').value = st.teacher_request || '';
         document.getElementById('editImprove').value = st.areas_to_improve || '';
-        document.getElementById('editStudentsForm').scrollIntoView({ behavior: 'smooth' });
+        document.getElementById('editStudentsForm').scrollIntoView({ behavior: 'smooth', block: 'center' });
+        document.getElementById('editNameInput').focus({ preventScroll: true });
       }
     }
 
@@ -1328,9 +1430,11 @@
           modal.style.display = 'none';
           form.removeEventListener('submit', onSubmit);
           cancel.removeEventListener('click', onCancel);
+          document.removeEventListener('keydown', onKey);
           resolve(value);
         };
         const onCancel = () => finish(null);
+        const onKey = event => { if (event.key === 'Escape') finish(null); };
         const onSubmit = (event) => {
           event.preventDefault();
           if (first.value.length < 10 || first.value.length > 72) {
@@ -1348,6 +1452,7 @@
         };
         form.addEventListener('submit', onSubmit);
         cancel.addEventListener('click', onCancel);
+        document.addEventListener('keydown', onKey);
       });
     }
 
@@ -1361,8 +1466,10 @@
       if (password === null) return;
 
       banner.style.display = 'block';
-      passwordDisplay.textContent = 'Saving permanent password…';
-      info.textContent = 'Please wait. The password is stored securely and can be reset here at any time.';
+      codeDisplay.textContent = '';
+      passwordDisplay.textContent = 'Saving password…';
+      info.textContent = 'Please wait.';
+      banner.scrollIntoView({ behavior: 'smooth', block: 'center' });
       const { data, error } = await nexoraClient.functions.invoke('student-account-manager', {
         body: { student_id: studentId, password }
       });
@@ -1372,16 +1479,18 @@
         return;
       }
       codeDisplay.textContent = data.student_code;
-      passwordDisplay.textContent = 'Permanent password saved successfully.';
+      passwordDisplay.textContent = 'Password saved for ' + (data.student_name || 'the student') + '.';
       window.NEXORA_LAST_STUDENT_CREDENTIALS = { code: data.student_code, name: data.student_name };
-      info.textContent = 'Give the student their code and the password you just created. The password will stay valid until you change it here.';
-      alert('Permanent student password saved. Share the password securely with the student now; NEXORA will not show it again.');
+      info.textContent = 'Give the student this code and the password you just set. NEXORA will not show the password again.';
+      loadStudentsRoster();
     }
 
     document.getElementById('editStudentsForm').addEventListener('submit', async (e) => {
       e.preventDefault();
+      const message = document.getElementById('editStudentsMessage');
+      const say = (text, tone) => { message.textContent = text; message.dataset.tone = tone || ''; };
       const selectedIds = Array.from(document.querySelectorAll('.student-checkbox:checked')).map(b => Number(b.value));
-      if (selectedIds.length === 0) return alert('Select at least one student checkbox below.');
+      if (selectedIds.length === 0) return say('Tick at least one student in the list.', 'error');
 
       const updates = {};
       const newName = document.getElementById('editNameInput').value.trim();
@@ -1396,12 +1505,12 @@
       if (req) updates.teacher_request = req;
       if (imp) updates.areas_to_improve = imp;
 
-      if (Object.keys(updates).length === 0) return alert('Enter at least one field to update.');
+      if (Object.keys(updates).length === 0) return say('Fill in at least one field.', 'error');
 
       const { error } = await nexoraClient.from('students').update(updates).in('id', selectedIds);
-      if (error) return alert('Update failed: ' + error.message);
+      if (error) return say('Update failed: ' + error.message, 'error');
 
-      alert(`✅ Updated ${selectedIds.length} student(s)!`);
+      say('Updated ' + selectedIds.length + (selectedIds.length === 1 ? ' student.' : ' students.'), 'success');
       e.target.reset();
       loadStudentsRoster();
     });
@@ -1411,7 +1520,8 @@
       form.reset();
       document.getElementById('hwAssignmentId').value = '';
       document.getElementById('hwTarget').value = 'ALL';
-      document.getElementById('hwSubmitButton').textContent = '🚀 Publish Assignment';
+      document.getElementById('hwSubmitButton').textContent = 'Publish assignment';
+      document.getElementById('teacherAssignmentsHeading').textContent = 'New assignment';
       document.getElementById('hwCancelEdit').hidden = true;
     }
 
@@ -1419,59 +1529,51 @@
       const list = document.getElementById('teacherAssignmentManageList');
       const { data, error } = await nexoraClient.from('assignments').select('*').order('due_date', { ascending: true });
       if (error) {
-        list.textContent = 'Could not load assignments: ' + error.message;
+        list.replaceChildren(emptyNode('Could not load assignments: ' + error.message));
         return;
       }
-      list.innerHTML = '';
+      list.replaceChildren();
       if (!data || !data.length) {
-        list.textContent = 'No published assignments yet.';
+        list.append(emptyNode('No published assignments yet.'));
         return;
       }
       data.forEach(assignment => {
-        const card = document.createElement('div');
-        card.className = 'student-row';
-        card.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;';
-        const info = document.createElement('div');
-        const title = document.createElement('strong');
-        title.textContent = assignment.title + ' — ' + assignment.subject;
-        const meta = document.createElement('p');
-        meta.style.cssText = 'font-size:.8rem;color:var(--text-secondary);margin:4px 0 0;';
-        meta.textContent = 'Due: ' + assignment.due_date + ' • ' + (assignment.target_code === 'ALL' ? 'All students' : assignment.target_code);
-        info.append(title, meta);
         const actions = document.createElement('div');
-        actions.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;';
+        actions.className = 'row-side';
         const edit = document.createElement('button');
-        edit.type = 'button'; edit.className = 'btn teacher-secondary-action'; edit.textContent = '✏️ Edit';
+        edit.type = 'button'; edit.className = 'btn btn-sm'; edit.textContent = 'Edit';
         edit.addEventListener('click', () => {
           document.getElementById('hwAssignmentId').value = assignment.id;
           document.getElementById('hwTitle').value = assignment.title || '';
           document.getElementById('hwSubject').value = assignment.subject || '';
           document.getElementById('hwDue').value = assignment.due_date || '';
           document.getElementById('hwTarget').value = assignment.target_code || 'ALL';
-          document.getElementById('hwSubmitButton').textContent = '💾 Save Changes';
+          document.getElementById('hwSubmitButton').textContent = 'Save changes';
+          document.getElementById('teacherAssignmentsHeading').textContent = 'Edit assignment';
           document.getElementById('hwCancelEdit').hidden = false;
-          document.getElementById('assignHwForm').scrollIntoView({behavior:'smooth',block:'center'});
-          document.getElementById('hwTitle').focus({preventScroll:true});
+          document.getElementById('hwTitle').focus();
         });
         const del = document.createElement('button');
-        del.type = 'button'; del.className = 'btn'; del.style.background = '#dc2626'; del.textContent = '🗑️ Delete';
+        del.type = 'button'; del.className = 'btn btn-sm btn-danger'; del.textContent = 'Delete';
         del.addEventListener('click', async () => {
           if (!window.confirm('Delete "' + (assignment.title || 'this assignment') + '"? This removes the published assignment. This action cannot be undone.')) return;
           del.disabled = true;
           const { error: deleteError } = await nexoraClient.from('assignments').delete().eq('id', assignment.id);
+          const message = document.getElementById('hwMessage');
           if (deleteError) {
             del.disabled = false;
-            alert('Could not delete assignment: ' + deleteError.message);
+            message.dataset.tone = 'error';
+            message.textContent = 'Could not delete assignment: ' + deleteError.message;
             return;
           }
           if (document.getElementById('hwAssignmentId').value === String(assignment.id)) resetAssignmentForm();
           await loadTeacherAssignmentManager();
           await loadAssignmentOverview();
-          alert('Assignment deleted.');
+          message.dataset.tone = 'success';
+          message.textContent = 'Assignment deleted.';
         });
         actions.append(edit, del);
-        card.append(info, actions);
-        list.appendChild(card);
+        list.append(rowNode(assignment.title + ' · ' + assignment.subject, 'Due ' + assignment.due_date + ' · ' + targetLabel(assignment.target_code), actions));
       });
     }
 
@@ -1480,6 +1582,7 @@
 
     document.getElementById('assignHwForm').addEventListener('submit', async (e) => {
       e.preventDefault();
+      const message = document.getElementById('hwMessage');
       const id = document.getElementById('hwAssignmentId').value;
       const title = document.getElementById('hwTitle').value.trim();
       const subject = document.getElementById('hwSubject').value.trim();
@@ -1489,116 +1592,76 @@
       const result = id
         ? await nexoraClient.from('assignments').update(payload).eq('id', id)
         : await nexoraClient.from('assignments').insert([payload]);
-      if (result.error) return alert('Error: ' + result.error.message);
-      alert(id ? '✅ Assignment updated successfully!' : '🎉 Assignment published successfully!');
+      if (result.error) {
+        message.dataset.tone = 'error';
+        message.textContent = 'Error: ' + result.error.message;
+        return;
+      }
+      message.dataset.tone = 'success';
+      message.textContent = id ? 'Assignment updated.' : 'Assignment published.';
       resetAssignmentForm();
       await loadTeacherAssignmentManager();
       await loadAssignmentOverview();
     });
 
-
-    document.querySelectorAll('#aurawaySidebar .nav-links a').forEach(link => {
-      link.addEventListener('click', event => {
-        const href = link.getAttribute('href');
-        const target = href ? document.querySelector(href) : null;
-
-        // Subpages hide the normal dashboard sections. Restore them before
-        // navigating to Overview, or a scroll to a hidden section does nothing.
-        if (href === '#teacherCommandCenter' && activeTeacherSubpage) {
-          event.preventDefault();
-          closeTeacherSubpage();
-        } else if (href === '#teacherAssignmentsSection') {
-          event.preventDefault();
-          openTeacherSubpage('assignments');
-          loadTeacherAssignmentManager();
-        } else if (href === '#teacherAssignmentStatusPage') {
-          event.preventDefault();
-          openTeacherSubpage('status');
-        } else if (target && !target.hidden) {
-          event.preventDefault();
-          target.scrollIntoView({behavior:'smooth',block:'start'});
-        }
-
-        if (window.matchMedia('(max-width: 767px)').matches) {
-          document.body.classList.remove('sidebar-open');
-          document.body.classList.add('sidebar-collapsed');
-          document.getElementById('menuToggle').setAttribute('aria-expanded','false');
-          document.getElementById('menuBackdrop').hidden = true;
-        }
-      });
-    });
-
     let teacherQuizQuestions = [];
-    let teacherQuizVisibleCount = 2;
-    const TEACHER_QUIZ_INITIAL_COUNT = 2;
-    const TEACHER_QUIZ_PAGE_SIZE = 3;
+    let teacherQuizVisibleCount = 20;
+    const TEACHER_QUIZ_INITIAL_COUNT = 20;
+    const TEACHER_QUIZ_PAGE_SIZE = 20;
 
     function renderTeacherQuizQuestionList() {
       const list = document.getElementById('teacherQuizQuestionList');
       if (!list) return;
       list.replaceChildren();
       if (!teacherQuizQuestions.length) {
-        const empty = document.createElement('p');
-        empty.className = 'quiz-status';
-        empty.textContent = 'No questions found for this subject yet.';
-        list.append(empty);
+        list.append(emptyNode('No questions for this subject yet.'));
         return;
       }
       const visibleQuestions = teacherQuizQuestions.slice(0, teacherQuizVisibleCount);
+      const letters = ['A', 'B', 'C', 'D'];
       visibleQuestions.forEach(question => {
-        const card = document.createElement('article'); card.className = 'quiz-manager-question';
-        const top = document.createElement('div'); top.style.cssText = 'display:flex;justify-content:space-between;gap:8px;align-items:flex-start;';
-        const title = document.createElement('strong'); title.textContent = question.subject;
-        const status = document.createElement('span'); status.textContent = question.is_active ? 'Active' : 'Inactive';
-        status.style.cssText = 'font-size:.72rem;font-weight:700;color:' + (question.is_active ? '#10b981' : '#f59e0b');
-        top.append(title,status);
-        const body = document.createElement('p'); body.textContent = question.question;
+        const item = document.createElement('article'); item.className = 'quiz-manager-question';
+        const top = document.createElement('div'); top.className = 'row'; top.style.cssText = 'padding:0;border:0;';
+        const title = document.createElement('span'); title.className = 'row-meta'; title.textContent = question.subject + ' · #' + question.id;
+        const status = document.createElement('span'); status.className = 'badge ' + (question.is_active ? 'tone-ok' : 'tone-muted'); status.textContent = question.is_active ? 'Active' : 'Inactive';
+        top.append(title, status);
+        const body = document.createElement('div'); body.className = 'row-title'; body.style.margin = '2px 0'; body.textContent = question.question;
         const answer = document.createElement('p');
-        const letters = ['A','B','C','D'];
-        answer.textContent = 'Correct: ' + letters[question.correct_option] + ' · ' + (question.options?.[question.correct_option] || '');
-        card.append(top,body,answer);
+        answer.textContent = 'Answer: ' + letters[question.correct_option] + ' · ' + (question.options?.[question.correct_option] || '');
+        item.append(top, body, answer);
         const actions = document.createElement('div'); actions.className = 'quiz-manager-actions';
-        const edit = document.createElement('button'); edit.type = 'button'; edit.className = 'btn teacher-secondary-action'; edit.textContent = 'Edit';
+        const edit = document.createElement('button'); edit.type = 'button'; edit.className = 'btn btn-sm'; edit.textContent = 'Edit';
         edit.addEventListener('click', () => {
           document.getElementById('teacherQuizQuestionId').value = question.id;
           document.getElementById('teacherQuizSubject').value = question.subject;
           document.getElementById('teacherQuizQuestionText').value = question.question;
-          (question.options || []).forEach((option,index) => { const field=document.getElementById('teacherQuizOption'+index); if(field) field.value=option; });
+          (question.options || []).forEach((option, index) => { const field = document.getElementById('teacherQuizOption' + index); if (field) field.value = option; });
           document.getElementById('teacherQuizCorrectOption').value = String(question.correct_option);
           document.getElementById('teacherQuizExplanation').value = question.explanation || '';
           document.getElementById('teacherQuizFormHeading').textContent = 'Edit question #' + question.id;
           document.getElementById('teacherQuizSaveButton').textContent = 'Update question';
-          document.getElementById('teacherQuizFormMessage').textContent = 'Editing this question will update it in the shared daily question bank.';
-          document.getElementById('teacherQuizManager').scrollIntoView({behavior:'smooth',block:'start'});
+          document.getElementById('teacherQuizFormMessage').textContent = 'Changes apply to the shared daily question bank.';
+          document.getElementById('teacherQuizQuestionText').focus();
         });
-        const toggle = document.createElement('button'); toggle.type='button'; toggle.className='btn teacher-secondary-action'; toggle.textContent=question.is_active?'Deactivate':'Activate';
+        const toggle = document.createElement('button'); toggle.type = 'button'; toggle.className = 'btn btn-sm btn-ghost'; toggle.textContent = question.is_active ? 'Deactivate' : 'Activate';
         toggle.addEventListener('click', async () => {
-          toggle.disabled=true;
-          const {error:toggleError}=await nexoraClient.rpc('pulse_teacher_set_quiz_question_active',{p_id:question.id,p_active:!question.is_active});
-          if(toggleError){document.getElementById('teacherQuizListMessage').textContent='Could not update question: '+toggleError.message;toggle.disabled=false;return;}
+          toggle.disabled = true;
+          const { error: toggleError } = await nexoraClient.rpc('pulse_teacher_set_quiz_question_active', { p_id: question.id, p_active: !question.is_active });
+          if (toggleError) { document.getElementById('teacherQuizListMessage').textContent = 'Could not update question: ' + toggleError.message; toggle.disabled = false; return; }
           await loadTeacherQuizManager();
         });
-        actions.append(edit,toggle); card.append(actions); list.append(card);
+        actions.append(edit, toggle); item.append(actions); list.append(item);
       });
 
       const controls = document.createElement('div');
       controls.className = 'quiz-bank-pagination';
       const progress = document.createElement('span');
       progress.className = 'quiz-bank-progress';
-      progress.textContent = 'Showing ' + visibleQuestions.length + ' of ' + teacherQuizQuestions.length + ' questions';
+      progress.textContent = 'Showing ' + visibleQuestions.length + ' of ' + teacherQuizQuestions.length;
       controls.append(progress);
-      if (teacherQuizVisibleCount > TEACHER_QUIZ_INITIAL_COUNT) {
-        const less = document.createElement('button');
-        less.type = 'button'; less.className = 'btn teacher-secondary-action'; less.textContent = 'Show less';
-        less.addEventListener('click', () => {
-          teacherQuizVisibleCount = TEACHER_QUIZ_INITIAL_COUNT;
-          renderTeacherQuizQuestionList();
-        });
-        controls.append(less);
-      }
       if (visibleQuestions.length < teacherQuizQuestions.length) {
         const more = document.createElement('button');
-        more.type = 'button'; more.className = 'btn'; more.textContent = 'Show 3 more ↓';
+        more.type = 'button'; more.className = 'btn btn-sm'; more.textContent = 'Show more';
         more.addEventListener('click', () => {
           teacherQuizVisibleCount = Math.min(teacherQuizVisibleCount + TEACHER_QUIZ_PAGE_SIZE, teacherQuizQuestions.length);
           renderTeacherQuizQuestionList();
@@ -1611,7 +1674,7 @@
     function resetTeacherQuizForm() {
       document.getElementById('teacherQuizQuestionForm').reset();
       document.getElementById('teacherQuizQuestionId').value = '';
-      document.getElementById('teacherQuizFormHeading').textContent = '＋ Add a question';
+      document.getElementById('teacherQuizFormHeading').textContent = 'Add a question';
       document.getElementById('teacherQuizSaveButton').textContent = 'Save question';
       document.getElementById('teacherQuizFormMessage').textContent = '';
     }
@@ -1619,21 +1682,18 @@
     async function loadTeacherQuizManager() {
       const list = document.getElementById('teacherQuizQuestionList');
       if (!list || !nexoraClient) return;
-      list.innerHTML = '<p class="quiz-status">Loading question bank…</p>';
+      list.replaceChildren(emptyNode('Loading question bank…'));
       const subject = document.getElementById('teacherQuizFilter')?.value || null;
       const { data, error } = await nexoraClient.rpc('pulse_teacher_list_quiz_questions', { p_subject: subject });
       if (error) {
-        list.textContent = 'Could not load question bank: ' + error.message;
+        list.replaceChildren(emptyNode('Could not load question bank: ' + error.message));
         document.getElementById('teacherQuizListMessage').textContent = 'Check that you are signed in with the authorised teacher account.';
         return;
       }
       teacherQuizQuestions = data || [];
-      document.getElementById('teacherQuizQuestionCount').textContent = teacherQuizQuestions.length + ' questions';
-      document.getElementById('teacherQuizListMessage').textContent = 'Questions marked Active can be selected for daily student quizzes.';
-      teacherQuizQuestions = data || [];
       teacherQuizVisibleCount = TEACHER_QUIZ_INITIAL_COUNT;
       document.getElementById('teacherQuizQuestionCount').textContent = teacherQuizQuestions.length + ' questions';
-      document.getElementById('teacherQuizListMessage').textContent = 'Questions marked Active can be selected for daily student quizzes.';
+      document.getElementById('teacherQuizListMessage').textContent = 'Active questions can be picked for daily student quizzes.';
       renderTeacherQuizQuestionList();
     }
 
@@ -1641,12 +1701,12 @@
       event.preventDefault();
       const save = document.getElementById('teacherQuizSaveButton');
       const msg = document.getElementById('teacherQuizFormMessage');
-      const options = [0,1,2,3].map(index => document.getElementById('teacherQuizOption'+index).value.trim());
-      if (options.some(option => !option)) { msg.textContent='Please complete all four options.'; return; }
+      const options = [0, 1, 2, 3].map(index => document.getElementById('teacherQuizOption' + index).value.trim());
+      if (options.some(option => !option)) { msg.textContent = 'Fill in all four options.'; return; }
       save.disabled = true; msg.textContent = 'Saving question…';
       try {
         const idValue = document.getElementById('teacherQuizQuestionId').value;
-        const {error} = await nexoraClient.rpc('pulse_teacher_save_quiz_question', {
+        const { error } = await nexoraClient.rpc('pulse_teacher_save_quiz_question', {
           p_id: idValue ? Number(idValue) : null,
           p_subject: document.getElementById('teacherQuizSubject').value,
           p_question: document.getElementById('teacherQuizQuestionText').value.trim(),
@@ -1656,7 +1716,7 @@
         });
         if (error) throw error;
         resetTeacherQuizForm();
-        document.getElementById('teacherQuizFormMessage').textContent = 'Question saved successfully.';
+        document.getElementById('teacherQuizFormMessage').textContent = 'Question saved.';
         await loadTeacherQuizManager();
       } catch (error) {
         msg.textContent = error.message || 'Could not save question.';
@@ -1666,18 +1726,18 @@
     document.getElementById('teacherQuizRefreshButton').addEventListener('click', loadTeacherQuizManager);
     document.getElementById('teacherQuizFilter').addEventListener('change', loadTeacherQuizManager);
 
-    // NEXORA teacher-assigned exams
+    // Teacher-assigned exams
     function renderTeacherExamStudentOptions() {
       const container = document.getElementById('teacherExamStudentOptions');
       if (!container) return;
       container.replaceChildren();
-      [...allStudents].sort((a,b) => String(a.class_name || '').localeCompare(String(b.class_name || '')) || String(a.student_name || '').localeCompare(String(b.student_name || ''))).forEach(student => {
+      [...allStudents].sort((a, b) => String(a.class_name || '').localeCompare(String(b.class_name || '')) || String(a.student_name || '').localeCompare(String(b.student_name || ''))).forEach(student => {
         const label = document.createElement('label');
-        label.style.cssText = 'display:flex;gap:8px;align-items:center;padding:7px;border:1px solid var(--border-color);border-radius:8px;';
+        label.className = 'check';
         const checkbox = document.createElement('input');
         checkbox.type = 'checkbox'; checkbox.className = 'teacher-exam-student-choice'; checkbox.value = String(student.id);
         const text = document.createElement('span');
-        text.textContent = (student.student_name || 'Student') + ' · ' + (student.class_name || 'Unassigned class');
+        text.textContent = (student.student_name || 'Student') + ' · ' + (student.class_name || 'No class');
         label.append(checkbox, text); container.appendChild(label);
       });
       updateTeacherExamTargetSummary();
@@ -1686,41 +1746,40 @@
       const all = document.getElementById('teacherExamAllStudents'), summary = document.getElementById('teacherExamTargetSummary');
       if (!all || !summary) return;
       const count = document.querySelectorAll('.teacher-exam-student-choice:checked').length;
-      summary.textContent = all.checked ? 'This exam will be assigned to all registered students (' + allStudents.length + ').' : count + ' student(s) selected.';
+      summary.textContent = all.checked ? 'Assigned to all registered students (' + allStudents.length + ').' : count + ' student(s) selected.';
     }
     async function loadTeacherExams() {
       const container = document.getElementById('teacherExamList');
       if (!container || !nexoraClient || !window.NEXORA_TEACHER_USER_ID) return;
-      container.textContent = 'Loading exams…';
+      container.replaceChildren(emptyNode('Loading exams…'));
       const { data, error } = await nexoraClient.from('nexora_exams')
         .select('id,title,subject,starts_at,duration_minutes,status')
         .eq('created_by', window.NEXORA_TEACHER_USER_ID).eq('created_by_role', 'teacher')
         .order('starts_at', { ascending: true });
-      if (error) { container.textContent = 'Could not load exams: ' + error.message; return; }
+      if (error) { container.replaceChildren(emptyNode('Could not load exams: ' + error.message)); return; }
       container.replaceChildren();
-      if (!data?.length) { container.textContent = 'No exams published yet.'; return; }
+      if (!data?.length) { container.append(emptyNode('No exams published yet.')); return; }
       data.forEach(exam => {
-        const card = document.createElement('article');
-        card.style.cssText = 'padding:12px;margin:9px 0;border:1px solid var(--border-color);border-radius:12px;';
-        const heading = document.createElement('strong'); heading.textContent = exam.title + ' · ' + exam.subject;
-        const details = document.createElement('p'); details.style.cssText = 'margin:6px 0 0;color:var(--text-secondary);font-size:.84rem;';
-        details.textContent = new Date(exam.starts_at).toLocaleString('en-IN', {dateStyle:'medium',timeStyle:'short'}) + ' · ' + exam.duration_minutes + ' minutes · ' + exam.status;
-        card.append(heading, details); container.appendChild(card);
+        const badge = document.createElement('span');
+        badge.className = 'badge ' + (exam.status === 'published' ? 'tone-ok' : 'tone-muted');
+        badge.textContent = exam.status;
+        container.append(rowNode(exam.title + ' · ' + exam.subject, new Date(exam.starts_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) + ' · ' + exam.duration_minutes + ' min', badge));
       });
     }
     async function publishTeacherExam(event) {
       event.preventDefault();
       const form = document.getElementById('teacherExamCreateForm'), message = document.getElementById('teacherExamCreateMessage'), button = document.getElementById('teacherExamPublishButton');
-      if (!nexoraClient || !window.NEXORA_TEACHER_USER_ID) { message.textContent = 'Please sign in to the teacher portal again.'; return; }
+      const say = (text, tone) => { message.textContent = text; message.dataset.tone = tone || ''; };
+      if (!nexoraClient || !window.NEXORA_TEACHER_USER_ID) { say('Please sign in to the teacher portal again.', 'error'); return; }
       const allToggle = document.getElementById('teacherExamAllStudents');
-      const chosen = [...document.querySelectorAll('.teacher-exam-student-choice:checked')].map(el => Number(el.value)).filter(Number.isSafeInteger);
+      const chosen = [...document.querySelectorAll('.teacher-exam-student-choice:checked')].map(input => Number(input.value)).filter(Number.isSafeInteger);
       const recipients = allToggle.checked ? allStudents.map(s => s.id) : chosen;
-      if (!recipients.length) { message.textContent = 'Select at least one student before publishing.'; return; }
-      if (!allStudents.length) { message.textContent = 'Student list is not ready. Refresh the teacher portal and try again.'; return; }
+      if (!recipients.length) { say('Select at least one student before publishing.', 'error'); return; }
+      if (!allStudents.length) { say('The student list is not ready. Refresh the page and try again.', 'error'); return; }
       const title = document.getElementById('teacherExamTitle').value.trim(), subject = document.getElementById('teacherExamSubject').value.trim();
       const startsValue = document.getElementById('teacherExamStartsAt').value, duration = Number(document.getElementById('teacherExamDuration').value);
-      if (!title || !subject || !startsValue || !Number.isInteger(duration) || duration < 1 || duration > 600) { message.textContent = 'Check the title, subject, date and duration.'; return; }
-      button.disabled = true; message.textContent = 'Publishing exam…';
+      if (!title || !subject || !startsValue || !Number.isInteger(duration) || duration < 1 || duration > 600) { say('Check the title, subject, date and duration.', 'error'); return; }
+      button.disabled = true; say('Publishing exam…');
       try {
         const { data: exam, error: examError } = await nexoraClient.from('nexora_exams').insert({
           title, subject, instructions: document.getElementById('teacherExamInstructions').value.trim(),
@@ -1728,7 +1787,7 @@
           visibility: 'assigned', created_by: window.NEXORA_TEACHER_USER_ID, created_by_role: 'teacher', created_by_student_id: null
         }).select('id').single();
         if (examError) throw examError;
-        const targets = recipients.map(studentId => ({exam_id:exam.id,student_id:studentId,assigned_by:window.NEXORA_TEACHER_USER_ID}));
+        const targets = recipients.map(studentId => ({ exam_id: exam.id, student_id: studentId, assigned_by: window.NEXORA_TEACHER_USER_ID }));
         const { error: targetError } = await nexoraClient.from('nexora_exam_targets').insert(targets);
         if (targetError) {
           await nexoraClient.from('nexora_exams').delete().eq('id', exam.id);
@@ -1737,13 +1796,13 @@
         form.reset(); allToggle.checked = true;
         document.getElementById('teacherExamDuration').value = '60';
         document.getElementById('teacherExamStudentPicker').hidden = true;
-        document.querySelectorAll('.teacher-exam-student-choice').forEach(el => { el.checked = false; });
+        document.querySelectorAll('.teacher-exam-student-choice').forEach(input => { input.checked = false; });
         updateTeacherExamTargetSummary();
-        message.textContent = 'Exam published successfully to ' + recipients.length + ' student(s).';
+        say('Exam published to ' + recipients.length + ' student(s).', 'success');
         await loadTeacherExams();
       } catch (error) {
         console.error('NEXORA exam publishing failed:', error);
-        message.textContent = error?.message || 'Unable to publish this exam. Check your connection and teacher permissions.';
+        say(error?.message || 'Unable to publish this exam. Check your connection and teacher permissions.', 'error');
       } finally { button.disabled = false; }
     }
     document.getElementById('teacherExamCreateForm')?.addEventListener('submit', publishTeacherExam);
@@ -1751,13 +1810,14 @@
       document.getElementById('teacherExamStudentPicker').hidden = event.target.checked; updateTeacherExamTargetSummary();
     });
     document.getElementById('teacherExamSelectAll')?.addEventListener('click', () => {
-      document.querySelectorAll('.teacher-exam-student-choice').forEach(el => { el.checked = true; }); updateTeacherExamTargetSummary();
+      document.querySelectorAll('.teacher-exam-student-choice').forEach(input => { input.checked = true; }); updateTeacherExamTargetSummary();
     });
     document.getElementById('teacherExamClearSelection')?.addEventListener('click', () => {
-      document.querySelectorAll('.teacher-exam-student-choice').forEach(el => { el.checked = false; }); updateTeacherExamTargetSummary();
+      document.querySelectorAll('.teacher-exam-student-choice').forEach(input => { input.checked = false; }); updateTeacherExamTargetSummary();
     });
     document.getElementById('teacherExamStudentOptions')?.addEventListener('change', updateTeacherExamTargetSummary);
 
+    showTeacherView(location.hash.slice(1));
   </script>
   <script src="navigation.js" defer></script>
 <script>
@@ -1765,31 +1825,35 @@
   const form=document.getElementById('teacherTimetableForm');
   if(!form)return;
   const days=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
-  let editingId=null,teacherUserId=null,rows=[];
+  let editingId=null,rows=[];
   const el=id=>document.getElementById(id);
-  function message(text,isError=false){el('ttTeacherMessage').textContent=text;el('ttTeacherMessage').style.color=isError?'#ef4444':'var(--text-secondary)'}
-  function resetForm(){editingId=null;form.reset();el('ttTeacherStart').value='09:00';el('ttTeacherEnd').value='09:45';el('ttTeacherSave').textContent='＋ Add period';el('ttTeacherCancel').hidden=true}
+  const make=(tag,className,text)=>{const node=document.createElement(tag);if(className)node.className=className;if(text!==undefined)node.textContent=text;return node};
+  function message(text,isError=false){el('ttTeacherMessage').textContent=text;el('ttTeacherMessage').dataset.tone=isError?'error':''}
+  function resetForm(){editingId=null;form.reset();el('ttTeacherStart').value='09:00';el('ttTeacherEnd').value='09:45';el('ttTeacherSave').textContent='Add period';el('ttTeacherCancel').hidden=true}
   function render(){
     const box=el('teacherTimetableList');box.replaceChildren();
-    if(!rows.length){const p=document.createElement('p');p.style.color='var(--text-secondary)';p.textContent='No periods published yet. Add the first period above.';box.append(p);return}
+    const weekendUsed=rows.some(r=>r.day_of_week==='Saturday'||r.day_of_week==='Sunday');
     days.forEach(day=>{
-      const dayRows=rows.filter(r=>r.day_of_week===day);if(!dayRows.length)return;
-      const wrap=document.createElement('section');wrap.style.cssText='border:1px solid var(--border-color);border-radius:12px;padding:12px;';
-      const h=document.createElement('h4');h.textContent=day;h.style.margin='0 0 8px';wrap.append(h);
+      if(!weekendUsed&&(day==='Saturday'||day==='Sunday'))return;
+      const dayRows=rows.filter(r=>r.day_of_week===day);
+      const column=make('section','tt-day');
+      column.append(make('h3','',day));
+      const list=make('div','tt-slots');
+      if(!dayRows.length)list.append(make('p','empty','No periods'));
       dayRows.forEach(row=>{
-        const line=document.createElement('div');line.style.cssText='display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:9px 0;border-top:1px solid var(--border-color);';
-        const info=document.createElement('div');info.style.minWidth='0';
-        const title=document.createElement('strong');title.textContent=row.title;
-        const meta=document.createElement('small');meta.style.cssText='display:block;color:var(--text-secondary);margin-top:3px';meta.textContent=[String(row.start_time).slice(0,5)+'–'+String(row.end_time).slice(0,5),row.period_type,row.room,row.note].filter(Boolean).join(' · ');
-        info.append(title,meta);
-        const actions=document.createElement('div');actions.style.cssText='display:flex;gap:6px;flex-wrap:wrap';
-        const edit=document.createElement('button');edit.type='button';edit.className='btn teacher-secondary-action';edit.textContent='Edit';edit.addEventListener('click',()=>{editingId=row.id;el('ttTeacherDay').value=row.day_of_week;el('ttTeacherType').value=row.period_type;el('ttTeacherTitle').value=row.title;el('ttTeacherRoom').value=row.room||'';el('ttTeacherStart').value=String(row.start_time).slice(0,5);el('ttTeacherEnd').value=String(row.end_time).slice(0,5);el('ttTeacherNote').value=row.note||'';el('ttTeacherSave').textContent='Save changes';el('ttTeacherCancel').hidden=false;form.scrollIntoView({behavior:'smooth',block:'center'});el('ttTeacherTitle').focus()});
-        const del=document.createElement('button');del.type='button';del.className='btn teacher-secondary-action';del.textContent='Remove';del.addEventListener('click',async()=>{if(!confirm('Remove this timetable period?'))return;const {error}=await nexoraClient.from('pulse_timetable').delete().eq('id',row.id);if(error){message('Could not remove this period. Check teacher access.',true);return}message('Period removed.');await load()});
-        actions.append(edit,del);line.append(info,actions);wrap.append(line);
-      });box.append(wrap);
+        const slot=make('div','tt-slot');
+        slot.append(make('div','tt-slot-time',String(row.start_time).slice(0,5)+'–'+String(row.end_time).slice(0,5)),make('div','row-title',row.title));
+        const meta=[{study:'Study',other:'Other'}[row.period_type]||'',row.room,row.note].filter(Boolean).join(' · ');
+        if(meta)slot.append(make('span','row-meta',meta));
+        const actions=make('div','row-side');
+        const edit=make('button','btn btn-sm','Edit');edit.type='button';edit.addEventListener('click',()=>{editingId=row.id;el('ttTeacherDay').value=row.day_of_week;el('ttTeacherType').value=row.period_type;el('ttTeacherTitle').value=row.title;el('ttTeacherRoom').value=row.room||'';el('ttTeacherStart').value=String(row.start_time).slice(0,5);el('ttTeacherEnd').value=String(row.end_time).slice(0,5);el('ttTeacherNote').value=row.note||'';el('ttTeacherSave').textContent='Save changes';el('ttTeacherCancel').hidden=false;el('ttTeacherTitle').focus()});
+        const del=make('button','btn btn-sm btn-ghost','Remove');del.type='button';del.addEventListener('click',async()=>{if(!confirm('Remove this timetable period?'))return;const {error}=await nexoraClient.from('pulse_timetable').delete().eq('id',row.id);if(error){message('Could not remove this period. Check teacher access.',true);return}message('Period removed.');await load()});
+        actions.append(edit,del);slot.append(actions);list.append(slot);
+      });
+      column.append(list);box.append(column);
     });
   }
-  async function load(){const {data,error}=await nexoraClient.from('pulse_timetable').select('*').order('day_of_week').order('start_time');if(error){message('Could not load timetable: '+error.message,true);return}rows=data||[];render()}
+  async function load(){const {data,error}=await nexoraClient.from('pulse_timetable').select('*').order('day_of_week').order('start_time');if(error){message('Could not load timetable: '+error.message,true);return}rows=(data||[]).sort((a,b)=>String(a.start_time).localeCompare(String(b.start_time)));render()}
   form.addEventListener('submit',async e=>{
     e.preventDefault();
     const {data:sessionData}=await nexoraClient.auth.getSession();const session=sessionData?.session;
@@ -1802,14 +1866,17 @@
     const payload={day_of_week:day,period_type:el('ttTeacherType').value,title:el('ttTeacherTitle').value.trim(),room:el('ttTeacherRoom').value.trim(),start_time:start,end_time:end,note:el('ttTeacherNote').value.trim(),updated_by:session.user.id};
     const result=editingId?await nexoraClient.from('pulse_timetable').update(payload).eq('id',editingId):await nexoraClient.from('pulse_timetable').insert(payload);
     if(result.error){message('Save failed: '+result.error.message,true);return}
-    message(editingId?'Timetable period updated.':'Timetable period published.');resetForm();await load();
+    message(editingId?'Period updated.':'Period published.');resetForm();await load();
   });
   el('ttTeacherCancel').addEventListener('click',resetForm);
   el('refreshTeacherTimetable').addEventListener('click',load);
-  async function init(){const {data,error}=await nexoraClient.auth.getSession();const s=data?.session;if(error||!(s?.user?.email?.toLowerCase()==='teacher@auraway.app'||['teacher','school_admin'].includes(s?.user?.app_metadata?.role))){message('Sign in with the authorised teacher account to manage the timetable.',true);form.querySelectorAll('input,select,button').forEach(x=>x.disabled=true);return}teacherUserId=s.user.id;await load()}
+  async function init(){const {data,error}=await nexoraClient.auth.getSession();const s=data?.session;const ok=!error&&(s?.user?.email?.toLowerCase()==='teacher@auraway.app'||['teacher','school_admin'].includes(s?.user?.app_metadata?.role));form.querySelectorAll('input,select,button').forEach(x=>{x.disabled=!ok});if(!ok){message('Sign in with the authorised teacher account to manage the timetable.',true);return}el('ttTeacherCancel').hidden=!editingId;message('Students and parents see this timetable read-only.');await load()}
+  // showTeacherPortal calls this again after signing in from the form.
+  window.NexoraTeacherTimetable={init};
   document.addEventListener('DOMContentLoaded',init,{once:true});
   if(document.readyState!=='loading')init();
 })();
 </script>
   <script src="back-navigation.js" defer></script>
 </body>
+</html>
