@@ -1,113 +1,98 @@
 ﻿<!DOCTYPE html>
 <html lang="en" data-theme="dark">
 <head>
-<script src="nexora-api.js"></script>
-<script src="student-auth.js"></script>
-<script src="push-notifications.js" defer></script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>NEXORA — Settings & Profile</title>
-  <link rel="stylesheet" href="style.css">
-  <style>
-    .settings-group {
-      display: flex;
-      flex-direction: column;
-      gap: 16px;
-    }
-    .setting-item {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding: 14px 0;
-      border-bottom: 1px solid var(--border-color);
-    }
-    .input-field {
-      background: var(--bg-primary);
-      border: 1px solid var(--border-color);
-      color: var(--text-primary);
-      padding: 8px 14px;
-      border-radius: var(--radius);
-      font-size: 0.95rem;
-    }
-  </style>
+  <title>Settings · NEXORA</title>
+  <script>(function(){var t;try{t=localStorage.getItem('auraway_theme')}catch(e){}document.documentElement.setAttribute('data-theme',t==='light'||t==='dark'?t:(window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'))})();</script>
+  <link rel="stylesheet" href="style.css?v=20261129">
+  <script src="nexora-api.js"></script>
+  <script src="student-auth.js"></script>
+  <script src="push-notifications.js" defer></script>
   <script src="portal-switcher.js" defer></script>
+  <style>
+    .settings { width: min(100%, 760px); padding: 4px var(--pad) 24px; }
+    .settings h2 { font-size: 12.5px; color: var(--text-2); font-weight: 500; padding: 18px 0 6px; border-bottom: 1px solid var(--line); }
+    .setting-item { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 320px); gap: 16px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--line); }
+    .setting-item > div:last-child { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; align-items: center; }
+    .setting-item .row-meta { margin-top: 2px; }
+    .setting-item #studentPushControls { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; text-align: right; }
+    @media (max-width: 640px) { .setting-item { grid-template-columns: 1fr; } .setting-item > div:last-child, .setting-item #studentPushControls { justify-content: flex-start; align-items: flex-start; text-align: left; } }
+  </style>
 </head>
-<body>
+<body class="app">
   <div class="app-container">
-  <button type="button" class="menu-toggle" id="menuToggle" aria-label="Open navigation menu" aria-controls="aurawaySidebar" aria-expanded="false"><span></span><span></span><span></span></button><div class="menu-backdrop" id="menuBackdrop" hidden></div>
-    <!-- Navigation Sidebar -->
+    <button type="button" class="menu-toggle" id="menuToggle" aria-label="Open navigation menu" aria-controls="aurawaySidebar" aria-expanded="false"><span></span><span></span><span></span></button>
+    <div class="menu-backdrop" id="menuBackdrop" hidden></div>
     <sidebar id="aurawaySidebar" aria-label="Main navigation">
-      <div class="logo-area" style="display:flex;align-items:center;gap:8px;"><img class="nexora-app-logo" src="pwa-icon.png" width="28" height="28" alt="NEXORA" style="border-radius:7px;object-fit:cover;"><span class="logo-text">NEXORA</span></div>
-      <ul class="nav-links" id="aurawayNavLinks"><li><a href="index.html">📊 Dashboard</a></li><li><a href="planner.html">📅 Study Planner</a></li><li><a href="timetable.html">🗓️ Timetable</a></li><li><a href="exam.html">🎯 Exams</a></li><li><a href="marks.html">📈 Marks Manager</a></li><li><a href="attendance.html">📋 Attendance</a></li><li><a href="classroom.html">🎓 Classroom</a></li><li><a href="settings.html">⚙️ Settings</a></li></ul>
-      <button class="btn" id="themeToggle" style="margin-top: auto;">Theme</button>
+      <div class="brand"><img src="pwa-icon.svg" alt="" width="24" height="24"><span>NEXORA</span><small>Student</small></div>
+      <nav class="nav" aria-label="Student portal">
+        <ul class="nav-links"><li><a href="index.html">Dashboard</a></li></ul>
+        <p class="nav-label">Learn</p>
+        <ul class="nav-links">
+          <li><a href="classroom.html">Classroom</a></li>
+          <li><a href="timetable.html">Timetable</a></li>
+          <li><a href="planner.html">Study planner</a></li>
+          <li><a href="exam.html">Exams</a></li>
+          <li><a href="quiz.html">Daily quiz</a></li>
+        </ul>
+        <p class="nav-label">Records</p>
+        <ul class="nav-links">
+          <li><a href="attendance.html">Attendance</a></li>
+          <li><a href="marks.html">Marks</a></li>
+          <li><a href="analytics.html">Analytics</a></li>
+        </ul>
+      </nav>
+      <div class="sidebar-foot">
+        <a class="nav-foot-link" href="settings.html">Settings</a>
+        <button type="button" class="btn btn-ghost" id="themeToggle">Dark mode</button>
+        <div id="portalSwitcherSlot"></div>
+      </div>
     </sidebar>
 
-    <!-- Main Content -->
-    <main>
-      <div class="header-bar">
-        <div class="welcome-title">
-          <h1>Settings & Account ⚙️</h1>
-          <p>Customize your profile, preferences, and manage offline data backups.</p>
-        </div>
-      </div>
+    <main class="app-main">
+      <header class="topbar header-bar">
+        <div class="topbar-title"><h1>Settings</h1></div>
+        <div class="topbar-actions"></div>
+      </header>
 
-      <!-- Push Notifications -->
-      <div class="card" style="margin-bottom: 24px;" id="studentPushCard">
-        <h3>🔔 Notifications</h3>
-        <p style="color: var(--text-secondary); font-size: 0.85rem; margin: 4px 0 14px;">Get an alert on this device when your teacher posts an assignment, publishes marks or sends a message.</p>
-        <div id="studentPushControls"></div>
-      </div>
+      <div class="pane-body" style="padding:0;">
+        <div class="settings">
+          <h2>Notifications</h2>
+          <div class="setting-item" id="studentPushCard">
+            <div><div class="row-title">Alerts on this device</div><span class="row-meta">New assignments, published marks and messages from your teacher.</span></div>
+            <div id="studentPushControls"><p class="msg">Sign in to manage notifications.</p></div>
+          </div>
 
-      <!-- Profile Settings -->
-      <div class="card" style="margin-bottom: 24px;">
-        <h3>Student Profile</h3>
-        <div class="settings-group" style="margin-top: 16px;">
+          <h2>Profile</h2>
           <div class="setting-item">
-            <div>
-              <h4 style="font-size: 0.95rem;">Student Name</h4>
-              <p style="font-size: 0.82rem; color: var(--text-secondary);">Displayed on your dashboard greeting</p>
-            </div>
-            <input type="text" id="profileNameInput" class="input-field" value="Student">
+            <div><label class="row-title" for="profileNameInput">Display name</label><span class="row-meta">Used in the dashboard greeting on this device.</span></div>
+            <div><input type="text" id="profileNameInput" maxlength="60" style="flex:1 1 160px;"><button class="btn" type="button" id="saveProfileButton">Save</button></div>
           </div>
           <div class="setting-item">
-            <div>
-              <h4 style="font-size: 0.95rem;">Academic Curriculum / Grade</h4>
-              <p style="font-size: 0.82rem; color: var(--text-secondary);">Secondary School / Kerala Syllabus</p>
-            </div>
-            <button class="btn" style="padding: 6px 14px; font-size: 0.82rem;" onclick="saveProfile()">Save Name</button>
+            <div><div class="row-title">Class</div><span class="row-meta">Set by your teacher.</span></div>
+            <div><span id="profileClass" class="muted">—</span></div>
           </div>
-        </div>
-      </div>
 
-      <!-- Backup & Restore Centre (Local JSON) -->
-      <div class="card" style="margin-bottom: 24px;">
-        <h3>💾 Offline Data Backup & Restore</h3>
-        <p style="color: var(--text-secondary); font-size: 0.85rem; margin-top: 4px; margin-bottom: 16px;">
-          Export your study tasks, timetable and preferences into a backup file or restore them anytime.
-        </p>
-        <div style="display: flex; gap: 12px; flex-wrap: wrap;">
-          <button class="btn" onclick="exportData()">📥 Export Backup (JSON)</button>
-          <label class="btn" style="background: transparent; border: 1px solid var(--border-color); color: var(--text-primary); cursor: pointer; display: inline-flex; align-items: center;">
-            📤 Restore Backup
-            <input type="file" id="importFile" accept=".json" style="display: none;" onchange="importData(event)">
-          </label>
-        </div>
-      </div>
-
-      <!-- App Info & Reset -->
-      <div class="card">
-        <h3>About NEXORA</h3>
-        <div class="settings-group" style="margin-top: 16px;">
+          <h2>Data on this device</h2>
           <div class="setting-item">
-            <span style="font-size: 0.95rem;">Application Version</span>
-            <span style="font-size: 0.9rem; color: var(--text-secondary);">v1.0.0 (Offline-First Web Edition)</span>
+            <div><div class="row-title">Back up</div><span class="row-meta">Study tasks, exams, practice scores and preferences as a JSON file.</span></div>
+            <div><button class="btn" type="button" id="exportButton">Export backup</button></div>
           </div>
           <div class="setting-item">
-            <span style="font-size: 0.95rem;">AI Features</span>
-            <span style="font-size: 0.9rem; color: #10b981; font-weight: 600;">Disabled (100% Rule & Logic Based)</span>
+            <div><div class="row-title">Restore</div><span class="row-meta">Replaces the saved sections included in the file.</span></div>
+            <div><label class="btn" for="importFile">Choose backup file</label><input type="file" id="importFile" accept=".json,application/json" class="sr-only"></div>
           </div>
-          <div style="margin-top: 10px;">
-            <button class="btn" style="background: #ef4444;" onclick="clearAllData()">⚠️ Reset All Local Data</button>
+          <div class="setting-item">
+            <div><div class="row-title">Reset</div><span class="row-meta">Deletes everything this app saved on this device. School records are not affected.</span></div>
+            <div><button class="btn btn-danger" type="button" id="resetButton">Reset local data</button></div>
+          </div>
+          <p id="settingsStatus" class="msg" role="status" style="padding-top:10px;"></p>
+
+          <h2>About</h2>
+          <div class="setting-item">
+            <div><div class="row-title">Version</div></div>
+            <div><span class="muted">1.0.0</span></div>
           </div>
         </div>
       </div>
@@ -115,30 +100,66 @@
   </div>
 
   <script>
-    // Persistent Theme Handling
-    const themeToggle = document.getElementById('themeToggle');
-    const html = document.documentElement;
-    const savedTheme = localStorage.getItem('auraway_theme') || 'dark';
-    html.setAttribute('data-theme', savedTheme);
-
-    themeToggle.addEventListener('click', () => {
-      const nextTheme = html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-      html.setAttribute('data-theme', nextTheme);
-      localStorage.setItem('auraway_theme', nextTheme);
-    });
-
     window.addEventListener("NEXORAStudentReady", event => {
-      const code = event.detail?.profile?.student_code;
-      if (window.NEXORAPush && code) NEXORAPush.mount(document.getElementById("studentPushControls"), () => ({ role: "student", code }));
+      const profile = event.detail?.profile;
+      document.getElementById('profileClass').textContent = profile?.class_name || 'Not set';
+      if (window.NEXORAPush && profile?.student_code) NEXORAPush.mount(document.getElementById("studentPushControls"), () => ({ role: "student", code: profile.student_code }));
     }, { once: true });
 
-    const PROFILE_KEY='auraway_profile_name';
-    const DATA_KEYS=['auraway_tasks','auraway_focus_stats','auraway_assignments','auraway_water','auraway_attendance','auraway_exams','auraway_marks','auraway_notes','auraway_flashcards','auraway_student_code','auraway_habits','auraway_study_days','auraway_dashboard_prefs','auraway_tt_subjects','auraway_tt_schedule',PROFILE_KEY,'auraway_theme'];
-    document.getElementById('profileNameInput').value=localStorage.getItem(PROFILE_KEY)||'Student';
-    window.saveProfile=function(){const name=document.getElementById('profileNameInput').value.trim();if(!name){alert('Please enter a student name.');return}localStorage.setItem(PROFILE_KEY,name);alert('Profile name saved.')};
-    window.exportData=function(){const data={};DATA_KEYS.forEach(k=>{const v=localStorage.getItem(k);if(v!==null)data[k]=v});const blob=new Blob([JSON.stringify({app:'NEXORA',version:1,exportedAt:new Date().toISOString(),data},null,2)],{type:'application/json'});const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='auraway-backup.json';document.body.append(a);a.click();a.remove();URL.revokeObjectURL(url)};
-    window.importData=async function(event){const file=event.target.files?.[0];if(!file)return;try{const parsed=JSON.parse(await file.text()),payload=parsed.data&&typeof parsed.data==='object'?parsed.data:parsed,entries=Object.entries(payload).filter(([k,v])=>DATA_KEYS.includes(k)&&typeof v==='string');if(!entries.length)throw new Error('No supported NEXORA data found.');if(!confirm('Restore this backup? Existing saved values for included sections will be replaced.'))return;entries.forEach(([k,v])=>localStorage.setItem(k,v));alert('Backup restored. Reloading page.');location.reload()}catch(error){alert('Could not restore backup: '+error.message)}finally{event.target.value=''}};
-    window.clearAllData=function(){if(!confirm('Delete all locally saved NEXORA data? This cannot be undone unless you have a backup.'))return;DATA_KEYS.forEach(k=>localStorage.removeItem(k));alert('Local data cleared.');location.href='index.html'};
-  </script>  <script src="navigation.js" defer></script>
+    const status = (text, tone) => { const box = document.getElementById('settingsStatus'); box.textContent = text; box.dataset.tone = tone || ''; };
+    const PROFILE_KEY = 'auraway_profile_name';
+    const DATA_KEYS = ['auraway_tasks','auraway_focus_stats','auraway_assignments','auraway_water','auraway_attendance','auraway_exams','auraway_marks','auraway_notes','auraway_flashcards','auraway_student_code','auraway_habits','auraway_study_days','auraway_dashboard_prefs','auraway_tt_subjects','auraway_tt_schedule',PROFILE_KEY,'auraway_theme'];
+
+    let savedName = '';
+    try { savedName = localStorage.getItem(PROFILE_KEY) || ''; } catch (_) {}
+    const nameInput = document.getElementById('profileNameInput');
+    nameInput.value = savedName;
+    nameInput.placeholder = (() => { try { return JSON.parse(localStorage.getItem('auraway_student_profile') || 'null')?.student_name || 'Your name'; } catch (_) { return 'Your name'; } })();
+
+    document.getElementById('saveProfileButton').addEventListener('click', () => {
+      const name = nameInput.value.trim();
+      try {
+        if (name) localStorage.setItem(PROFILE_KEY, name); else localStorage.removeItem(PROFILE_KEY);
+        status(name ? 'Display name saved.' : 'Display name cleared. Your school name is used instead.', 'success');
+      } catch (_) { status('This browser could not save the name.', 'error'); }
+    });
+
+    document.getElementById('exportButton').addEventListener('click', () => {
+      const data = {};
+      DATA_KEYS.forEach(k => { const v = localStorage.getItem(k); if (v !== null) data[k] = v; });
+      const blob = new Blob([JSON.stringify({ app: 'NEXORA', version: 1, exportedAt: new Date().toISOString(), data }, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob), a = document.createElement('a');
+      a.href = url; a.download = 'nexora-backup.json';
+      document.body.append(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+      status('Backup downloaded.', 'success');
+    });
+
+    document.getElementById('importFile').addEventListener('change', async event => {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      try {
+        const parsed = JSON.parse(await file.text());
+        const payload = parsed.data && typeof parsed.data === 'object' ? parsed.data : parsed;
+        const entries = Object.entries(payload).filter(([k, v]) => DATA_KEYS.includes(k) && typeof v === 'string');
+        if (!entries.length) throw new Error('No NEXORA data found in this file.');
+        if (!confirm('Restore this backup? Saved values for the sections it contains will be replaced.')) return;
+        entries.forEach(([k, v]) => localStorage.setItem(k, v));
+        status('Backup restored. Reloading…', 'success');
+        setTimeout(() => location.reload(), 600);
+      } catch (error) {
+        status('Could not restore: ' + error.message, 'error');
+      } finally {
+        event.target.value = '';
+      }
+    });
+
+    document.getElementById('resetButton').addEventListener('click', () => {
+      if (!confirm('Delete everything NEXORA saved on this device? This cannot be undone without a backup.')) return;
+      DATA_KEYS.forEach(k => localStorage.removeItem(k));
+      location.href = 'index.html';
+    });
+  </script>
+  <script src="navigation.js" defer></script>
   <script src="back-navigation.js" defer></script>
-</body></html>
+</body>
+</html>

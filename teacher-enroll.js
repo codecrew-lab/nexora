@@ -27,7 +27,7 @@
   function setMessage(text, tone) {
     const box = $('enrollMessage');
     box.textContent = text;
-    box.style.color = tone === 'error' ? '#ef4444' : tone === 'success' ? '#10b981' : 'var(--text-secondary)';
+    box.dataset.tone = tone === 'error' || tone === 'success' ? tone : '';
   }
 
   function relativeTime(value) {
@@ -47,17 +47,15 @@
     const unknown = window.NexoraRfidAdmin?.unknownCards() || [];
     box.replaceChildren();
     const hint = document.createElement('span');
-    hint.style.color = 'var(--text-secondary)';
     box.append(hint);
     if (!unknown.length) {
-      hint.textContent = 'Tap the new card on a reader and it will appear here, or type its UID. ';
+      hint.textContent = 'Tap the new card on a reader to pick it here, or type its UID.';
     } else {
-      hint.textContent = 'Recently tapped, not yet assigned: ';
+      hint.textContent = 'Recently tapped, not assigned:';
       for (const entry of unknown.slice(0, 5)) {
         const pick = document.createElement('button');
         pick.type = 'button';
-        pick.className = 'btn teacher-secondary-action rfid-uid';
-        pick.style.cssText = 'padding:4px 8px;font-size:0.75rem;margin:2px 4px 2px 0;';
+        pick.className = 'btn btn-sm rfid-uid';
         pick.textContent = entry.uid + ' · ' + relativeTime(entry.last);
         pick.addEventListener('click', () => {
           $('enrollCardUid').value = entry.uid;
@@ -68,8 +66,7 @@
     }
     const check = document.createElement('button');
     check.type = 'button';
-    check.className = 'btn teacher-secondary-action';
-    check.style.cssText = 'padding:4px 8px;font-size:0.75rem;margin:2px 0;';
+    check.className = 'btn btn-sm btn-ghost';
     check.textContent = 'Check for taps';
     check.addEventListener('click', async () => {
       check.disabled = true;
@@ -96,9 +93,9 @@
     const box = $('enrollResult');
     const line = (label, value, strong) => {
       const row = document.createElement('p');
-      row.style.cssText = 'margin:4px 0;word-break:break-all;';
+      row.style.cssText = 'margin:3px 0;word-break:break-all;';
       const name = document.createElement('span');
-      name.style.color = 'var(--text-secondary)';
+      name.className = 'muted';
       name.textContent = label + ': ';
       const text = document.createElement(strong ? 'strong' : 'span');
       text.textContent = value;
@@ -106,16 +103,17 @@
       return row;
     };
     const heading = document.createElement('strong');
-    heading.style.color = '#10b981';
+    heading.className = 'text-ok';
     heading.textContent = student.student_name + ' added';
     const note = document.createElement('small');
-    note.style.cssText = 'display:block;margin-top:8px;color:var(--text-secondary);';
-    note.textContent = 'Give the code and password to the student now. The password is not shown again; you can set a new one from the list below.';
+    note.className = 'muted';
+    note.style.cssText = 'display:block;margin-top:6px;';
+    note.textContent = 'Give the code and password to the student now. The password is not shown again; you can set a new one from the student list.';
     const details = 'Student: ' + student.student_name + '\nLogin code: ' + student.student_code + '\nPassword: ' + password;
     const copy = document.createElement('button');
     copy.type = 'button';
-    copy.className = 'btn teacher-secondary-action';
-    copy.style.cssText = 'padding:6px 10px;font-size:0.8rem;margin-top:8px;';
+    copy.className = 'btn btn-sm';
+    copy.style.marginTop = '8px';
     copy.textContent = 'Copy login details';
     copy.addEventListener('click', async () => {
       try {
@@ -130,7 +128,7 @@
       line('Class', student.class_name),
       line('Login code', student.student_code, true),
       line('Password', password, true),
-      line('RFID card', cardUid ? cardUid + ' (mapped, ready to tap)' : 'not mapped yet. Use "Map card" in the list below'),
+      line('RFID card', cardUid ? cardUid + ' (mapped, ready to tap)' : 'not mapped yet. Use "Map card" in the student list'),
       note,
       copy
     );

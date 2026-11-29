@@ -1,209 +1,207 @@
 ﻿<!DOCTYPE html>
 <html lang="en" data-theme="dark">
 <head>
-<script src="nexora-api.js"></script>
-<script src="student-auth.js"></script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>NEXORA — Study Planner</title>
-  <link rel="stylesheet" href="style.css">
-  <style>
-    .planner-form {
-      display: grid;
-      grid-template-columns: 2fr 1.5fr 1fr 1fr auto;
-      gap: 12px;
-      margin-top: 14px;
-    }
-    @media (max-width: 768px) {
-      .planner-form {
-        grid-template-columns: 1fr;
-      }
-    }
-    .input-field {
-      background: var(--bg-primary);
-      border: 1px solid var(--border-color);
-      color: var(--text-primary);
-      padding: 10px 14px;
-      border-radius: var(--radius);
-      font-size: 0.95rem;
-      width: 100%;
-    }
-    .task-item {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding: 14px 18px;
-      background: var(--bg-primary);
-      border: 1px solid var(--border-color);
-      border-radius: var(--radius);
-      margin-bottom: 10px;
-      gap: 12px;
-    }
-    .task-item.completed {
-      opacity: 0.6;
-      text-decoration: line-through;
-    }
-    .priority-pill {
-      font-size: 0.75rem;
-      font-weight: 700;
-      padding: 3px 8px;
-      border-radius: 6px;
-    }
-    .priority-high { background: rgba(239, 68, 68, 0.15); color: #ef4444; }
-    .priority-medium { background: rgba(245, 158, 11, 0.15); color: #f59e0b; }
-    .priority-low { background: rgba(59, 130, 246, 0.15); color: var(--accent-primary); }
-  </style>
+  <title>Study planner · NEXORA</title>
+  <script>(function(){var t;try{t=localStorage.getItem('auraway_theme')}catch(e){}document.documentElement.setAttribute('data-theme',t==='light'||t==='dark'?t:(window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'))})();</script>
+  <link rel="stylesheet" href="style.css?v=20261129">
+  <script src="nexora-api.js"></script>
+  <script src="student-auth.js"></script>
   <script src="portal-switcher.js" defer></script>
+  <style>
+    .add-bar { padding: 12px var(--pad); border-bottom: 1px solid var(--line); }
+    .add-bar form { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr) auto; gap: 8px; align-items: end; }
+    .task-item.completed .row-title { text-decoration: line-through; color: var(--text-3); }
+    .task-item select { width: auto; height: 28px; font-size: 12.5px; }
+    @media (max-width: 900px) { .add-bar form { grid-template-columns: 1fr 1fr; } .add-bar form .field:first-child { grid-column: 1 / -1; } }
+  </style>
 </head>
-<body>
+<body class="app">
   <div class="app-container">
-  <button type="button" class="menu-toggle" id="menuToggle" aria-label="Open navigation menu" aria-controls="aurawaySidebar" aria-expanded="false"><span></span><span></span><span></span></button><div class="menu-backdrop" id="menuBackdrop" hidden></div>
-    <!-- Navigation Sidebar -->
+    <button type="button" class="menu-toggle" id="menuToggle" aria-label="Open navigation menu" aria-controls="aurawaySidebar" aria-expanded="false"><span></span><span></span><span></span></button>
+    <div class="menu-backdrop" id="menuBackdrop" hidden></div>
     <sidebar id="aurawaySidebar" aria-label="Main navigation">
-      <div class="logo-area" style="display:flex;align-items:center;gap:8px;"><img class="nexora-app-logo" src="pwa-icon.png" width="28" height="28" alt="NEXORA" style="border-radius:7px;object-fit:cover;"><span class="logo-text">NEXORA</span></div>
-      <ul class="nav-links" id="aurawayNavLinks">
-<li><a href="index.html">📊 Dashboard</a></li><li><a href="planner.html">📅 Study Planner</a></li><li><a href="timetable.html">🗓️ Timetable</a></li><li><a href="exam.html">🎯 Exams</a></li><li><a href="marks.html">📈 Marks Manager</a></li><li><a href="attendance.html">📋 Attendance</a></li><li><a href="classroom.html">🎓 Classroom</a></li><li><a href="settings.html">⚙️ Settings</a></li></ul>
-      <button class="btn" id="themeToggle" style="margin-top: auto;">Theme</button>
+      <div class="brand"><img src="pwa-icon.svg" alt="" width="24" height="24"><span>NEXORA</span><small>Student</small></div>
+      <nav class="nav" aria-label="Student portal">
+        <ul class="nav-links"><li><a href="index.html">Dashboard</a></li></ul>
+        <p class="nav-label">Learn</p>
+        <ul class="nav-links">
+          <li><a href="classroom.html">Classroom</a></li>
+          <li><a href="timetable.html">Timetable</a></li>
+          <li><a href="planner.html">Study planner</a></li>
+          <li><a href="exam.html">Exams</a></li>
+          <li><a href="quiz.html">Daily quiz</a></li>
+        </ul>
+        <p class="nav-label">Records</p>
+        <ul class="nav-links">
+          <li><a href="attendance.html">Attendance</a></li>
+          <li><a href="marks.html">Marks</a></li>
+          <li><a href="analytics.html">Analytics</a></li>
+        </ul>
+      </nav>
+      <div class="sidebar-foot">
+        <a class="nav-foot-link" href="settings.html">Settings</a>
+        <button type="button" class="btn btn-ghost" id="themeToggle">Dark mode</button>
+        <div id="portalSwitcherSlot"></div>
+      </div>
     </sidebar>
 
-    <!-- Main Content -->
-    <main>
-      <div class="header-bar">
-        <div class="welcome-title">
-          <h1>Study Planner & Tasks 📅</h1>
-          <p>Organize your daily study goals, set priorities, and track task completion offline.</p>
-        </div>
-      </div>
+    <main class="app-main">
+      <header class="topbar header-bar">
+        <div class="topbar-title"><h1>Study planner</h1><span class="sub">Tasks are saved on this device</span></div>
+        <div class="topbar-actions"></div>
+      </header>
 
-      <!-- Add Task Form Card -->
-      <div class="card" style="margin-bottom: 24px;">
-        <h3>Create New Study Task</h3>
-        <form id="taskForm" class="planner-form">
-          <input type="text" id="taskTitle" class="input-field" placeholder="Task title (e.g. Chapter 3 Exercises)" required>
-          <select id="taskSubject" class="input-field">
-            <option value="Mathematics">Mathematics</option>
-            <option value="Physics">Physics</option>
-            <option value="Chemistry">Chemistry</option>
-            <option value="Social Science">Social Science</option>
-            <option value="English">English</option>
-            <option value="Information Technology">Information Technology</option>
-          </select>
-          <input type="date" id="taskDate" class="input-field" required>
-          <select id="taskPriority" class="input-field">
-            <option value="High">High Priority</option>
-            <option value="Medium" selected>Medium Priority</option>
-            <option value="Low">Low Priority</option>
-          </select>
-          <button type="submit" class="btn">Add Task</button>
+      <div class="add-bar">
+        <form id="taskForm" aria-label="New study task">
+          <label class="field"><span>Task</span><input type="text" id="taskTitle" placeholder="Chapter 3 exercises" required></label>
+          <label class="field"><span>Subject</span>
+            <select id="taskSubject">
+              <option value="Mathematics">Mathematics</option>
+              <option value="Physics">Physics</option>
+              <option value="Chemistry">Chemistry</option>
+              <option value="Social Science">Social Science</option>
+              <option value="English">English</option>
+              <option value="Information Technology">Information Technology</option>
+            </select>
+          </label>
+          <label class="field"><span>Due</span><input type="date" id="taskDate" required></label>
+          <label class="field"><span>Priority</span>
+            <select id="taskPriority">
+              <option value="High">High</option>
+              <option value="Medium" selected>Medium</option>
+              <option value="Low">Low</option>
+            </select>
+          </label>
+          <button type="submit" class="btn btn-primary">Add task</button>
         </form>
       </div>
 
-      <!-- Tasks List Card -->
-      <div class="card">
-        <h3>My Study Tasks</h3>
-        <div id="taskList" style="margin-top: 14px;">
-          <!-- Injected via JS -->
+      <section class="pane" style="flex:1 1 auto;" aria-labelledby="taskListTitle">
+        <div class="pane-head">
+          <h2 id="taskListTitle">Tasks <span class="sub" id="taskCount"></span></h2>
+          <div class="segmented" role="group" aria-label="Show tasks">
+            <button type="button" data-filter="all" aria-pressed="true">All</button>
+            <button type="button" data-filter="open" aria-pressed="false">To do</button>
+            <button type="button" data-filter="done" aria-pressed="false">Done</button>
+          </div>
         </div>
-      </div>
+        <div class="pane-body" id="taskList"></div>
+      </section>
     </main>
   </div>
 
   <script>
-    // Persistent Theme Handling
-    const themeToggle = document.getElementById('themeToggle');
-    const html = document.documentElement;
-    const savedTheme = localStorage.getItem('auraway_theme') || 'dark';
-    html.setAttribute('data-theme', savedTheme);
-
-    themeToggle.addEventListener('click', () => {
-      const nextTheme = html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-      html.setAttribute('data-theme', nextTheme);
-      localStorage.setItem('auraway_theme', nextTheme);
-    });
-
-    // Default date input to today
     document.getElementById('taskDate').valueAsDate = new Date();
 
-    // Tasks State
-    let tasks = JSON.parse(localStorage.getItem('auraway_tasks')) || [
-      { id: 1, title: 'Complete Mathematics Problem Set', subject: 'Mathematics', date: new Date().toISOString().split('T')[0], priority: 'High', completed: false },
-      { id: 2, title: 'Read Social Science Chapter 5', subject: 'Social Science', date: new Date().toISOString().split('T')[0], priority: 'Medium', completed: true }
-    ];
+    let tasks = [];
+    try { tasks = JSON.parse(localStorage.getItem('auraway_tasks')) || []; } catch (_) { tasks = []; }
+    let filter = 'all';
 
     const taskForm = document.getElementById('taskForm');
     const taskList = document.getElementById('taskList');
 
     function saveAndRenderTasks() {
-      localStorage.setItem('auraway_tasks', JSON.stringify(tasks));
+      try { localStorage.setItem('auraway_tasks', JSON.stringify(tasks)); } catch (_) {}
       renderTasks();
     }
 
     function renderTasks() {
-      taskList.innerHTML = '';
-      if (tasks.length === 0) {
-        taskList.innerHTML = '<p style="color: var(--text-secondary); text-align: center; padding: 20px;">No tasks in your planner yet. Create one above!</p>';
+      taskList.replaceChildren();
+      const done = tasks.filter(t => t.completed).length;
+      document.getElementById('taskCount').textContent = tasks.length ? done + ' of ' + tasks.length + ' done' : '';
+      const shown = tasks.filter(t => filter === 'all' || (filter === 'done' ? t.completed : !t.completed));
+      if (!shown.length) {
+        const empty = document.createElement('p');
+        empty.className = 'empty';
+        empty.textContent = tasks.length ? 'No tasks in this view.' : 'No tasks yet. Add your first one above.';
+        taskList.append(empty);
         return;
       }
+      shown.forEach(task => {
+        const row = document.createElement('div');
+        row.className = 'task-item' + (task.completed ? ' completed' : '');
+        const lead = document.createElement('label');
+        lead.className = 'row-lead';
+        const box = document.createElement('input');
+        box.type = 'checkbox';
+        box.checked = Boolean(task.completed);
+        box.setAttribute('aria-label', 'Mark "' + task.title + '" as done');
+        box.addEventListener('change', () => toggleTask(task.id));
+        const main = document.createElement('span');
+        main.className = 'row-main';
+        const title = document.createElement('span');
+        title.className = 'row-title';
+        title.textContent = task.title;
+        const meta = document.createElement('span');
+        meta.className = 'row-meta';
+        meta.textContent = task.subject + ' · Due ' + task.date;
+        main.append(title, meta);
+        lead.append(box, main);
 
-      tasks.forEach(task => {
-        const priorityClass = task.priority === 'High' ? 'priority-high' : task.priority === 'Medium' ? 'priority-medium' : 'priority-low';
-        const div = document.createElement('div');
-        div.className = `task-item ${task.completed ? 'completed' : ''}`;
-        div.innerHTML = `
-          <div style="display: flex; align-items: center; gap: 14px;">
-            <input type="checkbox" ${task.completed ? 'checked' : ''} onclick="toggleTask(${task.id})" style="width: 20px; height: 20px; cursor: pointer;">
-            <div>
-              <span style="font-size: 0.75rem; color: var(--accent-primary); font-weight: 700;">${task.subject} &bull; Due: ${task.date}</span>
-              <h4 style="font-size: 1rem; margin-top: 2px;">${task.title}</h4>
-            </div>
-          </div>
-          <div style="display: flex; align-items: center; gap: 12px;">
-            <select aria-label="Change task priority" onchange="updateTaskPriority(${task.id}, this.value)" style="min-height:32px;padding:4px 7px;font-size:.78rem;"><option value="High" ${task.priority === 'High' ? 'selected' : ''}>High</option><option value="Medium" ${task.priority === 'Medium' ? 'selected' : ''}>Medium</option><option value="Low" ${task.priority === 'Low' ? 'selected' : ''}>Low</option></select>
-            <button onclick="deleteTask(${task.id})" style="background: transparent; border: none; color: #ef4444; cursor: pointer; font-size: 1.1rem;" title="Delete">🗑️</button>
-          </div>
-        `;
-        taskList.appendChild(div);
+        const side = document.createElement('div');
+        side.className = 'row-side';
+        const priority = document.createElement('select');
+        priority.setAttribute('aria-label', 'Priority');
+        ['High', 'Medium', 'Low'].forEach(value => priority.append(new Option(value, value, false, task.priority === value)));
+        priority.addEventListener('change', () => updateTaskPriority(task.id, priority.value));
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'btn btn-ghost btn-sm';
+        remove.textContent = 'Delete';
+        remove.setAttribute('aria-label', 'Delete "' + task.title + '"');
+        remove.addEventListener('click', () => deleteTask(task.id));
+        side.append(priority, remove);
+        row.append(lead, side);
+        taskList.append(row);
       });
     }
 
     taskForm.addEventListener('submit', (e) => {
       e.preventDefault();
-      const newTask = {
+      tasks.unshift({
         id: Date.now(),
-        title: document.getElementById('taskTitle').value,
+        title: document.getElementById('taskTitle').value.trim(),
         subject: document.getElementById('taskSubject').value,
         date: document.getElementById('taskDate').value,
         priority: document.getElementById('taskPriority').value,
         completed: false
-      };
-      tasks.unshift(newTask);
+      });
       saveAndRenderTasks();
       taskForm.reset();
       document.getElementById('taskDate').valueAsDate = new Date();
+      document.getElementById('taskTitle').focus();
     });
 
-    window.toggleTask = function(id) {
+    function toggleTask(id) {
       tasks = tasks.map(t => t.id === id ? { ...t, completed: !t.completed, completedAt: !t.completed ? new Date().toISOString() : null } : t);
       if (tasks.some(t => t.id === id && t.completed)) {
         let days = [];
         try { days = JSON.parse(localStorage.getItem('auraway_study_days') || '[]'); } catch (e) {}
         const today = new Date().toISOString().slice(0, 10);
         if (!days.includes(today)) days.push(today);
-        localStorage.setItem('auraway_study_days', JSON.stringify(days));
+        try { localStorage.setItem('auraway_study_days', JSON.stringify(days)); } catch (_) {}
       }
       saveAndRenderTasks();
-    };
+    }
 
-    window.updateTaskPriority = function(id, priority) {
+    function updateTaskPriority(id, priority) {
       if (!['High', 'Medium', 'Low'].includes(priority)) return;
       tasks = tasks.map(t => t.id === id ? { ...t, priority } : t);
       saveAndRenderTasks();
-    };
+    }
 
-    window.deleteTask = function(id) {
+    function deleteTask(id) {
       tasks = tasks.filter(t => t.id !== id);
       saveAndRenderTasks();
-    };
+    }
+
+    document.querySelectorAll('[data-filter]').forEach(button => button.addEventListener('click', () => {
+      filter = button.dataset.filter;
+      document.querySelectorAll('[data-filter]').forEach(b => b.setAttribute('aria-pressed', String(b === button)));
+      renderTasks();
+    }));
 
     renderTasks();
   </script>
