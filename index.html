@@ -427,8 +427,9 @@
       });
     });
     document.addEventListener('click', event => {
+      // The menu is gone while student-auth.js shows its sign-in screen.
       const menu = document.getElementById('dashboardCustomize');
-      if (menu.open && !menu.contains(event.target)) menu.open = false;
+      if (menu?.open && !menu.contains(event.target)) menu.open = false;
     });
 
     // Upcoming study tasks
