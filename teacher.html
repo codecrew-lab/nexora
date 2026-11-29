@@ -15,6 +15,7 @@
   <script src="attendance-utils.js"></script>
   <script src="teacher-rfid.js"></script>
   <script src="teacher-enroll.js"></script>
+  <script src="report-card.js" defer></script>
   <style>
     /* Views: one screen per sidebar item. */
     .view > .kpis { flex: 0 0 auto; }
@@ -76,13 +77,14 @@
     .tt-slot-time { font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; }
     .tt-slot .row-side { margin-top: 4px; gap: 4px; }
 
-    /* Quiz and exams */
-    .quiz-manager-options { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-    .quiz-manager-question { display: block; }
-    .quiz-manager-question p { margin: 3px 0; font-size: 13px; color: var(--text-2); }
-    .quiz-manager-actions { display: flex; gap: 6px; margin-top: 6px; }
-    .quiz-bank-pagination { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding-top: 10px; }
-    .quiz-bank-progress { font-size: 12px; color: var(--text-3); }
+    /* Exams, marks, notifications and profile */
+    .row-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+    .edit-banner { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 12px; border-radius: var(--radius); background: var(--accent-soft); color: var(--accent); font-size: 12.5px; font-weight: 500; }
+    .notif-body { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; color: var(--text-2); margin-top: 3px; }
+    .seen-summary { margin-top: 6px; font-size: 12px; }
+    .seen-summary > summary { display: inline-block; cursor: pointer; font-weight: 600; font-size: 12px; color: var(--ok); padding: 0; list-style: none; }
+    .seen-summary > summary::-webkit-details-marker { display: none; }
+    .seen-summary ul { margin: 6px 0 0; padding-left: 18px; color: var(--text-2); display: grid; gap: 2px; }
     #teacherExamStudentOptions { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 4px 12px; max-height: 220px; overflow: auto; padding: 6px 0; }
 
     @media (max-width: 1280px) {
@@ -98,7 +100,7 @@
       .charts { grid-template-columns: 1fr; }
     }
     @media (max-width: 640px) {
-      #teacherTimetableForm, #rfidRegisterForm, .quiz-manager-options { grid-template-columns: minmax(0, 1fr); }
+      #teacherTimetableForm, #rfidRegisterForm { grid-template-columns: minmax(0, 1fr); }
       .attendance-status-select { width: 100%; }
     }
   </style>
@@ -140,9 +142,12 @@
           <li><a href="#completion" id="teacherAssignmentStatusNav">Completion</a></li>
           <li><a href="#marks">Marks</a></li>
           <li><a href="#exams">Exams</a></li>
-          <li><a href="#quiz">Quiz questions</a></li>
           <li><a href="#timetable">Timetable</a></li>
           <li><a href="#notify">Notifications</a></li>
+        </ul>
+        <p class="nav-label">Account</p>
+        <ul class="nav-links">
+          <li><a href="#profile">My profile</a></li>
         </ul>
       </nav>
       <div class="sidebar-foot">
@@ -385,6 +390,8 @@
             <div class="pane-head"><h2 id="teacherMarksHeading">Record a result</h2><span class="sub">Each student sees only their own marks</span></div>
             <div class="pane-body">
               <form id="teacherMarksForm" class="form-stack">
+                <input type="hidden" id="teacherMarkId">
+                <div class="edit-banner" id="teacherMarkEditBanner" hidden><span id="teacherMarkEditLabel">Editing a published result</span><button type="button" class="btn btn-sm" id="teacherMarkCancelEdit">Cancel edit</button></div>
                 <label class="field"><span>Student</span><select id="teacherMarkStudent" required><option value="">Choose student</option></select></label>
                 <div class="form-grid">
                   <label class="field"><span>Exam</span><input id="teacherMarkExam" maxlength="120" placeholder="Unit test 1" required></label>
@@ -394,7 +401,7 @@
                 </div>
                 <label class="field"><span>Date</span><input id="teacherMarkDate" type="date" required></label>
                 <label class="field"><span>Note <span class="faint">(optional)</span></span><input id="teacherMarkNote" maxlength="500"></label>
-                <div class="form-actions"><button type="submit" class="btn btn-primary">Save examination result</button></div>
+                <div class="form-actions"><button type="submit" class="btn btn-primary" id="teacherMarkSaveButton">Save examination result</button></div>
                 <p id="teacherMarksMessage" role="status" class="msg"></p>
               </form>
             </div>
@@ -410,9 +417,11 @@
       <section class="view" data-view="exams" id="teacherExamManager" aria-label="Exams" hidden>
         <div class="split split-1-1">
           <section class="pane">
-            <div class="pane-head"><h2>Assign an exam</h2><span class="sub">Appears in students' Exams page</span></div>
+            <div class="pane-head"><h2 id="teacherExamFormHeading">Assign an exam</h2><span class="sub">Appears in students' Exams page</span></div>
             <div class="pane-body">
               <form id="teacherExamCreateForm" class="form-stack">
+                <input type="hidden" id="teacherExamId">
+                <div class="edit-banner" id="teacherExamEditBanner" hidden><span id="teacherExamEditLabel">Editing a published exam</span><button type="button" class="btn btn-sm" id="teacherExamCancelEdit">Cancel edit</button></div>
                 <div class="form-grid">
                   <label class="field"><span>Exam title</span><input id="teacherExamTitle" maxlength="160" required placeholder="Unit test 1"></label>
                   <label class="field"><span>Subject</span><input id="teacherExamSubject" maxlength="100" required placeholder="Mathematics"></label>
@@ -443,54 +452,6 @@
         </div>
       </section>
 
-      <!-- Quiz -->
-      <section class="view" data-view="quiz" id="teacherQuizManager" aria-label="Quiz questions" hidden>
-        <div class="split split-1-1">
-          <section class="pane">
-            <div class="pane-head"><h2 id="teacherQuizFormHeading">Add a question</h2><span class="sub">Standards 5–12</span></div>
-            <div class="pane-body">
-              <form id="teacherQuizQuestionForm" class="form-stack">
-                <input type="hidden" id="teacherQuizQuestionId">
-                <label class="field"><span>Subject</span>
-                  <select id="teacherQuizSubject" required>
-                    <option>Mathematics</option><option>Science</option><option>English</option><option>Social Science</option><option>Malayalam</option><option>Computer Science</option>
-                  </select>
-                </label>
-                <label class="field"><span>Question</span><textarea id="teacherQuizQuestionText" rows="3" maxlength="500" required></textarea></label>
-                <div class="field"><span class="field-label">Answer options</span>
-                  <div class="quiz-manager-options">
-                    <input id="teacherQuizOption0" maxlength="160" required placeholder="A" aria-label="Option A">
-                    <input id="teacherQuizOption1" maxlength="160" required placeholder="B" aria-label="Option B">
-                    <input id="teacherQuizOption2" maxlength="160" required placeholder="C" aria-label="Option C">
-                    <input id="teacherQuizOption3" maxlength="160" required placeholder="D" aria-label="Option D">
-                  </div>
-                </div>
-                <label class="field"><span>Correct answer</span>
-                  <select id="teacherQuizCorrectOption" required><option value="0">A</option><option value="1">B</option><option value="2">C</option><option value="3">D</option></select>
-                </label>
-                <label class="field"><span>Explanation <span class="faint">(optional)</span></span><textarea id="teacherQuizExplanation" rows="2" maxlength="500"></textarea></label>
-                <p id="teacherQuizFormMessage" role="status" class="msg"></p>
-                <div class="form-actions">
-                  <button class="btn btn-primary" id="teacherQuizSaveButton" type="submit">Save question</button>
-                  <button class="btn" id="teacherQuizResetButton" type="button">Clear</button>
-                </div>
-              </form>
-            </div>
-          </section>
-          <section class="pane">
-            <div class="pane-head">
-              <h2>Question bank <span class="sub" id="teacherQuizQuestionCount">— questions</span></h2>
-              <div class="pane-actions">
-                <select id="teacherQuizFilter" aria-label="Filter by subject" style="width:auto;height:28px;font-size:12.5px;"><option value="">All subjects</option><option>Mathematics</option><option>Science</option><option>English</option><option>Social Science</option><option>Malayalam</option><option>Computer Science</option></select>
-                <button class="btn btn-ghost btn-sm" id="teacherQuizRefreshButton" type="button">Refresh</button>
-              </div>
-            </div>
-            <p id="teacherQuizListMessage" class="quiz-status note" role="status" style="padding:0 var(--pad);"></p>
-            <div class="pane-body" id="teacherQuizQuestionList" aria-live="polite"><p class="empty">Loading question bank…</p></div>
-          </section>
-        </div>
-      </section>
-
       <!-- Timetable -->
       <section class="view" data-view="timetable" id="teacherTimetableManager" aria-labelledby="teacherTimetableHeading" hidden>
         <div class="bar" style="display:block;">
@@ -516,11 +477,12 @@
 
       <!-- Notifications -->
       <section class="view" data-view="notify" id="teacherPushSection" aria-labelledby="teacherPushHeading" hidden>
-        <div class="pane" style="flex:1 1 auto;">
+        <div class="split split-1-1">
+        <section class="pane">
           <div class="pane-head"><h2 id="teacherPushHeading">Send a notification</h2></div>
           <div class="pane-body">
-            <form id="teacherPushForm" class="form-stack" style="max-width:560px;">
-              <p class="note">Goes to students and parents who turned on notifications. New assignments, marks and attendance are sent automatically.</p>
+            <form id="teacherPushForm" class="form-stack">
+              <p class="note">Goes to phones that turned on notifications, and always appears in the students' and parents' portals. New assignments, marks and attendance are sent automatically.</p>
               <label class="field"><span>Title</span><input id="pushTitle" maxlength="80" required placeholder="School closed tomorrow"></label>
               <label class="field"><span>Message</span><textarea id="pushMessage" maxlength="300" rows="4" required placeholder="Up to 300 characters"></textarea></label>
               <div class="form-grid">
@@ -528,6 +490,32 @@
                 <label class="field"><span>Who receives it</span><select id="pushAudience"><option value="both">Students and parents</option><option value="students">Students only</option><option value="parents">Parents only</option></select></label>
               </div>
               <div class="form-actions"><button type="submit" class="btn btn-primary" id="pushSendButton">Send notification</button><p id="pushSendStatus" role="status" class="msg"></p></div>
+            </form>
+          </div>
+        </section>
+        <section class="pane" aria-labelledby="notifHistoryHeading">
+          <div class="pane-head">
+            <h2 id="notifHistoryHeading">Notification history <span class="sub">what students and parents see in their portals</span></h2>
+            <div class="pane-actions"><button type="button" class="btn btn-ghost btn-sm" id="notifHistoryRefresh">Refresh</button></div>
+          </div>
+          <p id="notifHistoryMessage" role="status" class="msg" style="padding:0 var(--pad);"></p>
+          <div class="pane-body" id="notifHistoryList" aria-live="polite"><p class="empty">Loading notifications…</p></div>
+        </section>
+        </div>
+      </section>
+
+      <!-- Profile -->
+      <section class="view" data-view="profile" id="teacherProfileSection" aria-labelledby="teacherProfileHeading" hidden>
+        <div class="pane" style="flex:1 1 auto;">
+          <div class="pane-head"><h2 id="teacherProfileHeading">Teacher details</h2></div>
+          <div class="pane-body">
+            <form id="teacherProfileForm" class="form-stack" style="max-width:520px;">
+              <label class="field"><span>Name</span><input id="teacherProfileName" maxlength="120" autocomplete="name" required placeholder="Your full name"></label>
+              <label class="field"><span>Phone</span><input id="teacherProfilePhone" type="tel" maxlength="30" autocomplete="tel" pattern="[0-9+() \-]*" placeholder="+91 98765 43210"></label>
+              <label class="field"><span>Email</span><input id="teacherProfileEmail" type="email" maxlength="160" autocomplete="email" placeholder="name@school.edu"></label>
+              <p id="teacherProfileMessage" role="status" class="msg"></p>
+              <div class="form-actions"><button type="submit" class="btn btn-primary" id="teacherProfileSave">Save details</button></div>
+              <p class="note" id="teacherProfileUpdated"></p>
             </form>
           </div>
         </div>
@@ -588,7 +576,8 @@
       await loadTeacherAnalytics();
       loadAssignmentOverview();
       await loadTeacherAssignmentManager();
-      await loadTeacherQuizManager();
+      await loadTeacherProfile();
+      await loadNotificationHistory();
       await loadTeacherExams();
       window.NexoraTeacherTimetable?.init();
     }
@@ -652,9 +641,9 @@
       completion: ['Completion', 'Who has finished each assignment'],
       marks: ['Marks', 'Official examination results'],
       exams: ['Exams', 'Scheduled exams for students'],
-      quiz: ['Quiz questions', 'The shared daily quiz bank'],
       timetable: ['Timetable', 'The shared school timetable'],
-      notify: ['Notifications', 'Instant alerts to phones']
+      notify: ['Notifications', 'Send alerts and manage the notification history'],
+      profile: ['My profile', 'Your name and contact details']
     };
     let activeTeacherView = null;
 
@@ -743,14 +732,34 @@
             <button type="button" class="btn" data-map-card="${st.id}" onclick="openRfidAssign(${st.id})">Map card</button>
             <button type="button" class="btn" onclick="quickSelectStudent(${st.id})">Edit</button>
             <button type="button" class="btn" onclick="createStudentLogin(${st.id})">${st.auth_user_id ? 'Password' : 'Set password'}</button>
+            <button type="button" class="btn" data-report-card="${st.id}" aria-label="Report card for ${escapeHtml(st.student_name)}">Report card</button>
             <button type="button" class="btn btn-danger" data-delete-student="${st.id}" aria-label="Delete ${escapeHtml(st.student_name)}">Delete</button>
           </div>
         `;
         div.querySelector('[data-delete-student]').addEventListener('click', () => deleteStudent(st.id, st.student_name));
+        div.querySelector('[data-report-card]').addEventListener('click', event => printStudentReportCard(st, event.currentTarget));
         container.appendChild(div);
       });
       filterTeacherRoster();
       window.NexoraEnroll?.renderRosterCards();
+    }
+
+    // Printable report card (report-card.js) from the school's records for one student.
+    async function printStudentReportCard(student, button) {
+      const label = button.textContent;
+      button.disabled = true; button.textContent = 'Preparing…';
+      try {
+        const [marks, attendance] = await Promise.all([
+          nexoraClient.from('student_marks').select('exam_name,subject,marks_obtained,marks_total,assessed_on,teacher_note').eq('student_id', student.id).order('assessed_on', { ascending: true }),
+          nexoraClient.from('attendance_records').select('attendance_date,status,is_late').eq('student_code', student.student_code).order('attendance_date', { ascending: true }).limit(400)
+        ]);
+        if (marks.error || attendance.error) throw marks.error || attendance.error;
+        NexoraReportCard.print({ student, marks: marks.data || [], attendance: attendance.data || [] });
+      } catch (error) {
+        alert('Could not prepare the report card: ' + (error?.message || 'please try again.'));
+      } finally {
+        button.disabled = false; button.textContent = label;
+      }
     }
 
     function updateTeacherOverview() {
@@ -864,8 +873,8 @@
       const container = document.getElementById('teacherMarksRecent');
       if (!container) return;
       const { data, error } = await nexoraClient.from('student_marks')
-        .select('id,student_id,exam_name,subject,marks_obtained,marks_total,assessed_on')
-        .order('assessed_on', { ascending: false }).limit(40);
+        .select('id,student_id,exam_name,subject,marks_obtained,marks_total,assessed_on,teacher_note')
+        .order('assessed_on', { ascending: false }).limit(100);
       if (error) {
         container.replaceChildren(emptyNode('Could not load results: ' + error.message));
         return;
@@ -878,12 +887,67 @@
       data.forEach(mark => {
         const student = allStudents.find(item => item.id === mark.student_id);
         const pct = Math.round(Number(mark.marks_obtained) / Number(mark.marks_total) * 100);
+        const side = document.createElement('div');
+        side.className = 'row-side';
         const score = document.createElement('span');
-        score.className = 'row-side num';
+        score.className = 'num';
         score.textContent = mark.marks_obtained + ' / ' + mark.marks_total + ' · ' + pct + '%';
-        container.append(rowNode((student?.student_name || 'Student') + ' · ' + mark.subject, mark.exam_name + ' · ' + mark.assessed_on, score));
+        const edit = document.createElement('button');
+        edit.type = 'button'; edit.className = 'btn btn-sm'; edit.textContent = 'Edit';
+        edit.addEventListener('click', () => startEditTeacherMark(mark, student));
+        const remove = document.createElement('button');
+        remove.type = 'button'; remove.className = 'btn btn-sm btn-danger'; remove.textContent = 'Delete';
+        remove.addEventListener('click', () => deleteTeacherMark(mark, student));
+        side.append(score, edit, remove);
+        container.append(rowNode((student?.student_name || 'Student') + ' · ' + mark.subject, mark.exam_name + ' · ' + mark.assessed_on + (mark.teacher_note ? ' · ' + mark.teacher_note : ''), side));
       });
     }
+
+    function resetTeacherMarkForm() {
+      document.getElementById('teacherMarksForm').reset();
+      document.getElementById('teacherMarkId').value = '';
+      document.getElementById('teacherMarkStudent').disabled = false;
+      document.getElementById('teacherMarkEditBanner').hidden = true;
+      document.getElementById('teacherMarksHeading').textContent = 'Record a result';
+      document.getElementById('teacherMarkSaveButton').textContent = 'Save examination result';
+      document.getElementById('teacherMarkDate').value = new Date().toISOString().slice(0, 10);
+    }
+
+    function startEditTeacherMark(mark, student) {
+      const message = document.getElementById('teacherMarksMessage');
+      message.textContent = ''; message.dataset.tone = '';
+      document.getElementById('teacherMarkId').value = String(mark.id);
+      const select = document.getElementById('teacherMarkStudent');
+      select.value = String(mark.student_id);
+      select.disabled = true; // a result stays with the student it was recorded for
+      document.getElementById('teacherMarkExam').value = mark.exam_name || '';
+      document.getElementById('teacherMarkSubject').value = mark.subject || '';
+      document.getElementById('teacherMarkObtained').value = mark.marks_obtained;
+      document.getElementById('teacherMarkTotal').value = mark.marks_total;
+      document.getElementById('teacherMarkDate').value = String(mark.assessed_on || '').slice(0, 10);
+      document.getElementById('teacherMarkNote').value = mark.teacher_note || '';
+      document.getElementById('teacherMarkEditLabel').textContent = 'Editing ' + (student?.student_name || 'student') + ' · ' + mark.subject + ' · ' + mark.exam_name;
+      document.getElementById('teacherMarkEditBanner').hidden = false;
+      document.getElementById('teacherMarksHeading').textContent = 'Edit result';
+      document.getElementById('teacherMarkSaveButton').textContent = 'Update result';
+      document.getElementById('teacherMarkExam').focus();
+    }
+
+    async function deleteTeacherMark(mark, student) {
+      const label = (student?.student_name || 'this student') + ' · ' + mark.subject + ' · ' + mark.exam_name;
+      if (!confirm('Delete the result for ' + label + '?\n\nThe student and their parents will no longer see it.')) return;
+      const message = document.getElementById('teacherMarksMessage');
+      const { error } = await nexoraClient.from('student_marks').delete().eq('id', mark.id);
+      if (error) { message.dataset.tone = 'error'; message.textContent = 'Could not delete the result: ' + error.message; return; }
+      if (document.getElementById('teacherMarkId').value === String(mark.id)) resetTeacherMarkForm();
+      message.dataset.tone = 'success'; message.textContent = 'Result deleted.';
+      await loadTeacherMarks();
+    }
+
+    document.getElementById('teacherMarkCancelEdit').addEventListener('click', () => {
+      resetTeacherMarkForm();
+      document.getElementById('teacherMarksMessage').textContent = '';
+    });
 
     document.getElementById('teacherMarksForm').addEventListener('submit', async event => {
       event.preventDefault();
@@ -900,28 +964,31 @@
         message.textContent = 'Check the student, exam details and marks. Marks obtained cannot be more than the maximum.';
         return;
       }
-      const button = event.submitter;
-      if (button) { button.disabled = true; button.textContent = 'Saving…'; }
+      const editingId = Number(document.getElementById('teacherMarkId').value) || null;
+      const button = document.getElementById('teacherMarkSaveButton');
+      const idleLabel = button.textContent;
+      button.disabled = true; button.textContent = 'Saving…';
       message.textContent = '';
-      const { error } = await nexoraClient.from('student_marks').insert({
-        student_id: studentId,
+      const values = {
         exam_name: examName,
         subject,
         marks_obtained: obtained,
         marks_total: total,
         assessed_on: assessedOn,
         teacher_note: note || null
-      });
-      if (button) { button.disabled = false; button.textContent = 'Save examination result'; }
+      };
+      const { error } = editingId
+        ? await nexoraClient.from('student_marks').update(values).eq('id', editingId)
+        : await nexoraClient.from('student_marks').insert({ student_id: studentId, ...values });
+      button.disabled = false; button.textContent = idleLabel;
       if (error) {
         message.dataset.tone = 'error';
         message.textContent = 'Could not save marks: ' + error.message;
         return;
       }
       message.dataset.tone = 'success';
-      message.textContent = 'Saved. The student can see it now.';
-      event.target.reset();
-      document.getElementById('teacherMarkDate').value = new Date().toISOString().slice(0, 10);
+      message.textContent = editingId ? 'Result updated. The student sees the new marks now.' : 'Saved. The student can see it now.';
+      resetTeacherMarkForm();
       await loadTeacherMarks();
     });
 
@@ -993,17 +1060,146 @@
         if (error || data?.error) {
           throw new Error(data?.error || error?.message || 'Could not send the notification.');
         }
-        status.dataset.tone = data.sent ? 'success' : '';
+        status.dataset.tone = 'success';
         status.textContent = data.sent
-          ? 'Sent to ' + data.sent + (data.sent === 1 ? ' device.' : ' devices.')
-          : 'No one in this group has turned on notifications yet.';
-        if (data.sent) event.target.reset();
+          ? 'Sent to ' + data.sent + (data.sent === 1 ? ' device' : ' devices') + ' and saved in the portals.'
+          : 'Saved in the portals. No one in this group has turned on phone notifications yet.';
+        event.target.reset();
+        await loadNotificationHistory();
       } catch (error) {
         status.dataset.tone = 'error';
         status.textContent = error.message;
       } finally {
         button.disabled = false;
       }
+    });
+
+    // ---------------------------------------------------------------- notification history
+    const NOTIFICATION_KINDS = { message: 'Message', assignment: 'Assignment', attendance: 'Attendance', marks: 'Marks' };
+    const NOTIFICATION_AUDIENCES = { both: 'Students and parents', students: 'Students', parents: 'Parents' };
+    function notificationTargetLabel(target) {
+      if (!target || target === 'ALL') return 'All students';
+      if (target.startsWith('CLASS:')) return target.slice(6);
+      const student = allStudents.find(item => String(item.student_code || '').toUpperCase() === target.toUpperCase());
+      return student ? student.student_name + ' (' + student.student_code + ')' : target;
+    }
+
+    async function loadNotificationHistory() {
+      const list = document.getElementById('notifHistoryList');
+      if (!list || !nexoraClient) return;
+      const { data, error } = await nexoraClient.from('nexora_notifications')
+        .select('id,kind,title,body,audience,target,created_at')
+        .order('created_at', { ascending: false }).limit(200);
+      if (error) { list.replaceChildren(emptyNode('Could not load notifications: ' + error.message)); return; }
+      list.replaceChildren();
+      if (!data?.length) { list.append(emptyNode('No notifications yet. Messages you send and automatic alerts appear here.')); return; }
+      // Who tapped "Seen", per notification.
+      const acks = await nexoraClient.from('nexora_notification_acks')
+        .select('notification_id,student_id,role,acknowledged_at').in('notification_id', data.map(item => item.id));
+      const seenBy = new Map();
+      (acks.data || []).forEach(ack => {
+        const key = Number(ack.notification_id);
+        if (!seenBy.has(key)) seenBy.set(key, []);
+        seenBy.get(key).push(ack);
+      });
+      data.forEach(item => {
+        const remove = document.createElement('button');
+        remove.type = 'button'; remove.className = 'btn btn-sm btn-danger'; remove.textContent = 'Delete';
+        remove.addEventListener('click', () => deleteNotification(item));
+        const badge = document.createElement('span');
+        badge.className = 'badge ' + (item.kind === 'message' ? 'tone-accent' : item.kind === 'attendance' ? 'tone-warn' : 'tone-muted');
+        badge.textContent = NOTIFICATION_KINDS[item.kind] || item.kind;
+        const side = document.createElement('div');
+        side.className = 'row-side';
+        side.append(badge, remove);
+        const when = new Date(item.created_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
+        const row = rowNode(item.title, when + ' · ' + (NOTIFICATION_AUDIENCES[item.audience] || item.audience) + ' · ' + notificationTargetLabel(item.target), side);
+        if (item.body) {
+          const body = document.createElement('p');
+          body.className = 'notif-body';
+          body.textContent = item.body;
+          row.querySelector('.row-main').append(body);
+        }
+        row.querySelector('.row-main').append(seenSummary(seenBy.get(Number(item.id)) || []));
+        list.append(row);
+      });
+    }
+
+    // "Seen by 3 students · 2 parents", expandable to the names.
+    function seenSummary(acks) {
+      const students = acks.filter(ack => ack.role === 'student');
+      const parents = acks.filter(ack => ack.role === 'parent');
+      if (!acks.length) {
+        const none = document.createElement('p');
+        none.className = 'seen-summary faint';
+        none.textContent = 'Not marked as seen yet';
+        return none;
+      }
+      const details = document.createElement('details');
+      details.className = 'seen-summary';
+      const summary = document.createElement('summary');
+      const parts = [];
+      if (students.length) parts.push(students.length + (students.length === 1 ? ' student' : ' students'));
+      if (parents.length) parts.push(parents.length + (parents.length === 1 ? ' parent' : ' parents'));
+      summary.textContent = '✓ Seen by ' + parts.join(' · ');
+      details.append(summary);
+      const listEl = document.createElement('ul');
+      [...acks].sort((a, b) => String(a.acknowledged_at).localeCompare(String(b.acknowledged_at))).forEach(ack => {
+        const student = allStudents.find(s => Number(s.id) === Number(ack.student_id));
+        const li = document.createElement('li');
+        li.textContent = (ack.role === 'parent' ? 'Parent of ' : '') + (student?.student_name || 'Student #' + ack.student_id) +
+          (student?.class_name ? ' (' + student.class_name + ')' : '') + ' · ' +
+          new Date(ack.acknowledged_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
+        listEl.append(li);
+      });
+      details.append(listEl);
+      return details;
+    }
+
+    async function deleteNotification(item) {
+      if (!confirm('Delete "' + item.title + '" for everyone?\n\nIt will be removed from every student and parent portal. Alerts already shown on phones cannot be recalled.')) return;
+      const message = document.getElementById('notifHistoryMessage');
+      const { error } = await nexoraClient.from('nexora_notifications').delete().eq('id', item.id);
+      if (error) { message.dataset.tone = 'error'; message.textContent = 'Could not delete: ' + error.message; return; }
+      message.dataset.tone = 'success'; message.textContent = 'Notification deleted for everyone.';
+      await loadNotificationHistory();
+    }
+    document.getElementById('notifHistoryRefresh')?.addEventListener('click', loadNotificationHistory);
+
+    // ---------------------------------------------------------------- teacher profile
+    async function loadTeacherProfile() {
+      if (!nexoraClient || !window.NEXORA_TEACHER_USER_ID) return;
+      const { data, error } = await nexoraClient.from('teacher_profiles')
+        .select('full_name,phone,email,updated_at').eq('user_id', window.NEXORA_TEACHER_USER_ID).maybeSingle();
+      const message = document.getElementById('teacherProfileMessage');
+      if (error) { message.dataset.tone = 'error'; message.textContent = 'Could not load your details: ' + error.message; return; }
+      document.getElementById('teacherProfileName').value = data?.full_name || '';
+      document.getElementById('teacherProfilePhone').value = data?.phone || '';
+      document.getElementById('teacherProfileEmail').value = data?.email || '';
+      document.getElementById('teacherProfileUpdated').textContent = data?.updated_at
+        ? 'Last updated ' + new Date(data.updated_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })
+        : '';
+      if (data?.full_name) document.getElementById('teacherPortalHeading').textContent = 'Signed in as ' + data.full_name;
+    }
+
+    document.getElementById('teacherProfileForm')?.addEventListener('submit', async event => {
+      event.preventDefault();
+      const message = document.getElementById('teacherProfileMessage');
+      const button = document.getElementById('teacherProfileSave');
+      const full_name = document.getElementById('teacherProfileName').value.trim();
+      const phone = document.getElementById('teacherProfilePhone').value.trim();
+      const email = document.getElementById('teacherProfileEmail').value.trim();
+      if (!full_name) { message.dataset.tone = 'error'; message.textContent = 'Enter your name.'; return; }
+      if (phone && !/^[0-9+() -]{0,30}$/.test(phone)) { message.dataset.tone = 'error'; message.textContent = 'Use only digits, spaces and + ( ) - in the phone number.'; return; }
+      if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { message.dataset.tone = 'error'; message.textContent = 'Check the email address.'; return; }
+      button.disabled = true; message.dataset.tone = ''; message.textContent = 'Saving…';
+      const { error } = await nexoraClient.from('teacher_profiles').upsert(
+        { user_id: window.NEXORA_TEACHER_USER_ID, full_name, phone, email, updated_at: new Date().toISOString() },
+        { onConflict: 'user_id' });
+      button.disabled = false;
+      if (error) { message.dataset.tone = 'error'; message.textContent = 'Could not save your details: ' + error.message; return; }
+      message.dataset.tone = 'success'; message.textContent = 'Details saved.';
+      await loadTeacherProfile();
     });
 
     async function loadAttendanceRoster(statusMessage) {
@@ -1604,128 +1800,6 @@
       await loadAssignmentOverview();
     });
 
-    let teacherQuizQuestions = [];
-    let teacherQuizVisibleCount = 20;
-    const TEACHER_QUIZ_INITIAL_COUNT = 20;
-    const TEACHER_QUIZ_PAGE_SIZE = 20;
-
-    function renderTeacherQuizQuestionList() {
-      const list = document.getElementById('teacherQuizQuestionList');
-      if (!list) return;
-      list.replaceChildren();
-      if (!teacherQuizQuestions.length) {
-        list.append(emptyNode('No questions for this subject yet.'));
-        return;
-      }
-      const visibleQuestions = teacherQuizQuestions.slice(0, teacherQuizVisibleCount);
-      const letters = ['A', 'B', 'C', 'D'];
-      visibleQuestions.forEach(question => {
-        const item = document.createElement('article'); item.className = 'quiz-manager-question';
-        const top = document.createElement('div'); top.className = 'row'; top.style.cssText = 'padding:0;border:0;';
-        const title = document.createElement('span'); title.className = 'row-meta'; title.textContent = question.subject + ' · #' + question.id;
-        const status = document.createElement('span'); status.className = 'badge ' + (question.is_active ? 'tone-ok' : 'tone-muted'); status.textContent = question.is_active ? 'Active' : 'Inactive';
-        top.append(title, status);
-        const body = document.createElement('div'); body.className = 'row-title'; body.style.margin = '2px 0'; body.textContent = question.question;
-        const answer = document.createElement('p');
-        answer.textContent = 'Answer: ' + letters[question.correct_option] + ' · ' + (question.options?.[question.correct_option] || '');
-        item.append(top, body, answer);
-        const actions = document.createElement('div'); actions.className = 'quiz-manager-actions';
-        const edit = document.createElement('button'); edit.type = 'button'; edit.className = 'btn btn-sm'; edit.textContent = 'Edit';
-        edit.addEventListener('click', () => {
-          document.getElementById('teacherQuizQuestionId').value = question.id;
-          document.getElementById('teacherQuizSubject').value = question.subject;
-          document.getElementById('teacherQuizQuestionText').value = question.question;
-          (question.options || []).forEach((option, index) => { const field = document.getElementById('teacherQuizOption' + index); if (field) field.value = option; });
-          document.getElementById('teacherQuizCorrectOption').value = String(question.correct_option);
-          document.getElementById('teacherQuizExplanation').value = question.explanation || '';
-          document.getElementById('teacherQuizFormHeading').textContent = 'Edit question #' + question.id;
-          document.getElementById('teacherQuizSaveButton').textContent = 'Update question';
-          document.getElementById('teacherQuizFormMessage').textContent = 'Changes apply to the shared daily question bank.';
-          document.getElementById('teacherQuizQuestionText').focus();
-        });
-        const toggle = document.createElement('button'); toggle.type = 'button'; toggle.className = 'btn btn-sm btn-ghost'; toggle.textContent = question.is_active ? 'Deactivate' : 'Activate';
-        toggle.addEventListener('click', async () => {
-          toggle.disabled = true;
-          const { error: toggleError } = await nexoraClient.rpc('pulse_teacher_set_quiz_question_active', { p_id: question.id, p_active: !question.is_active });
-          if (toggleError) { document.getElementById('teacherQuizListMessage').textContent = 'Could not update question: ' + toggleError.message; toggle.disabled = false; return; }
-          await loadTeacherQuizManager();
-        });
-        actions.append(edit, toggle); item.append(actions); list.append(item);
-      });
-
-      const controls = document.createElement('div');
-      controls.className = 'quiz-bank-pagination';
-      const progress = document.createElement('span');
-      progress.className = 'quiz-bank-progress';
-      progress.textContent = 'Showing ' + visibleQuestions.length + ' of ' + teacherQuizQuestions.length;
-      controls.append(progress);
-      if (visibleQuestions.length < teacherQuizQuestions.length) {
-        const more = document.createElement('button');
-        more.type = 'button'; more.className = 'btn btn-sm'; more.textContent = 'Show more';
-        more.addEventListener('click', () => {
-          teacherQuizVisibleCount = Math.min(teacherQuizVisibleCount + TEACHER_QUIZ_PAGE_SIZE, teacherQuizQuestions.length);
-          renderTeacherQuizQuestionList();
-        });
-        controls.append(more);
-      }
-      list.append(controls);
-    }
-
-    function resetTeacherQuizForm() {
-      document.getElementById('teacherQuizQuestionForm').reset();
-      document.getElementById('teacherQuizQuestionId').value = '';
-      document.getElementById('teacherQuizFormHeading').textContent = 'Add a question';
-      document.getElementById('teacherQuizSaveButton').textContent = 'Save question';
-      document.getElementById('teacherQuizFormMessage').textContent = '';
-    }
-
-    async function loadTeacherQuizManager() {
-      const list = document.getElementById('teacherQuizQuestionList');
-      if (!list || !nexoraClient) return;
-      list.replaceChildren(emptyNode('Loading question bank…'));
-      const subject = document.getElementById('teacherQuizFilter')?.value || null;
-      const { data, error } = await nexoraClient.rpc('pulse_teacher_list_quiz_questions', { p_subject: subject });
-      if (error) {
-        list.replaceChildren(emptyNode('Could not load question bank: ' + error.message));
-        document.getElementById('teacherQuizListMessage').textContent = 'Check that you are signed in with the authorised teacher account.';
-        return;
-      }
-      teacherQuizQuestions = data || [];
-      teacherQuizVisibleCount = TEACHER_QUIZ_INITIAL_COUNT;
-      document.getElementById('teacherQuizQuestionCount').textContent = teacherQuizQuestions.length + ' questions';
-      document.getElementById('teacherQuizListMessage').textContent = 'Active questions can be picked for daily student quizzes.';
-      renderTeacherQuizQuestionList();
-    }
-
-    document.getElementById('teacherQuizQuestionForm').addEventListener('submit', async event => {
-      event.preventDefault();
-      const save = document.getElementById('teacherQuizSaveButton');
-      const msg = document.getElementById('teacherQuizFormMessage');
-      const options = [0, 1, 2, 3].map(index => document.getElementById('teacherQuizOption' + index).value.trim());
-      if (options.some(option => !option)) { msg.textContent = 'Fill in all four options.'; return; }
-      save.disabled = true; msg.textContent = 'Saving question…';
-      try {
-        const idValue = document.getElementById('teacherQuizQuestionId').value;
-        const { error } = await nexoraClient.rpc('pulse_teacher_save_quiz_question', {
-          p_id: idValue ? Number(idValue) : null,
-          p_subject: document.getElementById('teacherQuizSubject').value,
-          p_question: document.getElementById('teacherQuizQuestionText').value.trim(),
-          p_options: options,
-          p_correct_option: Number(document.getElementById('teacherQuizCorrectOption').value),
-          p_explanation: document.getElementById('teacherQuizExplanation').value.trim()
-        });
-        if (error) throw error;
-        resetTeacherQuizForm();
-        document.getElementById('teacherQuizFormMessage').textContent = 'Question saved.';
-        await loadTeacherQuizManager();
-      } catch (error) {
-        msg.textContent = error.message || 'Could not save question.';
-      } finally { save.disabled = false; }
-    });
-    document.getElementById('teacherQuizResetButton').addEventListener('click', resetTeacherQuizForm);
-    document.getElementById('teacherQuizRefreshButton').addEventListener('click', loadTeacherQuizManager);
-    document.getElementById('teacherQuizFilter').addEventListener('change', loadTeacherQuizManager);
-
     // Teacher-assigned exams
     function renderTeacherExamStudentOptions() {
       const container = document.getElementById('teacherExamStudentOptions');
@@ -1753,19 +1827,88 @@
       if (!container || !nexoraClient || !window.NEXORA_TEACHER_USER_ID) return;
       container.replaceChildren(emptyNode('Loading exams…'));
       const { data, error } = await nexoraClient.from('nexora_exams')
-        .select('id,title,subject,starts_at,duration_minutes,status')
+        .select('id,title,subject,instructions,starts_at,duration_minutes,status')
         .eq('created_by', window.NEXORA_TEACHER_USER_ID).eq('created_by_role', 'teacher')
         .order('starts_at', { ascending: true });
       if (error) { container.replaceChildren(emptyNode('Could not load exams: ' + error.message)); return; }
       container.replaceChildren();
       if (!data?.length) { container.append(emptyNode('No exams published yet.')); return; }
       data.forEach(exam => {
+        const side = document.createElement('div');
+        side.className = 'row-side';
         const badge = document.createElement('span');
         badge.className = 'badge ' + (exam.status === 'published' ? 'tone-ok' : 'tone-muted');
         badge.textContent = exam.status;
-        container.append(rowNode(exam.title + ' · ' + exam.subject, new Date(exam.starts_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) + ' · ' + exam.duration_minutes + ' min', badge));
+        const edit = document.createElement('button');
+        edit.type = 'button'; edit.className = 'btn btn-sm'; edit.textContent = 'Edit';
+        edit.addEventListener('click', () => startEditTeacherExam(exam));
+        const remove = document.createElement('button');
+        remove.type = 'button'; remove.className = 'btn btn-sm btn-danger'; remove.textContent = 'Delete';
+        remove.addEventListener('click', () => deleteTeacherExam(exam));
+        side.append(badge, edit, remove);
+        container.append(rowNode(exam.title + ' · ' + exam.subject, new Date(exam.starts_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) + ' · ' + exam.duration_minutes + ' min', side));
       });
     }
+
+    // <input type="datetime-local"> wants local time without a zone.
+    function toLocalDateTimeValue(iso) {
+      const date = new Date(iso);
+      if (Number.isNaN(date.getTime())) return '';
+      const pad = n => String(n).padStart(2, '0');
+      return date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate()) + 'T' + pad(date.getHours()) + ':' + pad(date.getMinutes());
+    }
+
+    function resetTeacherExamForm() {
+      document.getElementById('teacherExamCreateForm').reset();
+      document.getElementById('teacherExamId').value = '';
+      document.getElementById('teacherExamAllStudents').checked = true;
+      document.getElementById('teacherExamDuration').value = '60';
+      document.getElementById('teacherExamStudentPicker').hidden = true;
+      document.querySelectorAll('.teacher-exam-student-choice').forEach(input => { input.checked = false; });
+      document.getElementById('teacherExamEditBanner').hidden = true;
+      document.getElementById('teacherExamFormHeading').textContent = 'Assign an exam';
+      document.getElementById('teacherExamPublishButton').textContent = 'Publish exam';
+      updateTeacherExamTargetSummary();
+    }
+
+    async function startEditTeacherExam(exam) {
+      const message = document.getElementById('teacherExamCreateMessage');
+      message.textContent = ''; message.dataset.tone = '';
+      const { data: targets, error } = await nexoraClient.from('nexora_exam_targets').select('student_id').eq('exam_id', exam.id);
+      if (error) { message.dataset.tone = 'error'; message.textContent = 'Could not load who this exam is assigned to: ' + error.message; return; }
+      const assigned = new Set((targets || []).map(row => Number(row.student_id)));
+      document.getElementById('teacherExamId').value = exam.id;
+      document.getElementById('teacherExamTitle').value = exam.title || '';
+      document.getElementById('teacherExamSubject').value = exam.subject || '';
+      document.getElementById('teacherExamStartsAt').value = toLocalDateTimeValue(exam.starts_at);
+      document.getElementById('teacherExamDuration').value = exam.duration_minutes || 60;
+      document.getElementById('teacherExamInstructions').value = exam.instructions || '';
+      const everyone = allStudents.length > 0 && allStudents.every(student => assigned.has(Number(student.id)));
+      document.getElementById('teacherExamAllStudents').checked = everyone;
+      document.getElementById('teacherExamStudentPicker').hidden = everyone;
+      document.querySelectorAll('.teacher-exam-student-choice').forEach(input => { input.checked = assigned.has(Number(input.value)); });
+      updateTeacherExamTargetSummary();
+      document.getElementById('teacherExamEditLabel').textContent = 'Editing ' + exam.title + ' · ' + exam.subject;
+      document.getElementById('teacherExamEditBanner').hidden = false;
+      document.getElementById('teacherExamFormHeading').textContent = 'Edit exam';
+      document.getElementById('teacherExamPublishButton').textContent = 'Update exam';
+      document.getElementById('teacherExamTitle').focus();
+    }
+
+    async function deleteTeacherExam(exam) {
+      if (!confirm('Delete the exam "' + exam.title + '"?\n\nIt will disappear from every assigned student\'s Exams page.')) return;
+      const message = document.getElementById('teacherExamCreateMessage');
+      const { error } = await nexoraClient.from('nexora_exams').delete().eq('id', exam.id);
+      if (error) { message.dataset.tone = 'error'; message.textContent = 'Could not delete the exam: ' + error.message; return; }
+      if (document.getElementById('teacherExamId').value === String(exam.id)) resetTeacherExamForm();
+      message.dataset.tone = 'success'; message.textContent = 'Exam deleted.';
+      await loadTeacherExams();
+    }
+
+    document.getElementById('teacherExamCancelEdit')?.addEventListener('click', () => {
+      resetTeacherExamForm();
+      document.getElementById('teacherExamCreateMessage').textContent = '';
+    });
     async function publishTeacherExam(event) {
       event.preventDefault();
       const form = document.getElementById('teacherExamCreateForm'), message = document.getElementById('teacherExamCreateMessage'), button = document.getElementById('teacherExamPublishButton');
@@ -1779,8 +1922,36 @@
       const title = document.getElementById('teacherExamTitle').value.trim(), subject = document.getElementById('teacherExamSubject').value.trim();
       const startsValue = document.getElementById('teacherExamStartsAt').value, duration = Number(document.getElementById('teacherExamDuration').value);
       if (!title || !subject || !startsValue || !Number.isInteger(duration) || duration < 1 || duration > 600) { say('Check the title, subject, date and duration.', 'error'); return; }
-      button.disabled = true; say('Publishing exam…');
+      const editingId = document.getElementById('teacherExamId').value;
+      button.disabled = true; say(editingId ? 'Updating exam…' : 'Publishing exam…');
       try {
+        if (editingId) {
+          const { error: updateError } = await nexoraClient.from('nexora_exams').update({
+            title, subject, instructions: document.getElementById('teacherExamInstructions').value.trim(),
+            starts_at: new Date(startsValue).toISOString(), duration_minutes: duration
+          }).eq('id', editingId);
+          if (updateError) throw updateError;
+          // Bring the assigned students in line with the form: add new ones, remove unticked ones.
+          const { data: current, error: currentError } = await nexoraClient.from('nexora_exam_targets').select('student_id').eq('exam_id', editingId);
+          if (currentError) throw currentError;
+          const before = new Set((current || []).map(row => Number(row.student_id)));
+          const after = new Set(recipients.map(Number));
+          const added = [...after].filter(id => !before.has(id));
+          const removed = [...before].filter(id => !after.has(id));
+          if (added.length) {
+            const { error: addError } = await nexoraClient.from('nexora_exam_targets')
+              .insert(added.map(studentId => ({ exam_id: editingId, student_id: studentId, assigned_by: window.NEXORA_TEACHER_USER_ID })));
+            if (addError) throw addError;
+          }
+          if (removed.length) {
+            const { error: removeError } = await nexoraClient.from('nexora_exam_targets').delete().eq('exam_id', editingId).in('student_id', removed);
+            if (removeError) throw removeError;
+          }
+          resetTeacherExamForm();
+          say('Exam updated. Assigned to ' + recipients.length + ' student(s).', 'success');
+          await loadTeacherExams();
+          return;
+        }
         const { data: exam, error: examError } = await nexoraClient.from('nexora_exams').insert({
           title, subject, instructions: document.getElementById('teacherExamInstructions').value.trim(),
           starts_at: new Date(startsValue).toISOString(), duration_minutes: duration, status: 'published',
@@ -1793,11 +1964,7 @@
           await nexoraClient.from('nexora_exams').delete().eq('id', exam.id);
           throw targetError;
         }
-        form.reset(); allToggle.checked = true;
-        document.getElementById('teacherExamDuration').value = '60';
-        document.getElementById('teacherExamStudentPicker').hidden = true;
-        document.querySelectorAll('.teacher-exam-student-choice').forEach(input => { input.checked = false; });
-        updateTeacherExamTargetSummary();
+        resetTeacherExamForm();
         say('Exam published to ' + recipients.length + ' student(s).', 'success');
         await loadTeacherExams();
       } catch (error) {
