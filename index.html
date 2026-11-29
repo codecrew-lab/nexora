@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="style.css?v=20261130">
   <script src="nexora-api.js"></script>
   <script src="student-auth.js"></script>
+  <script src="notification-badge.js"></script>
   <script src="push-notifications.js" defer></script>
   <script src="pwa-installer.js" defer></script>
   <script src="portal-switcher.js" defer></script>
@@ -55,14 +56,13 @@
     <sidebar id="aurawaySidebar" aria-label="Main navigation">
       <div class="brand"><img src="pwa-icon.svg" alt="" width="24" height="24"><span>NEXORA</span><small>Student</small></div>
       <nav class="nav" aria-label="Student portal">
-        <ul class="nav-links"><li><a href="index.html">Dashboard</a></li></ul>
+        <ul class="nav-links"><li><a href="index.html">Dashboard</a></li><li><a href="notifications.html">Notifications</a></li></ul>
         <p class="nav-label">Learn</p>
         <ul class="nav-links">
           <li><a href="classroom.html">Classroom</a></li>
           <li><a href="timetable.html">Timetable</a></li>
           <li><a href="planner.html">Study planner</a></li>
           <li><a href="exam.html">Exams</a></li>
-          <li><a href="quiz.html">Daily quiz</a></li>
         </ul>
         <p class="nav-label">Records</p>
         <ul class="nav-links">
@@ -99,6 +99,17 @@
         <strong id="pushPromptTitle">Notifications</strong>
         <div><div id="pushPromptControls"></div><button type="button" class="btn btn-ghost btn-sm" id="pushPromptDismiss">Not now</button></div>
       </div>
+
+      <section class="announcement" id="dashAnnouncement" hidden aria-labelledby="dashAnnouncementTitle">
+        <div class="announcement-icon" aria-hidden="true">📣</div>
+        <div>
+          <div class="announcement-kicker">Latest from your teacher</div>
+          <h2 id="dashAnnouncementTitle"></h2>
+          <p id="dashAnnouncementBody"></p>
+          <div class="announcement-meta" id="dashAnnouncementMeta"></div>
+        </div>
+        <div class="announcement-actions" id="dashAnnouncementActions"><a class="btn btn-sm btn-ghost" href="notifications.html">All notifications</a></div>
+      </section>
 
       <div class="view dash-student">
         <div class="strip">
@@ -148,7 +159,6 @@
               <ul id="dashTaskList" style="list-style:none;margin:0;padding:0;"></ul>
             </div>
             <div class="pane-foot">
-              <a class="btn btn-sm" href="quiz.html">Daily quiz</a>
               <a class="btn btn-sm" href="exam.html">Exams</a>
               <a class="btn btn-sm" href="timetable.html">Timetable</a>
             </div>
@@ -349,11 +359,31 @@
     document.getElementById('refreshCloudAssignments').addEventListener('click', () => {
       if (window.NEXORA_CURRENT_STUDENT) loadCloudAssignmentProgress(window.NEXORA_CURRENT_STUDENT);
     });
+    // The teacher's latest message, pinned above the dashboard.
+    async function loadDashboardAnnouncement() {
+      const box = document.getElementById('dashAnnouncement');
+      if (!box || !nexoraClient || !window.NEXORA_CURRENT_STUDENT) return;
+      const { data, error } = await nexoraClient.from('nexora_notifications')
+        .select('id,title,body,created_at').eq('kind', 'message').order('created_at', { ascending: false }).limit(1);
+      const latest = !error && data?.[0];
+      if (!latest) { box.hidden = true; return; }
+      document.getElementById('dashAnnouncementTitle').textContent = latest.title;
+      document.getElementById('dashAnnouncementBody').textContent = latest.body || '';
+      document.getElementById('dashAnnouncementMeta').textContent = new Date(latest.created_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
+      const actions = document.getElementById('dashAnnouncementActions');
+      actions.querySelector('.btn-seen')?.remove();
+      const seen = await NexoraNotifSeen.studentSeenIds([latest.id]);
+      actions.prepend(NexoraNotifSeen.seenButton(seen.has(Number(latest.id)), () => NexoraNotifSeen.studentMarkSeen(latest.id)));
+      box.hidden = false;
+    }
+
     if (window.NEXORA_CURRENT_STUDENT) {
       loadCloudAssignmentProgress(window.NEXORA_CURRENT_STUDENT);
+      loadDashboardAnnouncement();
     } else {
       window.addEventListener('NEXORAStudentReady', event => {
         loadCloudAssignmentProgress(event.detail?.profile || window.NEXORA_CURRENT_STUDENT);
+        loadDashboardAnnouncement();
       }, { once: true });
     }
 

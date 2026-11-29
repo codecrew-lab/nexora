@@ -509,6 +509,74 @@ dialog::backdrop { background: var(--scrim); backdrop-filter: blur(2px); }
   .no-menu .topbar { padding-left: var(--gap); }
 }
 
+/* ---------------------------------------------------------------- notifications */
+/* Unread count on a menu link (notification-badge.js). */
+.nav-badge, .count-badge {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px;
+  border-radius: 999px; font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1;
+}
+.nav-badge { margin-left: auto; background: var(--sb-accent); color: #06223a; }
+.count-badge { background: var(--bad); color: #fff; }
+/* Latest teacher message pinned on a dashboard. */
+.announcement {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 14px; align-items: start;
+  padding: 14px 16px; border: 1px solid var(--line); border-left: 3px solid var(--accent);
+  border-radius: var(--radius-lg); background: var(--bg); box-shadow: var(--shadow-sm); animation: nx-rise .25s var(--ease);
+}
+.announcement-icon { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); font-size: 16px; }
+.announcement-kicker { font-size: 11px; font-weight: 650; letter-spacing: .07em; text-transform: uppercase; color: var(--accent); }
+.announcement h2 { font-size: 15px; margin-top: 2px; overflow-wrap: anywhere; }
+.announcement p { margin-top: 3px; color: var(--text-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.announcement-meta { margin-top: 6px; font-size: 12px; color: var(--text-3); }
+.announcement-actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+@media (max-width: 640px) {
+  .announcement { grid-template-columns: auto minmax(0, 1fr); }
+  .announcement-actions { grid-column: 1 / -1; justify-content: flex-start; }
+}
+/* "Seen" acknowledgement button and state. */
+.btn-seen[aria-pressed="true"] { background: var(--ok-soft); border-color: transparent; color: var(--ok); box-shadow: none; cursor: default; }
+.is-new { position: relative; }
+.is-new::before { content: ""; position: absolute; left: -11px; top: 21px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+
+/* ---------------------------------------------------------------- report card (report-card.js) */
+.rc-sheet { display: none; }
+@media print {
+  @page { size: A4; margin: 14mm 13mm; }
+  html.printing-report, html.printing-report body { height: auto !important; overflow: visible !important; background: #fff !important; }
+  html.printing-report body > *:not(#nexoraReportCard) { display: none !important; }
+  html.printing-report .rc-sheet {
+    display: block; color: #0c1a3a; font: 10.5pt/1.45 var(--font); -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  .rc-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; padding-bottom: 10px; border-bottom: 2.5px solid #0f2557; }
+  .rc-brand { display: flex; align-items: center; gap: 12px; }
+  .rc-brand img { width: 40px; height: 40px; border-radius: 9px; }
+  .rc-school { font-size: 17pt; font-weight: 750; letter-spacing: .08em; color: #0f2557; }
+  .rc-doc { font-size: 10pt; color: #0b9ab8; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; }
+  .rc-issued { text-align: right; font-size: 9pt; color: #445170; }
+  .rc-info { display: grid; grid-template-columns: repeat(3, auto 1fr); gap: 4px 10px; margin: 12px 0 4px; padding: 10px 12px; border: 1px solid #cfd8e6; border-radius: 6px; background: #f6f8fc; }
+  .rc-info dt { font-size: 8.5pt; color: #64708b; text-transform: uppercase; letter-spacing: .05em; align-self: center; margin: 0; }
+  .rc-info dd { margin: 0; font-weight: 650; }
+  .rc-block { margin-top: 14px; break-inside: avoid-page; }
+  .rc-block h2 { font-size: 10.5pt; color: #0f2557; text-transform: uppercase; letter-spacing: .07em; margin: 0 0 6px; padding-bottom: 3px; border-bottom: 1px solid #cfd8e6; }
+  .rc-stats { display: grid; grid-template-columns: repeat(6, 1fr); border: 1px solid #cfd8e6; border-radius: 6px; overflow: hidden; }
+  .rc-stat { padding: 6px 8px; border-left: 1px solid #cfd8e6; }
+  .rc-stat:first-child { border-left: 0; }
+  .rc-stat span { display: block; font-size: 8pt; color: #64708b; }
+  .rc-stat strong { font-size: 12.5pt; }
+  .rc-table { width: 100%; border-collapse: collapse; font-size: 9.5pt; }
+  .rc-table th { background: #0f2557 !important; color: #fff; font-size: 8.5pt; font-weight: 600; text-align: left; padding: 5px 7px; border: 0; }
+  .rc-table td { padding: 4px 7px; border-bottom: 1px solid #e3e8f1; vertical-align: top; }
+  .rc-table tbody tr:nth-child(even) td { background: #f6f8fc; }
+  .rc-table .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .rc-table tr { break-inside: avoid; }
+  .rc-summary tbody tr:last-child td { font-weight: 700; border-top: 1.5px solid #0f2557; background: #ebf1fd; }
+  .rc-note { font-size: 9pt; color: #64708b; margin-top: 4px; }
+  .rc-signs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px; margin-top: 42px; break-inside: avoid; }
+  .rc-sign { display: grid; gap: 4px; font-size: 9pt; color: #445170; text-align: center; }
+  .rc-line { display: block; border-top: 1px solid #0c1a3a; }
+  .rc-foot { margin-top: 18px; padding-top: 6px; border-top: 1px solid #cfd8e6; font-size: 8pt; color: #64708b; text-align: center; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; scroll-behavior: auto !important; }
 }

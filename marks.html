@@ -8,6 +8,8 @@
   <link rel="stylesheet" href="style.css?v=20261130">
   <script src="nexora-api.js"></script>
   <script src="student-auth.js"></script>
+  <script src="notification-badge.js"></script>
+  <script src="report-card.js" defer></script>
   <script src="portal-switcher.js" defer></script>
   <style>
     .pane > .kpis { flex: 0 0 auto; }
@@ -24,14 +26,13 @@
     <sidebar id="aurawaySidebar" aria-label="Main navigation">
       <div class="brand"><img src="pwa-icon.svg" alt="" width="24" height="24"><span>NEXORA</span><small>Student</small></div>
       <nav class="nav" aria-label="Student portal">
-        <ul class="nav-links"><li><a href="index.html">Dashboard</a></li></ul>
+        <ul class="nav-links"><li><a href="index.html">Dashboard</a></li><li><a href="notifications.html">Notifications</a></li></ul>
         <p class="nav-label">Learn</p>
         <ul class="nav-links">
           <li><a href="classroom.html">Classroom</a></li>
           <li><a href="timetable.html">Timetable</a></li>
           <li><a href="planner.html">Study planner</a></li>
-          <li><a href="exam.html">Exams</a></li>
-          <li><a href="quiz.html">Daily quiz</a></li>
+          <li><a href="exam.html">Exams</a></li>
         </ul>
         <p class="nav-label">Records</p>
         <ul class="nav-links">
@@ -50,7 +51,7 @@
     <main class="app-main">
       <header class="topbar header-bar">
         <div class="topbar-title"><h1>Marks</h1><span class="sub">School results and your own practice scores</span></div>
-        <div class="topbar-actions"></div>
+        <div class="topbar-actions"><button type="button" class="btn btn-primary" id="downloadReportCard">Download report card</button></div>
       </header>
 
       <div class="split">
@@ -214,6 +215,27 @@
     }
 
     renderMarks();
+  </script>
+  <script>
+    // Report card: official results and attendance only (not practice scores).
+    document.getElementById('downloadReportCard').addEventListener('click', async event => {
+      const student = window.NEXORA_CURRENT_STUDENT;
+      if (!student || !nexoraClient) return;
+      const button = event.currentTarget;
+      button.disabled = true; button.textContent = 'Preparing…';
+      try {
+        const [marks, attendance] = await Promise.all([
+          nexoraClient.from('student_marks').select('exam_name,subject,marks_obtained,marks_total,assessed_on,teacher_note').eq('student_id', student.id).order('assessed_on', { ascending: true }),
+          nexoraClient.from('attendance_records').select('attendance_date,status,is_late').eq('student_code', student.student_code).order('attendance_date', { ascending: true }).limit(400)
+        ]);
+        if (marks.error || attendance.error) throw marks.error || attendance.error;
+        NexoraReportCard.print({ student, marks: marks.data || [], attendance: attendance.data || [] });
+      } catch (error) {
+        alert('Could not prepare the report card. Please try again.');
+      } finally {
+        button.disabled = false; button.textContent = 'Download report card';
+      }
+    });
   </script>
   <script src="navigation.js" defer></script>
   <script src="back-navigation.js" defer></script>

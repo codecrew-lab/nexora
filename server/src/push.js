@@ -107,7 +107,9 @@ export function createPushService({ db, config, log = console, send }) {
       const subject = clean(record.subject, 80) || 'New assignment';
       const due = formatDate(record.due_date);
       const text = clean(record.title, 160) + (due ? ` · Due ${due}` : '');
-      return { rows, payloadFor: role => ({
+      const target = clean(record.target_code, 160) || 'ALL';
+      const history = { kind: 'assignment', title: `New assignment: ${subject}`, body: text, audience: 'both', target };
+      return { rows, history, payloadFor: role => ({
         title: role === 'parent' ? `📚 New homework: ${subject}` : `📚 New assignment: ${subject}`,
         body: text,
         url: role === 'parent' ? 'parent.html' : 'classroom.html',
@@ -131,8 +133,10 @@ export function createPushService({ db, config, log = console, send }) {
           ? `${name} was marked absent today. Please contact the school if this is unexpected.`
           : `${name} was marked on leave today.`;
       const rows = await findSubscriptions(query, ['parent'], [code]);
-      return { rows, payloadFor: () => ({
-        title: record.status === 'Absent' ? '⚠️ Attendance alert' : '📋 Attendance update',
+      const title = record.status === 'Absent' ? 'Attendance alert' : 'Attendance update';
+      const history = { kind: 'attendance', title, body: message, audience: 'parents', target: code };
+      return { rows, history, payloadFor: () => ({
+        title: (record.status === 'Absent' ? '⚠️ ' : '📋 ') + title,
         body: message,
         url: 'parent.html',
         tag: `attendance-${code}-${record.attendance_date}`,
@@ -146,7 +150,11 @@ export function createPushService({ db, config, log = console, send }) {
       const score = `${Number(record.marks_obtained)}/${Number(record.marks_total)}`;
       const subject = clean(record.subject, 80);
       const exam = clean(record.exam_name, 120);
-      return { rows, payloadFor: role => ({
+      const history = {
+        kind: 'marks', title: 'New marks published', audience: 'both', target: student.student_code,
+        body: `${student.student_name || 'Student'} scored ${score} in ${subject} (${exam}).`,
+      };
+      return { rows, history, payloadFor: role => ({
         title: '📈 New marks published',
         body: role === 'parent'
           ? `${student.student_name || 'Your child'} scored ${score} in ${subject} (${exam}).`
@@ -157,6 +165,21 @@ export function createPushService({ db, config, log = console, send }) {
     }
 
     return null;
+  }
+
+  // Keeps a copy of a notification so it can be read inside the portals
+  // (public.nexora_notifications). A failed copy never stops the push itself.
+  async function recordHistory({ kind, title, body, audience = 'both', target = 'ALL', createdBy = null }) {
+    try {
+      const { rows } = await db.run(null, query => query(
+        `insert into public.nexora_notifications (kind, title, body, audience, target, created_by)
+         values ($1, $2, $3, $4, $5, $6) returning id`,
+        [kind, clean(title, 160) || 'Notification', clean(body, 600), audience, clean(target, 160) || 'ALL', createdBy]));
+      return rows[0]?.id ?? null;
+    } catch (error) {
+      log.error('Could not save notification history:', error?.message || error);
+      return null;
+    }
   }
 
   let busy = false;
@@ -179,6 +202,7 @@ export function createPushService({ db, config, log = console, send }) {
         try {
           const record = typeof event.record === 'string' ? JSON.parse(event.record) : event.record;
           const plan = await db.run(null, query => notificationFor(query, event.table_name, record || {}));
+          if (plan?.history) await recordHistory(plan.history);
           if (plan?.rows.length) sent += await deliver(plan.rows, plan.payloadFor);
         } catch (error) {
           log.error('Could not send a notification for', event.table_name, error?.message || error);
@@ -190,5 +214,5 @@ export function createPushService({ db, config, log = console, send }) {
     }
   }
 
-  return { configured, codesForTarget, findSubscriptions, deliver, processOutbox };
+  return { configured, codesForTarget, findSubscriptions, deliver, processOutbox, recordHistory };
 }

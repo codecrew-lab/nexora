@@ -319,6 +319,45 @@ try {
   check('other students do not', !r.error && r.data.length === 0, r);
   r = await teacher.client.from('nexora_exams').select('id,title,subject,starts_at,duration_minutes,status').eq('created_by', TEACHER_ID).order('starts_at', { ascending: false });
   check('teacher lists published exams', !r.error && r.data.length === 1, r);
+  r = await teacher.client.from('nexora_exams').update({ title: 'Unit test 1 (moved)', duration_minutes: 45 }).eq('id', examId);
+  check('teacher edits a published exam', !r.error, r);
+  r = await student.client.from('nexora_exams').select('title,duration_minutes').eq('id', examId).maybeSingle();
+  check('the student sees the edited exam', r.data?.title === 'Unit test 1 (moved)' && r.data.duration_minutes === 45, r);
+  r = await student.client.from('nexora_exams').update({ title: 'Hacked' }).eq('id', examId);
+  check('students cannot edit exams', (await q('select title from nexora_exams where id = $1', [examId]))[0].title === 'Unit test 1 (moved)', r);
+  r = await teacher.client.from('nexora_exam_targets').insert([{ exam_id: examId, student_id: 2, assigned_by: TEACHER_ID }]);
+  let r2 = await teacher.client.from('nexora_exam_targets').delete().eq('exam_id', examId).in('student_id', [1]);
+  check('teacher changes who an exam is assigned to', !r.error && !r2.error, { r, r2 });
+  r = await student.client.from('nexora_exams').select('id').in('id', [examId]);
+  r2 = await teacher.client.from('nexora_exam_targets').select('student_id').eq('exam_id', examId);
+  check('a removed student no longer sees it, the added one is assigned', !r.error && r.data.length === 0 && r2.data?.map(row => row.student_id).join() === '2', { r, r2 });
+  r = await teacher.client.from('nexora_exams').delete().eq('id', examId);
+  r2 = await teacher.client.from('nexora_exam_targets').select('student_id').eq('exam_id', examId);
+  check('deleting an exam removes its assignments too', !r.error && r2.data?.length === 0, { r, r2 });
+
+  console.log('editing marks');
+  r = await teacher.client.from('student_marks').insert({ student_id: 1, exam_name: 'Edit me', subject: 'Science', marks_obtained: 10, marks_total: 20, assessed_on: '2026-11-25' }).select('id').single();
+  const markId = r.data?.id;
+  r = await teacher.client.from('student_marks').update({ marks_obtained: 15, teacher_note: 'Re-checked' }).eq('id', markId);
+  r2 = await student.client.from('student_marks').select('marks_obtained').eq('exam_name', 'Edit me').maybeSingle();
+  check('teacher corrects a published result and the student sees it', !r.error && Number(r2.data?.marks_obtained) === 15, { r, r2 });
+  r = await student.client.from('student_marks').update({ marks_obtained: 20 }).eq('id', markId);
+  check('students cannot change their marks', Number((await q('select marks_obtained from student_marks where id = $1', [markId]))[0].marks_obtained) === 15, r);
+  r = await teacher.client.from('student_marks').delete().eq('id', markId);
+  check('teacher deletes a result', !r.error && (await q('select count(*)::int n from student_marks where id = $1', [markId]))[0].n === 0, r);
+
+  console.log('teacher profile');
+  r = await teacher.client.from('teacher_profiles').upsert({ user_id: TEACHER_ID, full_name: 'Anita Thomas', phone: '+91 98765 43210', email: 'anita@school.example' }, { onConflict: 'user_id' });
+  check('teacher saves their details', !r.error, r);
+  r = await teacher.client.from('teacher_profiles').upsert({ user_id: TEACHER_ID, full_name: 'Anita K. Thomas', phone: '+91 98765 43210', email: 'anita@school.example' }, { onConflict: 'user_id' });
+  r2 = await teacher.client.from('teacher_profiles').select('full_name,phone,email').eq('user_id', TEACHER_ID).maybeSingle();
+  check('and edits them later', !r.error && r2.data?.full_name === 'Anita K. Thomas' && r2.data.phone === '+91 98765 43210', { r, r2 });
+  r = await teacher.client.from('teacher_profiles').upsert({ user_id: TEACHER_ID, full_name: 'Anita', phone: 'call me', email: 'not-an-email' }, { onConflict: 'user_id' });
+  check('a bad phone or email is refused', Boolean(r.error), r);
+  r = await student.client.from('teacher_profiles').select('*');
+  check('students cannot read teacher details', !r.error && r.data.length === 0, r);
+  r = await student.client.from('teacher_profiles').insert({ user_id: TEACHER_ID, full_name: 'Fake' });
+  check('or write them', Boolean(r.error), r);
 
   console.log('push notifications');
   const device = name => ({ endpoint: `https://push.example/${name}`, keys: { p256dh: 'p'.repeat(87), auth: 'a'.repeat(22) } });
@@ -343,7 +382,7 @@ try {
   r = await pushCall(teacher, { action: 'broadcast', title: 'Holiday tomorrow', message: 'School is closed.', target: 'ALL', audience: 'all' });
   check('teacher broadcast reaches students and parents', !r.error && r.data.sent === 2 && r.data.devices === 3, r.data);
   const toParent = server.pushed.find(n => n.endpoint.endsWith('asha-mum'));
-  check('each role is sent to its own page', toParent?.title === '🔔 Holiday tomorrow' && toParent.url === 'https://codecrew-lab.github.io/nexora/parent.html' && server.pushed.find(n => n.endpoint.endsWith('asha-phone'))?.url.endsWith('/index.html'), server.pushed);
+  check('each role is sent to its own page', toParent?.title === '🔔 Holiday tomorrow' && toParent.url === 'https://codecrew-lab.github.io/nexora/parent.html' && server.pushed.find(n => n.endpoint.endsWith('asha-phone'))?.url.endsWith('/notifications.html'), server.pushed);
   check('a device that has unsubscribed is forgotten', (await q(`select count(*)::int n from push_subscriptions where endpoint like '%gone%'`))[0].n === 0);
   server.pushed.length = 0;
   r = await pushCall(teacher, { action: 'broadcast', title: 'Class 9 only', message: 'x', target: 'CLASS:Class 9', audience: 'all' });
@@ -381,6 +420,56 @@ try {
   server.pushed.length = 0;
   await server.push.processOutbox();
   check('alerts that waited too long are dropped, not sent late', server.pushed.length === 0 && (await q('select count(*)::int n from push_outbox'))[0].n === 0, server.pushed);
+
+  console.log('notification history');
+  const history = await q('select kind, title, audience, target from nexora_notifications order by id');
+  check('every notification is kept for the portals', history.map(h => h.kind).join() === 'message,message,assignment,attendance,attendance,marks', history);
+  check('with who it was for', history[1].target === 'CLASS:Class 9' && history[3].audience === 'parents' && history[3].target === 'C8-001' && history[5].target === 'C8-001', history);
+  r = await student.client.from('nexora_notifications').select('title').order('id', { ascending: true });
+  check('a student reads only what was sent to them', !r.error && r.data.map(n => n.title).join() === 'Holiday tomorrow,New assignment: English,New marks published', r);
+  r = await nilaPortal.client.from('nexora_notifications').select('title');
+  check('another student does not see Asha\'s marks', !r.error && !r.data.some(n => n.title === 'New marks published'), r);
+  r = await student.client.from('nexora_notifications').insert({ kind: 'message', title: 'Fake' });
+  check('students cannot add notifications', r.error?.code === '42501', r);
+  const holiday = (await q(`select id from nexora_notifications where title = 'Holiday tomorrow'`))[0].id;
+  r = await student.client.from('nexora_notifications').delete().eq('id', holiday);
+  check('students cannot delete them', (await q('select count(*)::int n from nexora_notifications where id = $1', [holiday]))[0].n === 1, r);
+  r = await teacher.client.from('nexora_notifications').select('id').order('id', { ascending: true });
+  check('the teacher sees the whole history', !r.error && r.data.length === 6, r);
+  r = await teacher.client.from('nexora_notifications').delete().eq('id', holiday);
+  r2 = await student.client.from('nexora_notifications').select('title');
+  check('a teacher deletes one for everyone', !r.error && !r2.data.some(n => n.title === 'Holiday tomorrow'), { r, r2 });
+
+  console.log('seen acknowledgements');
+  const noteId = async title => (await q('select id from nexora_notifications where title = $1', [title]))[0].id;
+  const assignmentNote = await noteId('New assignment: English');
+  const class9Note = await noteId('Class 9 only');
+  const absentNote = await noteId('Attendance alert');
+  r = await student.client.from('nexora_notification_acks').insert({ notification_id: assignmentNote, student_id: 1, role: 'student' });
+  check('a student marks a notification as seen', !r.error, r);
+  r = await student.client.from('nexora_notification_acks').insert({ notification_id: assignmentNote, student_id: 1, role: 'student' });
+  check('marking it twice is a duplicate', r.error?.code === '23505', r);
+  r = await student.client.from('nexora_notification_acks').insert({ notification_id: class9Note, student_id: 1, role: 'student' });
+  check('not one that was sent to another class', Boolean(r.error), r);
+  r = await student.client.from('nexora_notification_acks').insert({ notification_id: absentNote, student_id: 1, role: 'student' });
+  check('nor one meant only for parents', Boolean(r.error), r);
+  r = await student.client.from('nexora_notification_acks').insert({ notification_id: assignmentNote, student_id: 2, role: 'student' });
+  check('nor on behalf of another student', Boolean(r.error), r);
+  r = await student.client.from('nexora_notification_acks').insert({ notification_id: assignmentNote, student_id: 1, role: 'parent' });
+  check('nor as their parent', Boolean(r.error), r);
+  const ack = body => visitor.client.functions.invoke('notification-ack', { body });
+  r = await ack({ student_code: 'c8-001', notification_id: absentNote });
+  check('a parent marks a notification seen with the student code', !r.error && r.data?.ok, r);
+  r = await ack({ student_code: 'C8-001', notification_id: absentNote });
+  check('again is harmless', !r.error && r.data?.ok && (await q(`select count(*)::int n from nexora_notification_acks where role = 'parent'`))[0].n === 1, r);
+  r = await ack({ student_code: 'C8-001', notification_id: class9Note });
+  check('a parent cannot mark one that was not sent to their child', r.error?.status === 404, r);
+  r = await ack({ student_code: 'C8-001', notification_id: 'x' });
+  check('a malformed request is refused', r.error?.status === 400, r);
+  r = await teacher.client.from('nexora_notification_acks').select('notification_id,student_id,role').order('role', { ascending: true });
+  check('the teacher sees who has seen what', !r.error && r.data.map(a => a.role + ':' + a.student_id).join() === 'parent:1,student:1', r);
+  r = await nilaPortal.client.from('nexora_notification_acks').select('*');
+  check('other students cannot see Asha\'s acknowledgements', !r.error && r.data.length === 0, r);
 
   r = await pushCall(student, { action: 'unsubscribe', endpoint: device('asha-phone').endpoint, role: 'student', student_code: 'C8-001' });
   check('unsubscribe removes the device', !r.error && (await q(`select count(*)::int n from push_subscriptions where endpoint like '%asha-phone'`))[0].n === 0, r);
@@ -448,6 +537,12 @@ try {
   check('report lists attendance, assignments, updates, timetable',
     r.data?.attendance.map(a => a.attendance_date).slice(1).join() === '2026-11-27,2026-11-26,2026-11-20' && r.data.attendance[0].source === 'rfid' &&
     r.data.assignments.map(a => a.title).join() === 'Algebra sheet,Essay,Read chapter 4' && r.data.updates.length === 2 && r.data.timetable.length === 1, r.data);
+  check('report lists the notifications sent to parents, newest first',
+    r.data?.notifications.map(n => n.title).join() === 'New marks published,Attendance update,Attendance alert,New assignment: English', r.data?.notifications);
+  check('with what the parent has already marked seen',
+    r.data?.notifications.find(n => n.title === 'Attendance alert')?.seen === true && r.data.notifications.find(n => n.title === 'Attendance update')?.seen === false, r.data?.notifications);
+  check('report includes the child\'s marks for the report card',
+    Array.isArray(r.data?.marks) && r.data.marks.length > 0 && r.data.marks.every(m => 'exam_name' in m && 'marks_total' in m && !('student_id' in m)), r.data?.marks);
   r = await parent.client.functions.invoke('parent-report', { body: { student_code: 'NOPE-0000' } });
   check('unknown code -> success:false', !r.error && r.data?.success === false, r);
   r = await parent.client.functions.invoke('parent-report', { body: { student_code: "x' or 1=1 --" } });

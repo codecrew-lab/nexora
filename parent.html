@@ -14,6 +14,8 @@
   <script src="nexora-api.js"></script>
   <script src="push-notifications.js" defer></script>
   <script src="attendance-utils.js"></script>
+  <script src="notification-badge.js"></script>
+  <script src="report-card.js" defer></script>
   <style>
     .topbar .brand { margin: 0; padding: 0; height: auto; }
     .topbar-title { align-items: center; }
@@ -43,6 +45,7 @@
           <h1>Parent portal</h1>
         </div>
         <div class="topbar-actions">
+          <button class="btn btn-primary" type="button" id="parentReportCardButton" hidden>Download report card</button>
           <button class="btn" type="button" id="parentSwitchStudent" aria-controls="parentAccessCard" hidden>Switch child</button>
           <button class="btn" type="button" id="parentSignOut" hidden>Sign out</button>
           <button type="button" class="btn btn-ghost" id="themeToggle">Dark mode</button>
@@ -66,6 +69,16 @@
       </section>
 
       <div id="parentReportCard" hidden>
+        <section class="announcement" id="pAnnouncement" hidden aria-labelledby="pAnnouncementTitle">
+          <div class="announcement-icon" aria-hidden="true">📣</div>
+          <div>
+            <div class="announcement-kicker">Latest from the school</div>
+            <h2 id="pAnnouncementTitle"></h2>
+            <p id="pAnnouncementBody"></p>
+            <div class="announcement-meta" id="pAnnouncementMeta"></div>
+          </div>
+          <div class="announcement-actions" id="pAnnouncementActions"></div>
+        </section>
         <div class="kpis" aria-label="Progress summary">
           <div class="kpi student-kpi"><span class="kpi-label">Student</span><span class="kpi-value" id="pStudentName">—</span><span class="kpi-note" id="pStudentClass">—</span></div>
           <div class="kpi"><span class="kpi-label">Attendance</span><span class="kpi-value" id="pAttendance">—</span><span class="kpi-note" id="pAttendanceRecordCount">0 records</span></div>
@@ -98,8 +111,12 @@
                 <h3>What to improve</h3>
                 <p id="pImprove" class="teacher-note muted">—</p>
               </div>
+              <div class="section">
+                <h3 style="display:flex;align-items:center;gap:8px;">Notifications <span class="count-badge" id="pNotificationUnread" hidden></span></h3>
+                <div id="pNotificationList" aria-live="polite"><p class="empty">No notifications yet.</p></div>
+              </div>
               <div class="section" id="parentPushCard">
-                <h3>Notifications</h3>
+                <h3>Phone alerts</h3>
                 <div id="parentPushControls" style="margin-top:6px;"></div>
               </div>
               <div class="section">
@@ -143,6 +160,7 @@
       $('parentAccessCard').hidden = show;
       $('parentReportCard').hidden = !show;
       $('parentSwitchStudent').hidden = !show;
+      $('parentReportCardButton').hidden = !show;
       $('parentSignOut').hidden = !show;
     }
 
@@ -188,6 +206,67 @@
         line.append(main, el('span', 'badge tone-' + (status === 'present' ? 'ok' : status === 'absent' ? 'bad' : 'warn'), row.status));
         box.append(line);
       });
+    }
+
+    // Parents have no account: "Seen" is saved by the server against the student code.
+    async function parentMarkSeen(code, id) {
+      const { data, error } = await nexoraClient.functions.invoke('notification-ack', { body: { student_code: code, notification_id: id } });
+      return !error && Boolean(data?.ok);
+    }
+
+    let lastParentReport = null;
+
+    $('parentReportCardButton').addEventListener('click', () => {
+      if (!lastParentReport?.student) return;
+      NexoraReportCard.print({
+        student: lastParentReport.student,
+        marks: Array.isArray(lastParentReport.marks) ? lastParentReport.marks : [],
+        attendance: Array.isArray(lastParentReport.attendance) ? lastParentReport.attendance : []
+      });
+    });
+
+    function renderAnnouncement(items, code) {
+      const box = $('pAnnouncement');
+      const latest = items.find(item => item.kind === 'message');
+      if (!latest) { box.hidden = true; return; }
+      $('pAnnouncementTitle').textContent = latest.title;
+      $('pAnnouncementBody').textContent = latest.body || '';
+      $('pAnnouncementMeta').textContent = new Date(latest.created_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
+      $('pAnnouncementActions').replaceChildren(NexoraNotifSeen.seenButton(Boolean(latest.seen), async () => {
+        const ok = await parentMarkSeen(code, latest.id);
+        if (ok) { latest.seen = true; renderNotifications(lastParentReport?.notifications || [], code, false); }
+        return ok;
+      }));
+      box.hidden = false;
+    }
+
+    function renderNotifications(items, code, markRead = true) {
+      const box = $('pNotificationList');
+      box.replaceChildren();
+      const unreadBadge = $('pNotificationUnread');
+      const lastSeen = NexoraNotifSeen.get('parent', code);
+      const unread = items.length ? NexoraNotifSeen.countNew('parent', code, items) : 0;
+      unreadBadge.hidden = !unread;
+      unreadBadge.textContent = unread ? unread + ' new' : '';
+      if (!items.length) { box.append(el('p', 'empty', 'No notifications yet. Messages from the school will appear here.')); return; }
+      items.forEach(item => {
+        const line = el('div', 'hw-row' + (!lastSeen || String(item.created_at) > lastSeen ? ' is-new' : ''));
+        const main = el('div', 'row-main');
+        main.append(
+          el('div', 'row-title', item.title),
+          el('span', 'row-meta', new Date(item.created_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }))
+        );
+        if (item.body) main.append(el('p', 'teacher-note muted', item.body));
+        const seen = NexoraNotifSeen.seenButton(Boolean(item.seen), async () => {
+          const ok = await parentMarkSeen(code, item.id);
+          if (ok) item.seen = true;
+          return ok;
+        });
+        line.append(main, seen);
+        box.append(line);
+      });
+      // Shown once as "new"; next visit only newer ones are highlighted.
+      if (markRead) NexoraNotifSeen.mark('parent', code, items[0].created_at);
     }
 
     function renderTimetable(timetable) {
@@ -267,6 +346,10 @@
         $('pAttendanceRecordCount').textContent = rows.length + (rows.length === 1 ? ' record' : ' records');
         renderAttendance(rows);
         renderTimetable(Array.isArray(report.timetable) ? report.timetable : []);
+        lastParentReport = report;
+        const notices = Array.isArray(report.notifications) ? report.notifications : [];
+        renderAnnouncement(notices, student.student_code || code);
+        renderNotifications(notices, student.student_code || code);
         renderHomework(Array.isArray(report.assignments) ? report.assignments : [], Array.isArray(report.updates) ? report.updates : []);
 
         rememberParentStudent(code);
