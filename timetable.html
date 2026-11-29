@@ -6,18 +6,19 @@
   <title>Timetable · NEXORA</title>
   <link rel="manifest" href="manifest.json">
   <script>(function(){var t;try{t=localStorage.getItem('auraway_theme')}catch(e){}document.documentElement.setAttribute('data-theme',t==='light'||t==='dark'?t:(window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'))})();</script>
-  <link rel="stylesheet" href="style.css?v=20261129">
+  <link rel="stylesheet" href="style.css?v=20261130">
   <script src="pwa-installer.js" defer></script>
   <script src="portal-switcher.js" defer></script>
   <script src="nexora-api.js"></script>
   <script src="student-auth.js" defer></script>
   <style>
-    .tt-week { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 1px; background: var(--line); flex: 1 1 auto; min-height: 0; border-top: 1px solid var(--line); }
-    .tt-day { background: var(--bg); display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+    .tt-week { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 12px; flex: 1 1 auto; min-height: 0; }
+    .tt-day { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
     .tt-day-head { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; padding: 10px 12px 8px; border-bottom: 1px solid var(--line); }
-    .tt-day.is-today .tt-day-head { box-shadow: inset 0 2px 0 var(--accent); }
+    .tt-day.is-today { border-color: var(--accent); box-shadow: var(--shadow-sm), 0 0 0 1px var(--accent); }
+    .tt-day.is-today .tt-day-head { box-shadow: inset 0 3px 0 var(--cyan); border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
     .tt-day.is-today .tt-day-head h3 { color: var(--accent); }
-    .tt-today-tag { font-size: 11.5px; color: var(--accent); }
+    .tt-today-tag { font-size: 11px; font-weight: 600; color: var(--accent); background: var(--accent-soft); padding: 1px 8px; border-radius: 999px; }
     .tt-slots { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 0 12px; }
     .tt-slot { padding: 9px 0; border-bottom: 1px solid var(--line); }
     .tt-slot:last-child { border-bottom: 0; }

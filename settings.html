@@ -5,19 +5,20 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Settings · NEXORA</title>
   <script>(function(){var t;try{t=localStorage.getItem('auraway_theme')}catch(e){}document.documentElement.setAttribute('data-theme',t==='light'||t==='dark'?t:(window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'))})();</script>
-  <link rel="stylesheet" href="style.css?v=20261129">
+  <link rel="stylesheet" href="style.css?v=20261130">
   <script src="nexora-api.js"></script>
   <script src="student-auth.js"></script>
   <script src="push-notifications.js" defer></script>
   <script src="portal-switcher.js" defer></script>
   <style>
-    .settings { width: min(100%, 760px); padding: 4px var(--pad) 24px; }
-    .settings h2 { font-size: 12.5px; color: var(--text-2); font-weight: 500; padding: 18px 0 6px; border-bottom: 1px solid var(--line); }
-    .setting-item { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 320px); gap: 16px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--line); }
+    .settings { width: min(100%, 760px); padding: 4px 24px 20px; }
+    .settings h2 { font-size: 11.5px; color: var(--text-3); font-weight: 650; letter-spacing: .07em; text-transform: uppercase; padding: 20px 0 8px; border-bottom: 1px solid var(--line); }
+    .setting-item { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 320px); gap: 16px; align-items: center; padding: 14px 0; border-bottom: 1px solid var(--line); }
+    .setting-item:last-child { border-bottom: 0; }
     .setting-item > div:last-child { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; align-items: center; }
     .setting-item .row-meta { margin-top: 2px; }
     .setting-item #studentPushControls { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; text-align: right; }
-    @media (max-width: 640px) { .setting-item { grid-template-columns: 1fr; } .setting-item > div:last-child, .setting-item #studentPushControls { justify-content: flex-start; align-items: flex-start; text-align: left; } }
+    @media (max-width: 640px) { .settings { padding: 4px 16px 16px; } .setting-item { grid-template-columns: 1fr; } .setting-item > div:last-child, .setting-item #studentPushControls { justify-content: flex-start; align-items: flex-start; text-align: left; } }
   </style>
 </head>
 <body class="app">
