@@ -3,12 +3,12 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#111114" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f3f6fb" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0a1020" media="(prefers-color-scheme: dark)">
   <title>Parent portal · NEXORA</title>
   <link rel="manifest" href="manifest.json">
   <script>(function(){var t;try{t=localStorage.getItem('auraway_theme')}catch(e){}document.documentElement.setAttribute('data-theme',t==='light'||t==='dark'?t:(window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'))})();</script>
-  <link rel="stylesheet" href="style.css?v=20261129">
+  <link rel="stylesheet" href="style.css?v=20261130">
   <script src="pwa-installer.js" defer></script>
   <script src="portal-switcher.js" defer></script>
   <script src="nexora-api.js"></script>
@@ -18,15 +18,15 @@
     .topbar .brand { margin: 0; padding: 0; height: auto; }
     .topbar-title { align-items: center; }
     .topbar-title .divider { width: 1px; height: 18px; background: var(--line-strong); }
-    .access { flex: 1 1 auto; display: grid; place-items: center; padding: 32px 16px; background: var(--bg-subtle); }
+    .access { flex: 1 1 auto; display: grid; place-items: center; padding: 32px 0; }
     .access form { display: flex; gap: 8px; }
     .access form input { text-transform: uppercase; }
-    #parentReportCard { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+    #parentReportCard { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: var(--gap); }
     .student-kpi .kpi-value { font-size: 18px; }
-    .panes { display: flex; gap: 1px; background: var(--line); flex: 1 1 auto; min-height: 0; border-top: 1px solid var(--line); }
-    .panes > .pane { flex: 1 1 0; min-width: 0; background: var(--bg); }
+    .panes { display: flex; gap: var(--gap); flex: 1 1 auto; min-height: 0; }
+    .panes > .pane { flex: 1 1 0; min-width: 0; }
     .hw-row .row-main, .day-group .hw-row .row-main { flex-basis: 160px; }
-    .day-group h4 { font-size: 12px; color: var(--text-2); font-weight: 500; padding: 10px 0 2px; }
+    .day-group h4 { font-size: 11.5px; color: var(--text-3); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; padding: 12px 0 2px; }
     .teacher-note { white-space: pre-wrap; overflow-wrap: anywhere; }
     #parentPushControls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: space-between; }
     @media (max-width: 1023px) { .panes { flex-wrap: wrap; } .panes > .pane { flex: 1 1 340px; } }

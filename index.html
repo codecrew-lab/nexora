@@ -3,12 +3,12 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#111114" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f3f6fb" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0a1020" media="(prefers-color-scheme: dark)">
   <title>Dashboard · NEXORA</title>
   <link rel="manifest" href="manifest.json">
   <script>(function(){var t;try{t=localStorage.getItem('auraway_theme')}catch(e){}document.documentElement.setAttribute('data-theme',t==='light'||t==='dark'?t:(window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'))})();</script>
-  <link rel="stylesheet" href="style.css?v=20261129">
+  <link rel="stylesheet" href="style.css?v=20261130">
   <script src="nexora-api.js"></script>
   <script src="student-auth.js"></script>
   <script src="push-notifications.js" defer></script>
@@ -16,25 +16,28 @@
   <script src="portal-switcher.js" defer></script>
   <style>
     .dash-student { display: flex; flex-direction: column; }
-    .strip { display: flex; gap: 1px; background: var(--line); flex: 0 0 auto; }
-    .strip > * { background: var(--bg); }
+    .strip { display: flex; gap: var(--gap); flex: 0 0 auto; }
     .exam-kpi { flex: 1.3 1 260px; }
-    .exam-kpi .kpi-value { font-size: 26px; }
+    .exam-kpi { border-top: 3px solid var(--cyan); }
+    .exam-kpi .kpi-value { font-size: 28px; }
     .exam-kpi .kpi-label a { margin-left: 6px; font-size: 12px; }
     #statsSection { flex: 3 1 0; }
-    .panes { display: flex; gap: 1px; background: var(--line); flex: 1 1 auto; min-height: 0; border-top: 1px solid var(--line); }
-    .panes > .pane { flex: 1 1 0; min-width: 0; background: var(--bg); }
+    .panes { display: flex; gap: var(--gap); flex: 1 1 auto; min-height: 0; }
+    .panes > .pane { flex: 1 1 0; min-width: 0; }
     .mini-stats { display: flex; gap: 18px; flex-wrap: wrap; font-size: 12.5px; color: var(--text-2); margin-bottom: 8px; }
     .mini-stats strong { color: var(--text); font-size: 14px; font-variant-numeric: tabular-nums; margin-left: 4px; }
     .facts { display: grid; grid-template-columns: auto 1fr; margin: 0; }
     .facts dt, .facts dd { padding: 9px 0; border-bottom: 1px solid var(--line); margin: 0; }
     .facts dt { padding-right: 16px; }
     .facts dt { color: var(--text-2); }
-    .facts dd { text-align: right; font-weight: 550; overflow-wrap: anywhere; }
+    .facts dd { text-align: right; font-weight: 600; overflow-wrap: anywhere; }
+    .facts dt:last-of-type, .facts dd:last-of-type { border-bottom: 0; }
     .link-list { display: grid; gap: 1px; margin-top: 14px; }
-    .link-list a { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--line); color: var(--text); text-decoration: none; }
+    .link-list a { display: flex; justify-content: space-between; padding: 10px 12px; margin: 0 -12px; border-radius: var(--radius); color: var(--text); text-decoration: none; font-weight: 500; transition: background-color .15s ease, color .15s ease; }
+    .link-list a:hover { background: var(--bg-hover); }
     .link-list a:hover { color: var(--accent); }
-    .link-list a::after { content: "→"; color: var(--text-3); }
+    .link-list a::after { content: "→"; color: var(--text-3); transition: transform .15s ease; }
+    .link-list a:hover::after { transform: translateX(3px); color: var(--accent); }
     #pushPromptControls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
     @media (max-width: 1023px) {
       .strip { flex-wrap: wrap; }
