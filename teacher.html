@@ -77,14 +77,9 @@
     .tt-slot-time { font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; }
     .tt-slot .row-side { margin-top: 4px; gap: 4px; }
 
-    /* Exams, marks, notifications and profile */
+    /* Editing published marks and exams */
     .row-actions { display: flex; gap: 6px; flex-wrap: wrap; }
     .edit-banner { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 12px; border-radius: var(--radius); background: var(--accent-soft); color: var(--accent); font-size: 12.5px; font-weight: 500; }
-    .notif-body { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; color: var(--text-2); margin-top: 3px; }
-    .seen-summary { margin-top: 6px; font-size: 12px; }
-    .seen-summary > summary { display: inline-block; cursor: pointer; font-weight: 600; font-size: 12px; color: var(--ok); padding: 0; list-style: none; }
-    .seen-summary > summary::-webkit-details-marker { display: none; }
-    .seen-summary ul { margin: 6px 0 0; padding-left: 18px; color: var(--text-2); display: grid; gap: 2px; }
     #teacherExamStudentOptions { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 4px 12px; max-height: 220px; overflow: auto; padding: 6px 0; }
 
     @media (max-width: 1280px) {
@@ -144,10 +139,6 @@
           <li><a href="#exams">Exams</a></li>
           <li><a href="#timetable">Timetable</a></li>
           <li><a href="#notify">Notifications</a></li>
-        </ul>
-        <p class="nav-label">Account</p>
-        <ul class="nav-links">
-          <li><a href="#profile">My profile</a></li>
         </ul>
       </nav>
       <div class="sidebar-foot">
@@ -477,12 +468,11 @@
 
       <!-- Notifications -->
       <section class="view" data-view="notify" id="teacherPushSection" aria-labelledby="teacherPushHeading" hidden>
-        <div class="split split-1-1">
-        <section class="pane">
+        <div class="pane" style="flex:1 1 auto;">
           <div class="pane-head"><h2 id="teacherPushHeading">Send a notification</h2></div>
           <div class="pane-body">
-            <form id="teacherPushForm" class="form-stack">
-              <p class="note">Goes to phones that turned on notifications, and always appears in the students' and parents' portals. New assignments, marks and attendance are sent automatically.</p>
+            <form id="teacherPushForm" class="form-stack" style="max-width:560px;">
+              <p class="note">Goes to students and parents who turned on notifications. New assignments, marks and attendance are sent automatically.</p>
               <label class="field"><span>Title</span><input id="pushTitle" maxlength="80" required placeholder="School closed tomorrow"></label>
               <label class="field"><span>Message</span><textarea id="pushMessage" maxlength="300" rows="4" required placeholder="Up to 300 characters"></textarea></label>
               <div class="form-grid">
@@ -490,32 +480,6 @@
                 <label class="field"><span>Who receives it</span><select id="pushAudience"><option value="both">Students and parents</option><option value="students">Students only</option><option value="parents">Parents only</option></select></label>
               </div>
               <div class="form-actions"><button type="submit" class="btn btn-primary" id="pushSendButton">Send notification</button><p id="pushSendStatus" role="status" class="msg"></p></div>
-            </form>
-          </div>
-        </section>
-        <section class="pane" aria-labelledby="notifHistoryHeading">
-          <div class="pane-head">
-            <h2 id="notifHistoryHeading">Notification history <span class="sub">what students and parents see in their portals</span></h2>
-            <div class="pane-actions"><button type="button" class="btn btn-ghost btn-sm" id="notifHistoryRefresh">Refresh</button></div>
-          </div>
-          <p id="notifHistoryMessage" role="status" class="msg" style="padding:0 var(--pad);"></p>
-          <div class="pane-body" id="notifHistoryList" aria-live="polite"><p class="empty">Loading notifications…</p></div>
-        </section>
-        </div>
-      </section>
-
-      <!-- Profile -->
-      <section class="view" data-view="profile" id="teacherProfileSection" aria-labelledby="teacherProfileHeading" hidden>
-        <div class="pane" style="flex:1 1 auto;">
-          <div class="pane-head"><h2 id="teacherProfileHeading">Teacher details</h2></div>
-          <div class="pane-body">
-            <form id="teacherProfileForm" class="form-stack" style="max-width:520px;">
-              <label class="field"><span>Name</span><input id="teacherProfileName" maxlength="120" autocomplete="name" required placeholder="Your full name"></label>
-              <label class="field"><span>Phone</span><input id="teacherProfilePhone" type="tel" maxlength="30" autocomplete="tel" pattern="[0-9+() \-]*" placeholder="+91 98765 43210"></label>
-              <label class="field"><span>Email</span><input id="teacherProfileEmail" type="email" maxlength="160" autocomplete="email" placeholder="name@school.edu"></label>
-              <p id="teacherProfileMessage" role="status" class="msg"></p>
-              <div class="form-actions"><button type="submit" class="btn btn-primary" id="teacherProfileSave">Save details</button></div>
-              <p class="note" id="teacherProfileUpdated"></p>
             </form>
           </div>
         </div>
@@ -576,8 +540,6 @@
       await loadTeacherAnalytics();
       loadAssignmentOverview();
       await loadTeacherAssignmentManager();
-      await loadTeacherProfile();
-      await loadNotificationHistory();
       await loadTeacherExams();
       window.NexoraTeacherTimetable?.init();
     }
@@ -642,8 +604,7 @@
       marks: ['Marks', 'Official examination results'],
       exams: ['Exams', 'Scheduled exams for students'],
       timetable: ['Timetable', 'The shared school timetable'],
-      notify: ['Notifications', 'Send alerts and manage the notification history'],
-      profile: ['My profile', 'Your name and contact details']
+      notify: ['Notifications', 'Instant alerts to phones']
     };
     let activeTeacherView = null;
 
@@ -1060,146 +1021,17 @@
         if (error || data?.error) {
           throw new Error(data?.error || error?.message || 'Could not send the notification.');
         }
-        status.dataset.tone = 'success';
+        status.dataset.tone = data.sent ? 'success' : '';
         status.textContent = data.sent
-          ? 'Sent to ' + data.sent + (data.sent === 1 ? ' device' : ' devices') + ' and saved in the portals.'
-          : 'Saved in the portals. No one in this group has turned on phone notifications yet.';
-        event.target.reset();
-        await loadNotificationHistory();
+          ? 'Sent to ' + data.sent + (data.sent === 1 ? ' device.' : ' devices.')
+          : 'No one in this group has turned on notifications yet.';
+        if (data.sent) event.target.reset();
       } catch (error) {
         status.dataset.tone = 'error';
         status.textContent = error.message;
       } finally {
         button.disabled = false;
       }
-    });
-
-    // ---------------------------------------------------------------- notification history
-    const NOTIFICATION_KINDS = { message: 'Message', assignment: 'Assignment', attendance: 'Attendance', marks: 'Marks' };
-    const NOTIFICATION_AUDIENCES = { both: 'Students and parents', students: 'Students', parents: 'Parents' };
-    function notificationTargetLabel(target) {
-      if (!target || target === 'ALL') return 'All students';
-      if (target.startsWith('CLASS:')) return target.slice(6);
-      const student = allStudents.find(item => String(item.student_code || '').toUpperCase() === target.toUpperCase());
-      return student ? student.student_name + ' (' + student.student_code + ')' : target;
-    }
-
-    async function loadNotificationHistory() {
-      const list = document.getElementById('notifHistoryList');
-      if (!list || !nexoraClient) return;
-      const { data, error } = await nexoraClient.from('nexora_notifications')
-        .select('id,kind,title,body,audience,target,created_at')
-        .order('created_at', { ascending: false }).limit(200);
-      if (error) { list.replaceChildren(emptyNode('Could not load notifications: ' + error.message)); return; }
-      list.replaceChildren();
-      if (!data?.length) { list.append(emptyNode('No notifications yet. Messages you send and automatic alerts appear here.')); return; }
-      // Who tapped "Seen", per notification.
-      const acks = await nexoraClient.from('nexora_notification_acks')
-        .select('notification_id,student_id,role,acknowledged_at').in('notification_id', data.map(item => item.id));
-      const seenBy = new Map();
-      (acks.data || []).forEach(ack => {
-        const key = Number(ack.notification_id);
-        if (!seenBy.has(key)) seenBy.set(key, []);
-        seenBy.get(key).push(ack);
-      });
-      data.forEach(item => {
-        const remove = document.createElement('button');
-        remove.type = 'button'; remove.className = 'btn btn-sm btn-danger'; remove.textContent = 'Delete';
-        remove.addEventListener('click', () => deleteNotification(item));
-        const badge = document.createElement('span');
-        badge.className = 'badge ' + (item.kind === 'message' ? 'tone-accent' : item.kind === 'attendance' ? 'tone-warn' : 'tone-muted');
-        badge.textContent = NOTIFICATION_KINDS[item.kind] || item.kind;
-        const side = document.createElement('div');
-        side.className = 'row-side';
-        side.append(badge, remove);
-        const when = new Date(item.created_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
-        const row = rowNode(item.title, when + ' · ' + (NOTIFICATION_AUDIENCES[item.audience] || item.audience) + ' · ' + notificationTargetLabel(item.target), side);
-        if (item.body) {
-          const body = document.createElement('p');
-          body.className = 'notif-body';
-          body.textContent = item.body;
-          row.querySelector('.row-main').append(body);
-        }
-        row.querySelector('.row-main').append(seenSummary(seenBy.get(Number(item.id)) || []));
-        list.append(row);
-      });
-    }
-
-    // "Seen by 3 students · 2 parents", expandable to the names.
-    function seenSummary(acks) {
-      const students = acks.filter(ack => ack.role === 'student');
-      const parents = acks.filter(ack => ack.role === 'parent');
-      if (!acks.length) {
-        const none = document.createElement('p');
-        none.className = 'seen-summary faint';
-        none.textContent = 'Not marked as seen yet';
-        return none;
-      }
-      const details = document.createElement('details');
-      details.className = 'seen-summary';
-      const summary = document.createElement('summary');
-      const parts = [];
-      if (students.length) parts.push(students.length + (students.length === 1 ? ' student' : ' students'));
-      if (parents.length) parts.push(parents.length + (parents.length === 1 ? ' parent' : ' parents'));
-      summary.textContent = '✓ Seen by ' + parts.join(' · ');
-      details.append(summary);
-      const listEl = document.createElement('ul');
-      [...acks].sort((a, b) => String(a.acknowledged_at).localeCompare(String(b.acknowledged_at))).forEach(ack => {
-        const student = allStudents.find(s => Number(s.id) === Number(ack.student_id));
-        const li = document.createElement('li');
-        li.textContent = (ack.role === 'parent' ? 'Parent of ' : '') + (student?.student_name || 'Student #' + ack.student_id) +
-          (student?.class_name ? ' (' + student.class_name + ')' : '') + ' · ' +
-          new Date(ack.acknowledged_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
-        listEl.append(li);
-      });
-      details.append(listEl);
-      return details;
-    }
-
-    async function deleteNotification(item) {
-      if (!confirm('Delete "' + item.title + '" for everyone?\n\nIt will be removed from every student and parent portal. Alerts already shown on phones cannot be recalled.')) return;
-      const message = document.getElementById('notifHistoryMessage');
-      const { error } = await nexoraClient.from('nexora_notifications').delete().eq('id', item.id);
-      if (error) { message.dataset.tone = 'error'; message.textContent = 'Could not delete: ' + error.message; return; }
-      message.dataset.tone = 'success'; message.textContent = 'Notification deleted for everyone.';
-      await loadNotificationHistory();
-    }
-    document.getElementById('notifHistoryRefresh')?.addEventListener('click', loadNotificationHistory);
-
-    // ---------------------------------------------------------------- teacher profile
-    async function loadTeacherProfile() {
-      if (!nexoraClient || !window.NEXORA_TEACHER_USER_ID) return;
-      const { data, error } = await nexoraClient.from('teacher_profiles')
-        .select('full_name,phone,email,updated_at').eq('user_id', window.NEXORA_TEACHER_USER_ID).maybeSingle();
-      const message = document.getElementById('teacherProfileMessage');
-      if (error) { message.dataset.tone = 'error'; message.textContent = 'Could not load your details: ' + error.message; return; }
-      document.getElementById('teacherProfileName').value = data?.full_name || '';
-      document.getElementById('teacherProfilePhone').value = data?.phone || '';
-      document.getElementById('teacherProfileEmail').value = data?.email || '';
-      document.getElementById('teacherProfileUpdated').textContent = data?.updated_at
-        ? 'Last updated ' + new Date(data.updated_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })
-        : '';
-      if (data?.full_name) document.getElementById('teacherPortalHeading').textContent = 'Signed in as ' + data.full_name;
-    }
-
-    document.getElementById('teacherProfileForm')?.addEventListener('submit', async event => {
-      event.preventDefault();
-      const message = document.getElementById('teacherProfileMessage');
-      const button = document.getElementById('teacherProfileSave');
-      const full_name = document.getElementById('teacherProfileName').value.trim();
-      const phone = document.getElementById('teacherProfilePhone').value.trim();
-      const email = document.getElementById('teacherProfileEmail').value.trim();
-      if (!full_name) { message.dataset.tone = 'error'; message.textContent = 'Enter your name.'; return; }
-      if (phone && !/^[0-9+() -]{0,30}$/.test(phone)) { message.dataset.tone = 'error'; message.textContent = 'Use only digits, spaces and + ( ) - in the phone number.'; return; }
-      if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { message.dataset.tone = 'error'; message.textContent = 'Check the email address.'; return; }
-      button.disabled = true; message.dataset.tone = ''; message.textContent = 'Saving…';
-      const { error } = await nexoraClient.from('teacher_profiles').upsert(
-        { user_id: window.NEXORA_TEACHER_USER_ID, full_name, phone, email, updated_at: new Date().toISOString() },
-        { onConflict: 'user_id' });
-      button.disabled = false;
-      if (error) { message.dataset.tone = 'error'; message.textContent = 'Could not save your details: ' + error.message; return; }
-      message.dataset.tone = 'success'; message.textContent = 'Details saved.';
-      await loadTeacherProfile();
     });
 
     async function loadAttendanceRoster(statusMessage) {

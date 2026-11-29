@@ -509,35 +509,6 @@ dialog::backdrop { background: var(--scrim); backdrop-filter: blur(2px); }
   .no-menu .topbar { padding-left: var(--gap); }
 }
 
-/* ---------------------------------------------------------------- notifications */
-/* Unread count on a menu link (notification-badge.js). */
-.nav-badge, .count-badge {
-  display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px;
-  border-radius: 999px; font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1;
-}
-.nav-badge { margin-left: auto; background: var(--sb-accent); color: #06223a; }
-.count-badge { background: var(--bad); color: #fff; }
-/* Latest teacher message pinned on a dashboard. */
-.announcement {
-  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 14px; align-items: start;
-  padding: 14px 16px; border: 1px solid var(--line); border-left: 3px solid var(--accent);
-  border-radius: var(--radius-lg); background: var(--bg); box-shadow: var(--shadow-sm); animation: nx-rise .25s var(--ease);
-}
-.announcement-icon { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); font-size: 16px; }
-.announcement-kicker { font-size: 11px; font-weight: 650; letter-spacing: .07em; text-transform: uppercase; color: var(--accent); }
-.announcement h2 { font-size: 15px; margin-top: 2px; overflow-wrap: anywhere; }
-.announcement p { margin-top: 3px; color: var(--text-2); white-space: pre-wrap; overflow-wrap: anywhere; }
-.announcement-meta { margin-top: 6px; font-size: 12px; color: var(--text-3); }
-.announcement-actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
-@media (max-width: 640px) {
-  .announcement { grid-template-columns: auto minmax(0, 1fr); }
-  .announcement-actions { grid-column: 1 / -1; justify-content: flex-start; }
-}
-/* "Seen" acknowledgement button and state. */
-.btn-seen[aria-pressed="true"] { background: var(--ok-soft); border-color: transparent; color: var(--ok); box-shadow: none; cursor: default; }
-.is-new { position: relative; }
-.is-new::before { content: ""; position: absolute; left: -11px; top: 21px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
-
 /* ---------------------------------------------------------------- report card (report-card.js) */
 .rc-sheet { display: none; }
 @media print {

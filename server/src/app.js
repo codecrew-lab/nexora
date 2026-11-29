@@ -70,7 +70,6 @@ export function createApp({ db, config, log = console, push = null }) {
   const studentLimiter = createLimiter(10);
   const parentLimiter = createLimiter(8);
   const pushLimiter = createLimiter(20);
-  const ackLimiter = createLimiter(60);
   const functionCache = new Map();
 
   // Behind a reverse proxy the caller's address is the LAST X-Forwarded-For
@@ -241,21 +240,8 @@ export function createApp({ db, config, log = console, push = null }) {
         const timetable = await jsonRows(query,
           `select id, day_of_week, period_type, title, start_time, end_time, room, note
            from public.pulse_timetable order by day_of_week asc, start_time asc`, []);
-        const notifications = await jsonRows(query,
-          `select n.id, n.kind, n.title, n.body, n.created_at,
-                  exists (select 1 from public.nexora_notification_acks a
-                          join public.students s on s.id = a.student_id
-                          where a.notification_id = n.id and a.role = 'parent' and s.student_code = $1) as seen
-           from public.nexora_notifications n
-           where n.audience in ('both', 'parents') and (n.target = 'ALL' or n.target = $2 or upper(n.target) = $1)
-           order by n.created_at desc limit 50`, [code, `CLASS:${student.class_name}`]);
-        const marks = await jsonRows(query,
-          `select m.exam_name, m.subject, m.marks_obtained, m.marks_total, m.assessed_on, m.teacher_note
-           from public.student_marks m join public.students s on s.id = m.student_id
-           where s.student_code = $1 order by m.assessed_on desc, m.created_at desc limit 300`, [code]);
         return `{"success":true,"student":${JSON.stringify(student)},"attendance":${attendance},` +
-          `"assignments":${assignments},"updates":${updates},"timetable":${timetable},` +
-          `"notifications":${notifications},"marks":${marks}}`;
+          `"assignments":${assignments},"updates":${updates},"timetable":${timetable}}`;
       });
       if (!report) {
         return send(res, 200, { success: false, error: 'Invalid student code. Please check the exact code with the teacher.' });
@@ -264,36 +250,6 @@ export function createApp({ db, config, log = console, push = null }) {
     } catch (error) {
       log.error('Parent report lookup failed:', error?.message || error);
       send(res, 500, { success: false, error: 'Unable to load the report right now. Please try again later.' });
-    }
-  }
-
-  // A parent taps "Seen" on a notification in the parent report. Parents have
-  // no account, so (as with the report itself) the student code is the key.
-  // Only notifications that were actually sent to that child's parents count.
-  async function notificationAck(req, res, body) {
-    const ip = clientIp(req);
-    if (ackLimiter.blocked(ip)) return send(res, 429, { error: 'Too many requests. Please wait and try again.' });
-    ackLimiter.hit(ip);
-    const code = typeof body.student_code === 'string' ? body.student_code.trim().toUpperCase() : '';
-    const id = Number(body.notification_id);
-    if (!/^[A-Z0-9-]{4,40}$/.test(code) || !Number.isSafeInteger(id) || id <= 0) {
-      return send(res, 400, { error: 'Invalid request.' });
-    }
-    try {
-      const { rows } = await db.run(null, query => query(
-        `insert into public.nexora_notification_acks (notification_id, student_id, role)
-         select n.id, s.id, 'parent'
-         from public.nexora_notifications n, public.students s
-         where n.id = $2 and s.student_code = $1
-           and n.audience in ('both', 'parents')
-           and (n.target = 'ALL' or n.target = 'CLASS:' || s.class_name or upper(n.target) = s.student_code)
-         on conflict (notification_id, student_id, role) do update set acknowledged_at = nexora_notification_acks.acknowledged_at
-         returning acknowledged_at`, [code, id]));
-      if (!rows.length) return send(res, 404, { error: 'This notification is not available.' });
-      return send(res, 200, { ok: true, acknowledged_at: rows[0].acknowledged_at });
-    } catch (error) {
-      log.error('Notification acknowledgement failed:', error?.message || error);
-      return send(res, 500, { error: 'Could not save. Please try again.' });
     }
   }
 
@@ -524,26 +480,19 @@ export function createApp({ db, config, log = console, push = null }) {
       }
 
       if (action === 'broadcast') {
-        const caller = await requireTeacher(req, res, 'Teacher sign-in required.');
-        if (!caller) return;
+        if (!await requireTeacher(req, res, 'Teacher sign-in required.')) return;
         const title = text(body.title, 80);
         const message = text(body.message, 300);
         if (!title || !message) return send(res, 400, { error: 'Enter a title and a message.' });
         const audience = text(body.audience, 20);
         const roles = audience === 'students' ? ['student'] : audience === 'parents' ? ['parent'] : ['student', 'parent'];
-        const target = text(body.target, 160) || 'ALL';
-        // Kept so students and parents can read it in the portal, even without a device subscribed.
-        await push.recordHistory({
-          kind: 'message', title, body: message, target, createdBy: caller.id ?? null,
-          audience: audience === 'students' ? 'students' : audience === 'parents' ? 'parents' : 'both',
-        });
         const rows = await db.run(null, async query =>
-          push.findSubscriptions(query, roles, await push.codesForTarget(query, target)));
+          push.findSubscriptions(query, roles, await push.codesForTarget(query, text(body.target, 160) || 'ALL')));
         const tag = 'broadcast-' + Date.now();
         const sent = await push.deliver(rows, role => ({
           title: '🔔 ' + title,
           body: message,
-          url: role === 'parent' ? 'parent.html' : 'notifications.html',
+          url: role === 'parent' ? 'parent.html' : 'index.html',
           tag,
         }));
         return send(res, 200, { ok: true, sent, devices: rows.length });
@@ -640,7 +589,6 @@ export function createApp({ db, config, log = console, push = null }) {
     ['/api/functions/student-account-manager', studentAccountManager],
     ['/api/functions/student-enroll', studentEnroll],
     ['/api/functions/push-notify', pushNotify],
-    ['/api/functions/notification-ack', notificationAck],
   ]);
 
   return async function handle(req, res) {
