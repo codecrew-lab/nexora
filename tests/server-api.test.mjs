@@ -11,10 +11,6 @@ import { signJwt } from '../server/src/auth.js';
 
 const { check, finish } = createChecker();
 const db = await createDatabase();
-// These taps use the real clock, so run them in single-tap mode (one tap = present,
-// as before two-stage attendance). two-stage-attendance.test.mjs tests the
-// morning/afternoon rules at fixed times.
-await db.exec(`update public.attendance_settings set two_stage_enabled = false`);
 const q = async (sql, params) => (await db.query(sql, params)).rows;
 
 // The teacher account comes from the baseline migration.
