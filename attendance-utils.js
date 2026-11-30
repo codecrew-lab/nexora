@@ -47,14 +47,71 @@
     return date ? clockFormat.format(date) >= LEGACY_LATE_FROM : false;
   }
 
+  // Two-stage day (db/migrations/20261130120000_two_stage_attendance.sql).
+  // Present rows carry day_status: pending (morning tap only, afternoon window
+  // still open), half_day or full_day. Rows from before have none: "Present".
+  const DAY_LABELS = {
+    full_day: 'Full Day Present',
+    half_day: 'Half Day Present',
+    pending: 'Half Day Present – Pending'
+  };
+
+  // 'full_day' | 'half_day' | 'pending' | 'present' | 'absent' | 'leave'.
+  // `windowClosed` (optional): the afternoon window of the record's date has
+  // closed, so a pending day already counts as half day even if the server's
+  // minute-by-minute finalizer has not caught up yet.
+  function dayCategory(record, windowClosed) {
+    if (!record) return 'absent';
+    if (record.status === 'Absent') return 'absent';
+    if (record.status === 'Leave') return 'leave';
+    if (record.status !== 'Present') return 'absent';
+    if (record.day_status === 'pending') return windowClosed ? 'half_day' : 'pending';
+    if (record.day_status === 'full_day' || record.day_status === 'half_day') return record.day_status;
+    return 'present';
+  }
+
+  function dayLabel(record, windowClosed) {
+    const category = dayCategory(record, windowClosed);
+    if (DAY_LABELS[category]) return DAY_LABELS[category];
+    return category === 'present' ? 'Present' : category === 'leave' ? 'Leave' : 'Absent';
+  }
+
+  // Badge colour: ok / warn / accent / bad (style.css classes tone-ok, tone-warn, ...).
+  function dayTone(record, windowClosed) {
+    const category = dayCategory(record, windowClosed);
+    if (category === 'full_day' || category === 'present') return 'ok';
+    if (category === 'absent') return 'bad';
+    if (category === 'pending') return 'accent';
+    return 'warn';
+  }
+
   // One-line description shown under an attendance row.
   function timeDetails(record) {
     const date = entryTime(record);
     if (!date) return '';
     if (isRfid(record) && record.status === 'Present') {
-      return 'RFID entry: ' + formatTime(date) + (isLate(record) ? ' · Late' : ' · On time');
+      const afternoon = toDate(record.afternoon_scanned_at);
+      return 'RFID entry: ' + formatTime(date) + (isLate(record) ? ' · Late' : ' · On time') +
+        (afternoon ? ' · Afternoon tap: ' + formatTime(afternoon) : '');
     }
+    if (record.source === 'auto') return 'No morning tap';
     return 'Recorded: ' + formatTime(date);
+  }
+
+  // 'HH:MM' of a moment, in school time.
+  function clockTime(value) {
+    const date = toDate(value) || new Date();
+    return clockFormat.format(date);
+  }
+
+  // Has the afternoon verification window of `isoDate` closed? `afternoonEnd`
+  // is attendance_settings.afternoon_end ('13:10' or '13:10:00'); the end
+  // minute itself is still inside the window.
+  function windowClosed(isoDate, afternoonEnd) {
+    const today = todayIso();
+    if (!isoDate || isoDate < today) return true;
+    if (isoDate > today) return false;
+    return clockTime() > String(afternoonEnd || '13:10').slice(0, 5);
   }
 
   // Today's date in IST as YYYY-MM-DD (input[type=date] format).
@@ -63,6 +120,7 @@
   }
 
   window.NexoraAttendance = Object.freeze({
-    TIME_ZONE, isRfid, isLate, entryTime, formatTime, timeDetails, todayIso
+    TIME_ZONE, isRfid, isLate, entryTime, formatTime, timeDetails, todayIso,
+    DAY_LABELS, dayCategory, dayLabel, dayTone, clockTime, windowClosed
   });
 })();

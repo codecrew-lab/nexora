@@ -4,6 +4,10 @@
 import { createChecker, createDatabase, startServer, baseConfig } from './support.mjs';
 
 const db = await createDatabase();
+// These taps use the real clock, so run them in single-tap mode (one tap = present,
+// as before two-stage attendance). two-stage-attendance.test.mjs tests the
+// morning/afternoon rules at fixed times.
+await db.exec(`update public.attendance_settings set two_stage_enabled = false`);
 const q = async (sql, params) => (await db.query(sql, params)).rows;
 await db.exec(`
   insert into public.students (student_code, student_name, class_name) values ('C8-001', 'Asha Rao', 'Class 8'), ('C8-002', 'Vikram Shah', 'Class 8');

@@ -4,6 +4,7 @@ import { createApp } from './app.js';
 import { loadConfig } from './config.js';
 import { createPgDatabase } from './db.js';
 import { createPushService } from './push.js';
+import { FINALIZE_INTERVAL_MS, createAttendanceFinalizer } from './attendance.js';
 
 let config;
 try {
@@ -29,6 +30,12 @@ if (push.configured) {
     push.processOutbox().catch(error => console.error('Notification outbox error:', error?.message || error));
   }, PUSH_POLL_MS).unref();
 }
+
+// Two-stage attendance: close pending days after the afternoon window and mark
+// absentees at the final cut-off, whether or not anyone has a portal open.
+const finalizer = createAttendanceFinalizer({ db });
+finalizer.run();
+setInterval(() => { finalizer.run(); }, FINALIZE_INTERVAL_MS).unref();
 
 server.listen(config.port, () => {
   console.log(`NEXORA server listening on port ${config.port}`);

@@ -26,9 +26,10 @@ records in their portals.
   *.html                  One page per feature (teacher.html, parent.html, attendance.html, …)
   nexora-api.js           API client and per-portal session handling
   student-auth.js         Student sign-in gate
-  attendance-utils.js     Shared attendance display rules (RFID vs manual, late)
+  attendance-utils.js     Shared attendance display rules (RFID vs manual, late, full/half day)
   teacher-rfid.js         Teacher portal RFID panel
   teacher-enroll.js       Teacher portal: add a user and map their RFID card
+  teacher-day-attendance.js  Teacher portal: Full Day / Half Day status, reports, attendance times
   push-notifications.js   Turn notifications on or off for this device
   sw.js, pwa-installer.js Offline cache and install prompt
 app/                    Android apps (Kotlin WebView). Web files are copied in at build time.
@@ -41,6 +42,7 @@ server/                 NEXORA server: sign-in, data access, parent report, stud
   src/query.js            Table and RPC requests → parameterised SQL
   src/auth.js             Passwords, tokens, sessions
   src/push.js             Web push notifications
+  src/attendance.js       Two-stage attendance finalizer (runs every minute)
   scripts/db.js           npm run db:setup | db:migrate | db:check
 db/
   platform.sql            Roles, auth schema and auth.uid()/auth.jwt(). Applied first

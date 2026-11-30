@@ -179,13 +179,12 @@
       box.replaceChildren();
       if (!rows.length) { box.append(el('p', 'empty', 'The school has not recorded attendance yet.')); return; }
       rows.forEach(row => {
-        const status = String(row.status).toLowerCase();
         const line = el('div', 'hw-row');
         const main = el('div', 'row-main');
         main.append(el('div', 'row-title num', row.attendance_date));
         const timing = NexoraAttendance.timeDetails(row);
         if (timing) main.append(el('span', 'row-meta', timing));
-        line.append(main, el('span', 'badge tone-' + (status === 'present' ? 'ok' : status === 'absent' ? 'bad' : 'warn'), row.status));
+        line.append(main, el('span', 'badge tone-' + NexoraAttendance.dayTone(row), NexoraAttendance.dayLabel(row)));
         box.append(line);
       });
     }
