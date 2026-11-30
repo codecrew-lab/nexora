@@ -34,7 +34,7 @@
 
 #include "certificates.h"
 
-#define FIRMWARE_VERSION "2.1.0"
+#define FIRMWARE_VERSION "2.0.0"
 
 static_assert(sizeof(DEVICE_SECRET) > 32, "DEVICE_SECRET in config.h must be at least 32 characters.");
 
@@ -436,11 +436,6 @@ void handleTap(const String& uid) {
   }
 
   String result = response["result"] | "";
-  // Two-stage attendance (server 2.1+): the precise result and the day so far.
-  // Older servers send neither, and the result-only branches below still apply.
-  String outcome = response["outcome"] | "";
-  String dayStatus = response["day_status"] | "";
-  String afternoonWindow = response["afternoon_window"] | "";
   String name = response["student_name"] | "Student";
   String status = response["status"] | "";
   bool late = response["late"] | false;
@@ -450,36 +445,17 @@ void handleTap(const String& uid) {
   if (code == 401) {
     showResult("DEVICE REJECTED", "Check DEVICE_SECRET", "in config.h");
     errorSound();
-  } else if (outcome == "full_day_marked") {
-    showResult("FULL DAY PRESENT", name, "Afternoon check done");
-    successSound();
-  } else if (outcome == "afternoon_late") {
-    showResult("HALF DAY PRESENT", name, "Tapped after deadline");
-    alreadyMarkedSound();
-  } else if (outcome == "no_morning_tap") {
-    showResult("NOT RECORDED", name, "No morning tap today");
-    errorSound();
-  } else if (outcome == "outside_window") {
-    showResult("NOT RECORDED", name, "Outside school hours");
-    errorSound();
   } else if (result == "present_marked") {
-    // Morning tap: the day stays pending until the afternoon check.
-    String detail = "";
-    if (dayStatus == "pending" && afternoonWindow.length() > 0) detail = "Tap again " + afternoonWindow;
-    else if (dayStatus == "half_day") detail = "Half day";
     if (late) {
-      showResult("PRESENT - LATE", name, detail);
+      showResult("PRESENT - LATE", name, "");
       lateSound();
     } else {
-      showResult("PRESENT MARKED", name, detail);
+      showResult("PRESENT MARKED", name, "");
       successSound();
     }
   } else if (result == "already_marked") {
     String detail = "";
     if (status.length() > 0 && status != "Present") detail = "Recorded as " + status;
-    else if (dayStatus == "full_day") detail = "Full day present";
-    else if (dayStatus == "half_day") detail = "Half day present";
-    else if (dayStatus == "pending" && afternoonWindow.length() > 0) detail = "Tap again " + afternoonWindow;
     showResult("ALREADY MARKED", name, detail);
     alreadyMarkedSound();
   } else if (result == "unregistered_card") {

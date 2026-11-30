@@ -2,8 +2,7 @@
 //
 // Shows reader status and today's taps, lets teachers assign unknown cards to
 // students, deactivate lost cards, and set the late cut-off. Requires the
-// 20261127120000_rfid_attendance_v2.sql migration; the morning / afternoon tap
-// results come from 20261130120000_two_stage_attendance.sql.
+// 20261127120000_rfid_attendance_v2.sql migration.
 //
 // After every successful load it fires a 'nexora:rfid-updated' event on window,
 // which the add-user form and the roster's card badges (teacher-enroll.js) use.
@@ -95,8 +94,7 @@
     const [cardsResult, readersResult, scansResult, unknownResult, settingsResult] = await Promise.all([
       nexoraClient.from('student_rfid_cards').select('id,student_id,card_uid,active,created_at').order('created_at', { ascending: false }),
       nexoraClient.from('rfid_devices').select('*').order('last_seen_at', { ascending: false }),
-      // '*' so the panel works before and after the two-stage migration adds 'stage'.
-      nexoraClient.from('rfid_scan_events').select('*')
+      nexoraClient.from('rfid_scan_events').select('id,card_uid,device_id,student_id,result,scanned_at,is_late')
         .eq('attendance_date', today).order('scanned_at', { ascending: false }).limit(500),
       nexoraClient.from('rfid_scan_events').select('card_uid,device_id,scanned_at')
         .eq('result', 'unregistered_card').gte('received_at', since).order('received_at', { ascending: false }).limit(300),
@@ -173,12 +171,11 @@
   function renderToday(scans) {
     const presentIds = new Set(scans.filter(scan => scan.result === 'present_marked').map(scan => scan.student_id));
     const lateIds = new Set(scans.filter(scan => scan.result === 'present_marked' && scan.is_late).map(scan => scan.student_id));
-    const fullDayIds = new Set(scans.filter(scan => scan.result === 'full_day_marked').map(scan => scan.student_id));
     const unknownCount = scans.filter(scan => scan.result === 'unregistered_card').length;
     const summary = $('rfidTodaySummary');
     summary.replaceChildren(
       node('strong', { className: 'rfid-big', text: presentIds.size + ' / ' + students.length }),
-      node('small', { className: 'rfid-muted rfid-block', text: 'students tapped in today' + (lateIds.size ? ' · ' + lateIds.size + ' late' : '') + (fullDayIds.size ? ' · ' + fullDayIds.size + ' confirmed full day' : '') + (unknownCount ? ' · ' + unknownCount + ' unknown-card taps' : '') })
+      node('small', { className: 'rfid-muted rfid-block', text: 'students tapped in today' + (lateIds.size ? ' · ' + lateIds.size + ' late' : '') + (unknownCount ? ' · ' + unknownCount + ' unknown-card taps' : '') })
     );
 
     const feed = $('rfidScanFeed');
@@ -191,11 +188,7 @@
       const student = studentsById.get(scan.student_id);
       const label = scan.result === 'unregistered_card' ? 'Unknown card ' + scan.card_uid : studentLabel(student);
       const badges = node('span', { className: 'row-side' });
-      if (scan.result === 'present_marked') badges.append(badge(scan.stage === 'morning' ? 'Morning tap' : 'Marked present', 'green'));
-      if (scan.result === 'full_day_marked') badges.append(badge('Full day', 'green'));
-      if (scan.result === 'afternoon_late') badges.append(badge('After deadline · half day', 'amber'));
-      if (scan.result === 'no_morning_tap') badges.append(badge('No morning tap', 'red'));
-      if (scan.result === 'outside_window') badges.append(badge('Outside hours', 'grey'));
+      if (scan.result === 'present_marked') badges.append(badge('Marked present', 'green'));
       if (scan.result === 'already_marked') badges.append(badge('Repeat tap', 'grey'));
       if (scan.result === 'unregistered_card') badges.append(badge('Not registered', 'amber'));
       if (scan.result === 'student_unavailable') badges.append(badge('Student missing', 'red'));

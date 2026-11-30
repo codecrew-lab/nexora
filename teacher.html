@@ -15,7 +15,6 @@
   <script src="attendance-utils.js"></script>
   <script src="teacher-rfid.js"></script>
   <script src="teacher-enroll.js"></script>
-  <script src="teacher-day-attendance.js"></script>
   <script src="report-card.js" defer></script>
   <style>
     /* Views: one screen per sidebar item. */
@@ -129,9 +128,7 @@
         <p class="nav-label">Students</p>
         <ul class="nav-links">
           <li><a href="#students">Students <span class="nav-count" id="navStudentCount"></span></a></li>
-          <li><a href="#daystatus">Day status</a></li>
           <li><a href="#attendance">Attendance</a></li>
-          <li><a href="#attreports">Attendance reports</a></li>
           <li><a href="#rfid">RFID cards</a></li>
         </ul>
         <p class="nav-label">Teaching</p>
@@ -265,104 +262,6 @@
               </div>
             </div>
           </section>
-        </div>
-      </section>
-
-      <!-- Day status: two-stage attendance, live (logic in teacher-day-attendance.js) -->
-      <section class="view" data-view="daystatus" id="teacherDayStatus" aria-label="Day status" hidden>
-        <div class="bar">
-          <label class="field"><span>Date</span><input id="dayStatusDate" type="date"></label>
-          <label class="field"><span>Class</span><select id="dayStatusClass"><option value="">All classes</option></select></label>
-          <p id="dayStatusMessage" role="status" class="bar-note">Loading…</p>
-          <small class="rfid-muted" id="dayStatusUpdated"></small>
-          <button type="button" class="btn btn-sm" id="dayStatusRefresh">Refresh</button>
-        </div>
-        <div class="kpis" style="padding: 0 var(--pad) 12px;">
-          <div class="kpi"><span class="kpi-label">Full Day Present</span><span class="kpi-value text-ok" id="dayKpiFull">—</span><span class="kpi-note" id="dayKpiFullNote"></span></div>
-          <div class="kpi"><span class="kpi-label">Half Day Present</span><span class="kpi-value text-warn" id="dayKpiHalf">—</span><span class="kpi-note">Morning only</span></div>
-          <div class="kpi"><span class="kpi-label">Half Day Present – Pending</span><span class="kpi-value" id="dayKpiPending">—</span><span class="kpi-note" id="dayKpiPendingNote"></span></div>
-          <div class="kpi"><span class="kpi-label">Absent</span><span class="kpi-value text-bad" id="dayKpiAbsent">—</span><span class="kpi-note" id="dayKpiAbsentNote"></span></div>
-        </div>
-        <div class="split split-2-1">
-          <section class="pane" aria-labelledby="dayStatusListTitle">
-            <div class="pane-head">
-              <h2 id="dayStatusListTitle">Students</h2>
-              <div class="pane-actions">
-                <input id="dayStatusSearch" type="search" placeholder="Search" aria-label="Search students" style="width:150px;">
-                <select id="dayStatusFilter" aria-label="Show" style="width:200px;">
-                  <option value="">Everyone</option>
-                  <option value="full_day">Full Day Present</option>
-                  <option value="half_day">Half Day Present</option>
-                  <option value="pending">Half Day Present – Pending</option>
-                  <option value="absent">Absent</option>
-                  <option value="leave">Leave</option>
-                </select>
-              </div>
-            </div>
-            <div class="pane-body" id="dayStatusList"><p class="empty">Loading…</p></div>
-          </section>
-          <section class="pane" aria-labelledby="daySettingsTitle">
-            <div class="pane-head"><h2 id="daySettingsTitle">Attendance times <span class="sub">IST</span></h2></div>
-            <div class="pane-body">
-              <form id="dayStatusSettings" class="form-stack">
-                <label class="check"><input type="checkbox" id="daySetTwoStage"> Two-stage attendance (morning + afternoon tap)</label>
-                <div class="form-row">
-                  <label class="field"><span>Morning from</span><input id="daySetMorningStart" type="time" required></label>
-                  <label class="field"><span>Morning until</span><input id="daySetMorningEnd" type="time" required></label>
-                </div>
-                <div class="form-row">
-                  <label class="field"><span>Afternoon check from</span><input id="daySetAfternoonStart" type="time" required></label>
-                  <label class="field"><span>Afternoon deadline</span><input id="daySetAfternoonEnd" type="time" required></label>
-                </div>
-                <div class="form-row">
-                  <label class="field"><span>Mark absent at</span><input id="daySetAbsentAt" type="time" required></label>
-                </div>
-                <fieldset class="form-row" style="border:0;padding:0;margin:0;gap:12px;">
-                  <legend class="kpi-label" style="margin-bottom:6px;">School days (absentees are marked on these days)</legend>
-                  <label class="check"><input type="checkbox" name="daySetSchoolDay" value="1"> Mon</label>
-                  <label class="check"><input type="checkbox" name="daySetSchoolDay" value="2"> Tue</label>
-                  <label class="check"><input type="checkbox" name="daySetSchoolDay" value="3"> Wed</label>
-                  <label class="check"><input type="checkbox" name="daySetSchoolDay" value="4"> Thu</label>
-                  <label class="check"><input type="checkbox" name="daySetSchoolDay" value="5"> Fri</label>
-                  <label class="check"><input type="checkbox" name="daySetSchoolDay" value="6"> Sat</label>
-                  <label class="check"><input type="checkbox" name="daySetSchoolDay" value="7"> Sun</label>
-                </fieldset>
-                <p class="note">Both deadline minutes count: with 13:00–13:10, a tap at 13:10 is Full Day and 13:11 is Half Day. Calendar holidays are skipped.</p>
-                <div class="form-actions"><button type="submit" class="btn btn-primary" id="daySettingsSave">Save times</button><span id="daySettingsMessage" class="msg" role="status"></span></div>
-              </form>
-            </div>
-          </section>
-        </div>
-      </section>
-
-      <!-- Attendance reports (logic in teacher-day-attendance.js) -->
-      <section class="view" data-view="attreports" id="teacherAttendanceReports" aria-label="Attendance reports" hidden>
-        <form class="bar" id="reportForm">
-          <label class="field"><span>From</span><input id="reportFrom" type="date" required></label>
-          <label class="field"><span>To</span><input id="reportTo" type="date" required></label>
-          <label class="field"><span>Class</span><select id="reportClass"><option value="">All classes</option></select></label>
-          <label class="field"><span>Status</span>
-            <select id="reportStatus">
-              <option value="">All</option>
-              <option value="full_day">Full Day Present</option>
-              <option value="half_day">Half Day Present</option>
-              <option value="pending">Half Day Present – Pending</option>
-              <option value="absent">Absent</option>
-              <option value="leave">Leave</option>
-              <option value="present">Present (before two-stage)</option>
-            </select>
-          </label>
-          <button type="submit" class="btn btn-primary" id="reportLoad">Show</button>
-          <button type="button" class="btn" id="reportExport" disabled>Export CSV</button>
-          <p class="bar-note"><span id="reportMessage" role="status"></span> <span id="reportSummary"></span></p>
-        </form>
-        <div class="pane" style="flex:1 1 auto;">
-          <div class="pane-body" style="padding:0;overflow:auto;">
-            <table>
-              <thead><tr><th>Date</th><th>Student</th><th>Student ID</th><th>Class</th><th>Morning tap</th><th>Afternoon tap</th><th>Final status</th><th>Recorded by</th></tr></thead>
-              <tbody id="reportTableBody"><tr><td colspan="8" class="empty">Choose dates and press Show.</td></tr></tbody>
-            </table>
-          </div>
         </div>
       </section>
 
@@ -698,9 +597,7 @@
     const TEACHER_VIEWS = {
       overview: ['Overview', ''],
       students: ['Students', 'Add students, set passwords and map RFID cards'],
-      daystatus: ['Day status', 'Full day, half day and absent, live'],
       attendance: ['Attendance', 'Daily register by class'],
-      attreports: ['Attendance reports', 'Daily records by date, class and status'],
       rfid: ['RFID cards', 'Readers, today’s taps and card registry'],
       assignments: ['Assignments', 'Create, edit and delete homework'],
       completion: ['Completion', 'Who has finished each assignment'],
@@ -726,7 +623,6 @@
       const changed = activeTeacherView !== name;
       activeTeacherView = name;
       if (!teacherSignedIn) return;
-      window.NexoraDayAttendance?.show(name);
       if (name === 'assignments' && changed) loadTeacherAssignmentManager();
       if (name === 'completion') loadAssignmentOverview();
       if (name === 'overview') redrawTeacherCharts();
@@ -773,7 +669,6 @@
       populateTeacherRosterFilter();
       window.NexoraRfidAdmin?.studentsChanged(allStudents);
       window.NexoraEnroll?.studentsChanged(allStudents);
-      window.NexoraDayAttendance?.studentsChanged(allStudents);
       if (allStudents.length === 0) {
         container.innerHTML = '<p class="empty">No students yet. Add the first one with the form on the right.</p>';
         return;
@@ -1159,20 +1054,14 @@
         return;
       }
       const codes = students.map(student => student.student_code);
-      // select('*') works both before and after the RFID v2 / two-stage migrations add columns.
-      const [{ data: records, error }, settingsResult] = await Promise.all([
-        nexoraClient.from('attendance_records').select('*').eq('attendance_date', date).in('student_code', codes),
-        nexoraClient.from('attendance_settings').select('*').maybeSingle()
-      ]);
+      // select('*') works both before and after the RFID v2 migration adds columns.
+      const { data: records, error } = await nexoraClient.from('attendance_records')
+        .select('*').eq('attendance_date', date).in('student_code', codes);
       if (error) {
         roster.textContent = 'Could not load attendance. ' + error.message;
         saveButton.style.display = 'none';
         return;
       }
-      // Full Day / Half Day choices only once the database has two-stage attendance.
-      const settings = settingsResult.data || null;
-      attendanceTwoStage = Boolean(settings && 'two_stage_enabled' in settings);
-      const closed = NexoraAttendance.windowClosed(date, settings?.afternoon_end);
       const existing = new Map((records || []).map(record => [record.student_code, record]));
       const counts = { rfid: 0, teacher: 0, unmarked: 0, late: 0 };
       roster.innerHTML = '';
@@ -1201,26 +1090,20 @@
         select.className = 'input-field attendance-status-select';
         select.setAttribute('aria-label', 'Attendance for ' + student.student_name);
         select.dataset.studentCode = student.student_code;
-        const originalValue = attendanceChoice(record);
-        select.dataset.original = originalValue;
-        const choices = [];
-        if (!record) choices.push(['', 'Not marked']);
-        if (attendanceTwoStage) {
-          choices.push(['Present:full_day', NexoraAttendance.DAY_LABELS.full_day], ['Present:half_day', NexoraAttendance.DAY_LABELS.half_day]);
-          // Kept only while a record is in that state; a teacher does not choose them.
-          if (originalValue === 'Present:pending') choices.push([originalValue, NexoraAttendance.dayLabel(record, closed)]);
-          if (originalValue === 'Present') choices.push(['Present', 'Present']);
-        } else {
-          choices.push(['Present', 'Present']);
+        select.dataset.original = record?.status || '';
+        if (!record) {
+          const blank = document.createElement('option');
+          blank.value = '';
+          blank.textContent = 'Not marked';
+          select.appendChild(blank);
         }
-        choices.push(['Absent', 'Absent'], ['Leave', 'Leave']);
-        choices.forEach(([value, label]) => {
+        ['Present','Absent','Leave'].forEach(status => {
           const option = document.createElement('option');
-          option.value = value;
-          option.textContent = label;
+          option.value = status;
+          option.textContent = status;
           select.appendChild(option);
         });
-        select.value = originalValue;
+        select.value = record?.status || '';
         select.addEventListener('change', updateAttendanceSaveState);
         actions.appendChild(select);
 
@@ -1251,7 +1134,7 @@
       if (counts.unmarked) {
         const bulk = document.createElement('span');
         bulk.className = 'row-side';
-        [['Absent', 'Mark rest Absent'], [attendanceTwoStage ? 'Present:full_day' : 'Present', 'Mark rest Present']].forEach(([status, label]) => {
+        [['Absent', 'Mark rest Absent'], ['Present', 'Mark rest Present']].forEach(([status, label]) => {
           const button = document.createElement('button');
           button.type = 'button';
           button.className = 'btn btn-sm';
@@ -1268,15 +1151,6 @@
         message.dataset.tone = 'success';
         message.textContent = statusMessage;
       }
-    }
-
-    // Register choices: 'Present:full_day', 'Present:half_day', 'Present:pending',
-    // 'Present' (a record from before two-stage attendance), 'Absent', 'Leave'.
-    let attendanceTwoStage = false;
-    function attendanceChoice(record) {
-      if (!record) return '';
-      if (attendanceTwoStage && record.status === 'Present' && record.day_status) return 'Present:' + record.day_status;
-      return record.status;
     }
 
     function changedAttendanceSelects() {
@@ -1337,13 +1211,11 @@
       button.disabled = true;
       button.textContent = 'Saving…';
       // Only changed rows are sent, so RFID tap records that were not touched keep their tap time.
-      const records = changed.map(select => {
-        const [status, dayStatus] = select.value.split(':');
-        const record = { student_code: select.dataset.studentCode, attendance_date: date, status };
-        // The database clears day_status for Absent / Leave and treats a plain Present as a full day.
-        if (attendanceTwoStage) record.day_status = dayStatus || null;
-        return record;
-      });
+      const records = changed.map(select => ({
+        student_code: select.dataset.studentCode,
+        attendance_date: date,
+        status: select.value
+      }));
       const { error } = await nexoraClient.from('attendance_records')
         .upsert(records, { onConflict: 'student_code,attendance_date' });
       if (error) {

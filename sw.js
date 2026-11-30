@@ -1,4 +1,4 @@
-const CACHE_NAME = 'NEXORA-Pwa-v42';
+const CACHE_NAME = 'NEXORA-Pwa-v43';
 
 // Keep this list limited to files that should be available offline.
 // Each file is cached independently so one missing/renamed optional page
@@ -24,7 +24,6 @@ const ASSETS_TO_CACHE = [
   './attendance-utils.js',
   './teacher-rfid.js',
   './teacher-enroll.js',
-  './teacher-day-attendance.js',
   './pwa-installer.js',
   './portal-switcher.js',
   './back-navigation.js',
