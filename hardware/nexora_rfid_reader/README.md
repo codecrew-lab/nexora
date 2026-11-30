@@ -60,15 +60,23 @@ device secret lets anyone mark attendance.
 
 | Screen | Sound | Meaning |
 | --- | --- | --- |
-| `PRESENT MARKED` + name | two rising beeps | Marked present |
-| `PRESENT - LATE` + name | high then low beep | Marked present, after the late cut-off |
-| `ALREADY MARKED` + name | one long beep | Already recorded today (shows the status if a teacher set Absent/Leave) |
+| `PRESENT MARKED` + name + `Tap again 13:00-13:10` | two rising beeps | Morning tap: Half Day Present – Pending until the afternoon check |
+| `PRESENT - LATE` + name | high then low beep | Morning tap after the late cut-off |
+| `FULL DAY PRESENT` + name | two rising beeps | Afternoon tap inside the window: Full Day Present |
+| `HALF DAY PRESENT` + `Tapped after deadline` | one long beep | Afternoon tap after the window: stays Half Day Present |
+| `NOT RECORDED` + `No morning tap today` / `Outside school hours` | falling tones | Nothing was recorded (no morning tap, or a tap outside every window) |
+| `ALREADY MARKED` + name | one long beep | Already recorded (shows Full day / Half day, or the status if a teacher set Absent/Leave) |
 | `UNKNOWN CARD` + UID | three low beeps | Card is not registered. A teacher can assign it in the portal |
 | `SAVED OFFLINE` | two short beeps | No connection. The tap is stored and synced automatically |
 | `DEVICE REJECTED` | falling tones | `DEVICE_SECRET` doesn't match the server's `PULSE_RFID_DEVICE_SECRET` |
 | `RFID READER ERROR` | falling tones at boot | The ESP32 can't talk to the RC522. Check the wiring |
 
 `Q5` in the top bar means 5 taps are waiting to sync.
+
+The morning / afternoon screens need firmware 2.1.0. A 2.0.0 reader keeps working
+with the two-stage server: morning and afternoon taps both show `PRESENT MARKED`,
+and a tap that is not recorded shows `SERVER ERROR` with the reason (for example
+`No morning tap today`). Re-flash when convenient.
 
 ## Enclosure
 

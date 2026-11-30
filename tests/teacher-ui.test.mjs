@@ -1,4 +1,4 @@
-// Teacher portal UI tests: runs teacher-rfid.js and the attendance register from
+// Teacher portal UI tests: runs teacher-rfid.js, teacher-day-attendance.js and the attendance register from
 // teacher.html in jsdom against an in-memory stand-in for the API client that enforces the
 // same unique constraints as Postgres.
 //   cd tests && npm install && npm run test:ui
@@ -26,6 +26,7 @@ function makeClient(tables, log, { failTables = new Set() } = {}) {
     eq(c, v) { this.filters.push(r => r[c] === v); return this; }
     in(c, vs) { this.filters.push(r => vs.includes(r[c])); return this; }
     gte(c, v) { this.filters.push(r => r[c] >= v); return this; }
+    lte(c, v) { this.filters.push(r => r[c] <= v); return this; }
     order() { return this; }
     limit() { return this; }
     maybeSingle() { this.single = true; return this; }
@@ -330,6 +331,107 @@ console.log('Add user form');
   doc.getElementById('rfidRegisterForm').dispatchEvent(new window.Event('submit', { cancelable: true }));
   await tick(); await tick();
   check('registering it updates the roster badge', badge(3) === 'Card 11223344' && text(doc.querySelector('[data-map-card="3"]')) === 'Change card', badge(3));
+}
+
+console.log('Two-stage: register, day status and reports');
+{
+  const { window, doc, tables, log } = setup();
+  window.eval(fs.readFileSync(`${repo}/teacher-day-attendance.js`, 'utf8'));
+  // A future date: its afternoon window is still open whatever time the suite runs.
+  const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(Date.now() + 86400000));
+  const at = time => new Date(`${day}T${time}:00+05:30`).toISOString();
+  tables.attendance_settings[0] = { id: true, late_after: '09:30:00', two_stage_enabled: true, morning_start: '07:00:00', morning_end: '12:30:00',
+    afternoon_start: '13:00:00', afternoon_end: '13:10:00', absent_at: '13:15:00', school_days: [1, 2, 3, 4, 5] };
+  tables.students.push({ id: 4, student_name: '=Rohan Das', class_name: 'Class 9', student_code: 'C9-001' }, { id: 5, student_name: 'Dev Patel', class_name: 'Class 9', student_code: 'C9-002' });
+  tables.attendance_records = [
+    { id: 60, student_code: 'C8-001', attendance_date: day, status: 'Present', source: 'rfid', marked_by: null, created_at: at('09:00'), scanned_at: at('09:00'), afternoon_scanned_at: at('13:05'), is_late: false, day_status: 'full_day' },
+    { id: 61, student_code: 'C8-002', attendance_date: day, status: 'Present', source: 'rfid', marked_by: null, created_at: at('09:00'), scanned_at: at('09:00'), afternoon_scanned_at: at('13:11'), is_late: false, day_status: 'half_day' },
+    { id: 62, student_code: 'C8-003', attendance_date: day, status: 'Present', source: 'rfid', marked_by: null, created_at: at('09:00'), scanned_at: at('09:00'), is_late: false, day_status: 'pending' },
+    { id: 63, student_code: 'C9-001', attendance_date: day, status: 'Absent', source: 'auto', marked_by: null, created_at: at('13:15'), is_late: false, day_status: null },
+  ];
+
+  window.NexoraDayAttendance.studentsChanged(tables.students);
+  doc.getElementById('dayStatusDate').value = day;
+  window.NexoraDayAttendance.show('daystatus');
+  await tick(); await tick();
+  const kpi = id => doc.getElementById(id).textContent;
+  check('live counts: 1 full, 1 half, 1 pending, 1 absent', kpi('dayKpiFull') === '1' && kpi('dayKpiHalf') === '1' && kpi('dayKpiPending') === '1' && kpi('dayKpiAbsent') === '1',
+    [kpi('dayKpiFull'), kpi('dayKpiHalf'), kpi('dayKpiPending'), kpi('dayKpiAbsent')]);
+  check('student without a tap is "not tapped yet" before the cut-off', /1 not tapped yet/.test(kpi('dayKpiAbsentNote')), kpi('dayKpiAbsentNote'));
+  const list = text(doc.getElementById('dayStatusList'));
+  check('list shows the four statuses and both tap times', list.includes('Half Day Present – Pending') && list.includes('Full Day Present') &&
+    list.includes('Half Day Present') && /Morning 0?9:00 am · Afternoon 0?1:05 pm/i.test(list) && list.includes('Not tapped yet'), list);
+  check('settings form filled from the database', doc.getElementById('daySetAfternoonStart').value === '13:00' && doc.getElementById('daySetAfternoonEnd').value === '13:10' &&
+    doc.getElementById('daySetTwoStage').checked && doc.querySelector('input[name="daySetSchoolDay"][value="6"]').checked === false);
+
+  // The pending student taps at 13:05: the next refresh shows Full Day.
+  Object.assign(tables.attendance_records[2], { day_status: 'full_day', afternoon_scanned_at: at('13:05') });
+  doc.getElementById('dayStatusRefresh').click();
+  await tick(); await tick();
+  check('after the afternoon tap: 2 full, 0 pending', kpi('dayKpiFull') === '2' && kpi('dayKpiPending') === '0', [kpi('dayKpiFull'), kpi('dayKpiPending')]);
+  doc.getElementById('dayStatusClass').value = 'Class 9';
+  doc.getElementById('dayStatusClass').dispatchEvent(new window.Event('change'));
+  await tick(); await tick();
+  check('class filter', kpi('dayKpiFull') === '0' && kpi('dayKpiAbsent') === '1' && !text(doc.getElementById('dayStatusList')).includes('Asha'), text(doc.getElementById('dayStatusList')));
+  Object.assign(tables.attendance_records[2], { day_status: 'pending', afternoon_scanned_at: null });
+
+  doc.getElementById('daySetAfternoonEnd').value = '12:50';
+  doc.getElementById('dayStatusSettings').dispatchEvent(new window.Event('submit', { cancelable: true }));
+  await tick();
+  check('settings: a deadline before the start is refused', /deadline must be after/.test(doc.getElementById('daySettingsMessage').textContent) && tables.attendance_settings[0].afternoon_end === '13:10:00');
+  doc.getElementById('daySetAfternoonEnd').value = '13:15';
+  doc.getElementById('daySetAbsentAt').value = '13:20';
+  doc.querySelector('input[name="daySetSchoolDay"][value="6"]').checked = true;
+  doc.getElementById('dayStatusSettings').dispatchEvent(new window.Event('submit', { cancelable: true }));
+  await tick(); await tick();
+  const saved = tables.attendance_settings[0];
+  check('settings saved', saved.afternoon_end === '13:15' && saved.absent_at === '13:20' && saved.school_days.join() === '1,2,3,4,5,6' && saved.two_stage_enabled === true, saved);
+
+  console.log('  register');
+  const inline = teacherHtml.slice(teacherHtml.indexOf('    async function loadAttendanceRoster(statusMessage) {'),
+    teacherHtml.indexOf("    document.getElementById('attendanceDateInput').value = NexoraAttendance.todayIso();"));
+  window.eval(`var allStudents = ${JSON.stringify(tables.students)}; function loadStudentsRoster(){}\n${inline}\nwindow.loadAttendanceRoster = loadAttendanceRoster; window.saveClassAttendance = saveClassAttendance;`);
+  doc.getElementById('attendanceDateInput').value = day;
+  doc.getElementById('attendanceClassSelect').innerHTML = '<option value="Class 8">Class 8</option>';
+  doc.getElementById('saveClassAttendance').addEventListener('click', () => window.saveClassAttendance());
+  await window.loadAttendanceRoster();
+  const pick = code => [...doc.querySelectorAll('.attendance-status-select')].find(s => s.dataset.studentCode === code);
+  check('register offers Full Day / Half Day', [...pick('C8-002').options].map(o => o.textContent).join('|') === 'Full Day Present|Half Day Present|Absent|Leave', [...pick('C8-002').options].map(o => o.textContent));
+  check('register shows current day status', pick('C8-001').value === 'Present:full_day' && pick('C8-002').value === 'Present:half_day' && pick('C8-003').value === 'Present:pending');
+  check('pending row keeps a pending choice', [...pick('C8-003').options].some(o => o.textContent === 'Half Day Present – Pending'));
+  pick('C8-002').value = 'Present:full_day';
+  pick('C8-002').dispatchEvent(new window.Event('change'));
+  log.length = 0;
+  doc.getElementById('saveClassAttendance').click();
+  await tick(); await tick();
+  const upsert = log.find(l => l.op === 'upsert');
+  check('teacher upgrade to Full Day is saved with day_status', upsert?.payload.length === 1 && upsert.payload[0].status === 'Present' && upsert.payload[0].day_status === 'full_day', upsert?.payload);
+
+  console.log('  reports');
+  doc.getElementById('reportFrom').value = day;
+  doc.getElementById('reportTo').value = day;
+  window.NexoraDayAttendance.show('attreports');
+  await tick(); await tick();
+  const rows = [...doc.querySelectorAll('#reportTableBody tr')].map(tr => [...tr.cells].map(td => td.textContent.trim()));
+  check('report lists every record with name, ID, both taps and final status', rows.length === 4 &&
+    rows.some(r => r[1] === 'Asha Rao' && r[2] === 'C8-001' && /9:00/.test(r[4]) && /1:05/.test(r[5]) && r[6] === 'Full Day Present') &&
+    rows.some(r => r[2] === 'C9-001' && r[6] === 'Absent' && r[7] === 'Automatic'), rows);
+  doc.getElementById('reportStatus').value = 'pending';
+  doc.getElementById('reportForm').dispatchEvent(new window.Event('submit', { cancelable: true }));
+  await tick(); await tick();
+  check('status filter', doc.querySelectorAll('#reportTableBody tr').length === 1 && text(doc.getElementById('reportTableBody')).includes('Meera Iyer'));
+  doc.getElementById('reportStatus').value = '';
+  doc.getElementById('reportForm').dispatchEvent(new window.Event('submit', { cancelable: true }));
+  await tick(); await tick();
+  let blob = null;
+  window.URL.createObjectURL = value => { blob = value; return 'blob:report'; };
+  window.URL.revokeObjectURL = () => {};
+  window.HTMLAnchorElement.prototype.click = function () { this.dataset.clicked = '1'; };
+  doc.getElementById('reportExport').click();
+  const csv = blob ? await new Promise(resolve => { const reader = new window.FileReader(); reader.onload = () => resolve(reader.result); reader.readAsText(blob); }) : '';
+  check('CSV export has the header and every row', csv.includes('Date,Student name,Student ID,Class,Morning tap,Afternoon tap,Final status,Recorded by') && csv.trim().split(/\r\n/).length === 5, csv);
+  check('CSV neutralises spreadsheet formulas', csv.includes(",'=Rohan Das,") && !csv.includes(',=Rohan'), csv);
+  window.close();
 }
 
 console.log(failures ? `\n${failures} FAILED` : '\nUI PASSED');

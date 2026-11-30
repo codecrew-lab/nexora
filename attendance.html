@@ -90,7 +90,7 @@
       if (!total) { say(emptyText || 'No attendance has been recorded yet.'); return; }
       attHistoryList.replaceChildren();
       rows.forEach(item => {
-        const tone = item.status === 'Present' ? 'ok' : item.status === 'Absent' ? 'bad' : 'warn';
+        const tone = NexoraAttendance.dayTone(item);
         const row = document.createElement('div');
         row.className = 'att-history-item';
         const date = document.createElement('span');
@@ -99,7 +99,7 @@
         const status = document.createElement('span');
         const pill = document.createElement('span');
         pill.className = 'badge tone-' + tone;
-        pill.textContent = item.status;
+        pill.textContent = NexoraAttendance.dayLabel(item);
         status.append(pill);
         const timing = document.createElement('span');
         timing.className = 'att-time';

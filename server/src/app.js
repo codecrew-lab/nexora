@@ -226,7 +226,8 @@ export function createApp({ db, config, log = console, push = null }) {
         if (students.length !== 1) return null;
         const student = students[0];
         const attendance = await jsonRows(query,
-          `select attendance_date, status, created_at, marked_by, source, scanned_at, is_late
+          `select attendance_date, status, created_at, marked_by, source, scanned_at, is_late,
+                  day_status, afternoon_scanned_at
            from public.attendance_records where student_code = $1
            order by attendance_date desc limit 365`, [code]);
         const assignments = await jsonRows(query,

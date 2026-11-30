@@ -51,6 +51,9 @@ jobs:
       - name: RFID endpoint end-to-end test
         working-directory: tests
         run: npm run test:e2e
+      - name: Two-stage attendance tests (Full Day / Half Day)
+        working-directory: tests
+        run: npm run test:two-stage
 
   firmware:
     name: RFID reader firmware

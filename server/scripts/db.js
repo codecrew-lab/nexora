@@ -66,7 +66,7 @@ const TABLES = [
   'push_subscriptions', 'push_outbox',
 ];
 const FUNCTIONS = [
-  'is_auraway_teacher', 'record_rfid_scan', 'rfid_device_heartbeat',
+  'is_auraway_teacher', 'record_rfid_scan', 'record_rfid_scan_at', 'finalize_attendance', 'rfid_device_heartbeat',
   'pulse_get_my_siblings', 'pulse_request_sibling_link', 'pulse_approve_sibling_link_request', 'pulse_is_linked_sibling_code',
   'pulse_begin_daily_quiz', 'pulse_submit_daily_quiz',
   'pulse_teacher_list_quiz_questions', 'pulse_teacher_save_quiz_question', 'pulse_teacher_set_quiz_question_active',
