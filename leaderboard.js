@@ -30,7 +30,7 @@
     return { ok: true, enabled: data?.enabled !== false, month: data?.month, through: data?.through, rows: data?.rows || [] };
   }
 
-  // rows: from load(). options.details shows Full / Half / Late (teachers);
+  // rows: from load(). options.details shows Present / Late counts (teachers);
   // options.limit shows the top N plus the student's own row if it is lower.
   function render(container, rows, options = {}) {
     container.replaceChildren();
@@ -57,7 +57,7 @@
       const meta = document.createElement('span');
       meta.className = 'row-meta';
       meta.textContent = row.class_name + (options.details
-        ? ' · ' + row.full_days + ' full · ' + row.half_days + ' half · ' + row.late_days + ' late'
+        ? ' · ' + row.present_days + ' present · ' + row.late_days + ' late'
         : '');
       main.append(name, meta);
       const points = document.createElement('span');

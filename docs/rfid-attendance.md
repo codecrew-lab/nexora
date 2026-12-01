@@ -31,8 +31,8 @@ Teachers, students and parents then read the same `attendance_records` rows:
 | Portal | Where | What they see |
 | --- | --- | --- |
 | Teacher | `teacher.html` → **Add User & Map RFID Card** (`teacher-enroll.js`) | New student, login and card in one step |
-| Teacher | `teacher.html` → **RFID Attendance** (`teacher-rfid.js`) | Live taps, reader status, unknown cards to assign, card registry, late cut-off, Full Day tap time |
-| Teacher | `teacher.html` → **Class Attendance Manager** | Register per class/date. RFID taps are pre-filled; teacher marks the rest. RFID rows show Full Day / Half Day |
+| Teacher | `teacher.html` → **RFID Attendance** (`teacher-rfid.js`) | Live taps, reader status, unknown cards to assign, card registry, late cut-off |
+| Teacher | `teacher.html` → **Class Attendance Manager** | Register per class/date. RFID taps are pre-filled; teacher marks the rest |
 | Student | `attendance.html` | Own history with tap time and On time / Late |
 | Parent | `parent.html` via the server's `parent-report` function | Child's history with tap time and On time / Late |
 
@@ -46,7 +46,7 @@ Display rules (RFID vs. manual, late) live in one place: `attendance-utils.js`.
 | `student_rfid_cards` | Card UID → student. One active card per student; a UID is unique | Teachers |
 | `rfid_scan_events` | Every tap and its result | Teachers read and delete; only the server inserts |
 | `rfid_devices` | Reader heartbeat: last seen, firmware, Wi-Fi signal, queued taps | Teachers read and delete; only the server writes |
-| `attendance_settings` | Late cut-off (default 09:30 IST) and Full Day tap window `afternoon_from`–`afternoon_to` (default 13:00–13:10 IST) | Teachers |
+| `attendance_settings` | Late cut-off time (default 09:30 IST) | Teachers |
 
 `record_rfid_scan()` and `rfid_device_heartbeat()` are not executable by the
 `anon` and `authenticated` roles that browser requests run as. Only the server's
@@ -59,28 +59,14 @@ reader endpoint calls them, so browsers cannot fake taps.
   with the existing status. A teacher's Absent or Leave is never overwritten.
 - A tap is **late** when its IST minute is after `attendance_settings.late_after`.
   Changing the cut-off affects new taps only.
-- **Full Day / Half Day** (teacher register only): an RFID Present day is Full Day
-  when the scan log has a tap inside the afternoon window (IST, both minutes
-  included), otherwise Half Day. Teachers set the window under *RFID Attendance →
-  Today*. It is worked out when the register loads, so a new window applies to
-  every date, past ones included. The window columns come from
-  `20261201120000_afternoon_tap_window.sql`; until `npm run db:migrate` has run,
-  the portal uses 13:00–13:10 and the form is disabled.
-- **Marking Full Day / Half Day by hand**: in the register a teacher picks Full
-  Day, Half Day, Absent or Leave. Full Day and Half Day save `status = Present`
-  with `attendance_records.day_part` = `full` / `half`; Absent and Leave clear it.
-  A teacher's choice wins over the taps (e.g. a student who forgot their card in
-  the afternoon can be set to Full Day). `day_part` null means automatic. Needs
-  `20261201140000_manual_half_day.sql`; before it, the register offers Present /
-  Absent / Leave.
 - **Leaderboard** (`attendance_leaderboard()`, `leaderboard.js`): each month from
-  the 1st (IST), Full Day = 1, Half Day = 0.5, teacher-marked Present = 1,
-  Absent / Leave = 0; ties go to fewer late arrivals. A Full Day needs a tap
-  before the afternoon window and one inside it. Teachers see it under
-  **Leaderboard** for any month and class, with Full / Half / Late counts.
-  Students see the current month on their Attendance page (rank, name, class,
-  score only) while *Show to students* is on (`leaderboard_for_students`).
-  Needs `20261201130000_attendance_leaderboard.sql`.
+  the 1st (IST), each Present day = 1 (RFID or teacher-marked), Absent / Leave = 0;
+  ties go to fewer late arrivals. Teachers see it under **Leaderboard** for any
+  month and class, with Present / Late counts. Students see the current month on
+  their Attendance page (rank, name, class, score only) while *Show to students*
+  is on (`leaderboard_for_students`). Needs
+  `20261201130000_attendance_leaderboard.sql` and
+  `20261201150000_remove_half_day.sql`.
 - **Offline taps** carry their original time. Future times are clamped to now;
   taps older than 7 days are rejected (`scan_too_old`).
 
