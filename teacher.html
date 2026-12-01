@@ -13,6 +13,7 @@
   <script src="portal-switcher.js" defer></script>
   <script src="nexora-api.js"></script>
   <script src="attendance-utils.js"></script>
+  <script src="leaderboard.js"></script>
   <script src="teacher-rfid.js"></script>
   <script src="teacher-enroll.js"></script>
   <script src="report-card.js" defer></script>
@@ -52,6 +53,11 @@
     .attendance-summary { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 0; background: var(--bg); border-bottom: 1px solid var(--line-strong); font-size: 13px; }
     .attendance-status-select { width: 150px; }
     #teacherAttendanceManager .pane-foot:has(> #saveClassAttendance[style*="none"]):has(> p:empty) { display: none; }
+
+    /* Leaderboard */
+    .leaderboard-rank { flex: 0 0 44px; font-weight: 600; color: var(--text-2); }
+    .leaderboard-score { font-weight: 600; white-space: nowrap; }
+    .leaderboard-toggle { display: flex; align-items: center; gap: 6px; font-size: 13px; align-self: center; }
 
     /* RFID */
     .rfid-big { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -129,6 +135,7 @@
         <ul class="nav-links">
           <li><a href="#students">Students <span class="nav-count" id="navStudentCount"></span></a></li>
           <li><a href="#attendance">Attendance</a></li>
+          <li><a href="#leaderboard">Leaderboard</a></li>
           <li><a href="#rfid">RFID cards</a></li>
         </ul>
         <p class="nav-label">Teaching</p>
@@ -282,6 +289,21 @@
         </div>
       </section>
 
+      <!-- Leaderboard (scores from attendance_leaderboard(), drawn by leaderboard.js) -->
+      <section class="view" data-view="leaderboard" id="teacherLeaderboard" aria-label="Leaderboard" hidden>
+        <div class="bar">
+          <label class="field"><span>Month</span><input id="leaderboardMonth" type="month"></label>
+          <label class="field"><span>Class</span><select id="leaderboardClass"><option value="">All classes</option></select></label>
+          <button type="button" class="btn btn-primary" id="leaderboardLoad">Show</button>
+          <label class="leaderboard-toggle"><input type="checkbox" id="leaderboardForStudents"> Show to students</label>
+          <p class="bar-note">Full Day = 1, Half Day = 0.5, Present marked by a teacher = 1. Ties: fewer late arrivals ranks higher. Starts again each month.</p>
+        </div>
+        <div class="pane" style="flex:1 1 auto;">
+          <div class="pane-body" id="leaderboardList"><p class="empty">Loading…</p></div>
+          <div class="pane-foot"><p id="leaderboardMessage" role="status" class="msg"></p></div>
+        </div>
+      </section>
+
       <!-- RFID (logic in teacher-rfid.js) -->
       <section class="view" data-view="rfid" id="teacherRfidSection" aria-labelledby="teacherRfidHeading" hidden>
         <div class="bar" style="align-items:center;">
@@ -300,6 +322,12 @@
                   <label class="field" style="flex:0 1 150px;"><span>Late after</span><input id="rfidLateAfter" type="time" required></label>
                   <button type="submit" class="btn">Save</button>
                 </form>
+                <form id="rfidAfternoonForm" class="form-row" style="margin-top:12px;">
+                  <label class="field" style="flex:0 1 150px;"><span>Full Day tap from</span><input id="rfidAfternoonFrom" type="time" required></label>
+                  <label class="field" style="flex:0 1 150px;"><span>to</span><input id="rfidAfternoonTo" type="time" required></label>
+                  <button type="submit" class="btn">Save</button>
+                </form>
+                <p class="note" id="rfidAfternoonNote">A second tap in this window makes a Full Day. Both minutes count.</p>
               </div>
               <div class="section">
                 <h3>Readers</h3>
@@ -598,6 +626,7 @@
       overview: ['Overview', ''],
       students: ['Students', 'Add students, set passwords and map RFID cards'],
       attendance: ['Attendance', 'Daily register by class'],
+      leaderboard: ['Leaderboard', 'Most present students this month'],
       rfid: ['RFID cards', 'Readers, today’s taps and card registry'],
       assignments: ['Assignments', 'Create, edit and delete homework'],
       completion: ['Completion', 'Who has finished each assignment'],
@@ -625,6 +654,7 @@
       if (!teacherSignedIn) return;
       if (name === 'assignments' && changed) loadTeacherAssignmentManager();
       if (name === 'completion') loadAssignmentOverview();
+      if (name === 'leaderboard') loadTeacherLeaderboard();
       if (name === 'overview') redrawTeacherCharts();
     }
     window.addEventListener('hashchange', () => showTeacherView(location.hash.slice(1)));
@@ -971,6 +1001,64 @@
       if (classes.includes(current)) select.value = current;
     }
 
+    // ----------------------------------------------------------- leaderboard
+    async function loadTeacherLeaderboard() {
+      const list = document.getElementById('leaderboardList');
+      const message = document.getElementById('leaderboardMessage');
+      const monthInput = document.getElementById('leaderboardMonth');
+      const classSelect = document.getElementById('leaderboardClass');
+      const toggle = document.getElementById('leaderboardForStudents');
+      if (!monthInput.value) monthInput.value = NexoraAttendance.todayIso().slice(0, 7);
+      const current = classSelect.value;
+      const classes = [...new Set(allStudents.map(student => student.class_name).filter(Boolean))].sort();
+      classSelect.replaceChildren(new Option('All classes', ''));
+      classes.forEach(name => classSelect.append(new Option(name, name)));
+      if (classes.includes(current)) classSelect.value = current;
+      message.textContent = '';
+      message.dataset.tone = '';
+
+      const [result, settings] = await Promise.all([
+        NexoraLeaderboard.load({ month: monthInput.value, className: classSelect.value }),
+        nexoraClient.from('attendance_settings').select('*').maybeSingle()
+      ]);
+      const hasToggle = typeof settings.data?.leaderboard_for_students === 'boolean';
+      toggle.disabled = !hasToggle;
+      toggle.checked = hasToggle && settings.data.leaderboard_for_students;
+      if (!result.ok) {
+        list.replaceChildren();
+        const note = document.createElement('p');
+        note.className = 'empty';
+        note.textContent = result.missing
+          ? 'The leaderboard is not set up on the database yet. Run npm run db:migrate on the server once.'
+          : 'Could not load the leaderboard. ' + (result.error?.message || '');
+        list.append(note);
+        return;
+      }
+      NexoraLeaderboard.render(list, result.rows, { details: true, emptyText: 'No students in this class.' });
+      message.textContent = NexoraLeaderboard.monthLabel(result.month) + (result.through ? ', up to ' + result.through : '') +
+        (toggle.checked ? ' · Students can see it' : ' · Hidden from students');
+    }
+
+    async function saveLeaderboardVisibility() {
+      const toggle = document.getElementById('leaderboardForStudents');
+      const message = document.getElementById('leaderboardMessage');
+      const { data, error } = await nexoraClient.from('attendance_settings')
+        .update({ leaderboard_for_students: toggle.checked, updated_at: new Date().toISOString(), updated_by: window.NEXORA_TEACHER_USER_ID || null })
+        .eq('id', true).select('leaderboard_for_students');
+      if (error || !data?.length) {
+        toggle.checked = !toggle.checked;
+        message.dataset.tone = 'error';
+        message.textContent = 'Could not change who sees the leaderboard. ' + (error?.message || 'Check teacher permissions.');
+        return;
+      }
+      message.dataset.tone = 'success';
+      message.textContent = toggle.checked ? 'Students can now see the leaderboard.' : 'The leaderboard is now hidden from students.';
+    }
+
+    document.getElementById('leaderboardLoad').addEventListener('click', () => loadTeacherLeaderboard());
+    ['leaderboardMonth', 'leaderboardClass'].forEach(id => document.getElementById(id).addEventListener('change', () => loadTeacherLeaderboard()));
+    document.getElementById('leaderboardForStudents').addEventListener('change', saveLeaderboardVisibility);
+
     function populateAssignmentTargets() {
       const select = document.getElementById('hwTarget');
       if (!select) return;
@@ -1065,12 +1153,16 @@
       const existing = new Map((records || []).map(record => [record.student_code, record]));
       // Afternoon taps come from the tap log. If it can't be read, the
       // register still works, just without Full Day / Half Day labels.
-      const { data: taps, error: tapsError } = await nexoraClient.from('rfid_scan_events')
-        .select('student_id,scanned_at').eq('attendance_date', date)
-        .in('student_id', students.map(student => student.id));
-      const fullDayIds = new Set((taps || [])
-        .filter(tap => NexoraAttendance.isAfternoonTap(tap.scanned_at))
-        .map(tap => String(tap.student_id)));
+      const [{ data: taps, error: tapsError }, { data: settings }] = await Promise.all([
+        nexoraClient.from('rfid_scan_events')
+          .select('student_id,scanned_at,result').eq('attendance_date', date)
+          .in('result', ['present_marked', 'already_marked'])
+          .in('student_id', students.map(student => student.id)),
+        nexoraClient.from('attendance_settings').select('*').maybeSingle()
+      ]);
+      // The teachers' Full Day window; 13:00-13:10 until it has been set.
+      NexoraAttendance.setAfternoonWindow(settings?.afternoon_from, settings?.afternoon_to);
+      const fullDayIds = NexoraAttendance.fullDayStudentIds(taps);
       const counts = { rfid: 0, teacher: 0, unmarked: 0, late: 0, fullDay: 0, halfDay: 0 };
       roster.innerHTML = '';
       const rows = document.createDocumentFragment();

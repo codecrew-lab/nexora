@@ -115,6 +115,78 @@ const teacherSettings = await asRole({ role: 'authenticated', email: 'teacher@au
 check('teacher can change late cut-off', teacherSettings[0]?.late_after === '09:15:00', teacherSettings);
 const studentSettings = await asRole({ role: 'authenticated', email: 'x@students.pulse.app' }, `update attendance_settings set late_after = '12:00' returning 1`);
 check('student cannot change late cut-off', studentSettings.length === 0, studentSettings);
+
+console.log('afternoon tap window');
+const afternoonMigration = fs.readFileSync(`${repo}/db/migrations/20261201120000_afternoon_tap_window.sql`, 'utf8');
+await db.exec(afternoonMigration);
+await db.exec(afternoonMigration);
+const windowDefaults = await q(`select afternoon_from::text f, afternoon_to::text t, late_after::text l from attendance_settings`);
+check('defaults 13:00-13:10, late cut-off kept, idempotent', windowDefaults.length === 1 && windowDefaults[0].f === '13:00:00' && windowDefaults[0].t === '13:10:00' && windowDefaults[0].l === '09:15:00', windowDefaults);
+const teacherWindow = await asRole({ role: 'authenticated', email: 'teacher@auraway.app' }, `update attendance_settings set afternoon_from = '14:00', afternoon_to = '14:15' returning afternoon_from::text f, afternoon_to::text t`);
+check('teacher can change the afternoon window', teacherWindow[0]?.f === '14:00:00' && teacherWindow[0]?.t === '14:15:00', teacherWindow);
+const studentWindow = await asRole({ role: 'authenticated', email: 'x@students.pulse.app' }, `update attendance_settings set afternoon_from = '08:00' returning 1`);
+check('student cannot change the afternoon window', studentWindow.length === 0, studentWindow);
+let backwardsBlocked = false;
+try { await q(`update attendance_settings set afternoon_from = '14:00', afternoon_to = '13:00'`); }
+catch (e) { backwardsBlocked = /attendance_settings_afternoon_order/.test(e.message); }
+check('end before start is rejected', backwardsBlocked);
+
+console.log('attendance leaderboard');
+const leaderboardMigration = fs.readFileSync(`${repo}/db/migrations/20261201130000_attendance_leaderboard.sql`, 'utf8');
+await db.exec(leaderboardMigration);
+await db.exec(leaderboardMigration);
+await db.exec(`
+  update attendance_settings set afternoon_from = '13:00', afternoon_to = '13:10';
+  insert into students (student_code, student_name, class_name) values ('C9-002', 'Meera Iyer', 'Class 9');
+  insert into attendance_records (student_code, attendance_date, status, marked_by, source, scanned_at, is_late) values
+    ('C8-001', '2026-10-05', 'Present', null, 'rfid', '2026-10-05 08:40:00+05:30', false),          -- morning + afternoon: full
+    ('C8-001', '2026-10-06', 'Present', null, 'rfid', '2026-10-06 08:45:00+05:30', false),          -- morning only: half
+    ('C8-002', '2026-10-05', 'Present', null, 'rfid', '2026-10-05 13:05:00+05:30', true),           -- first tap in the window: half
+    ('C8-002', '2026-10-06', 'Present', gen_random_uuid(), 'manual', null, false),                  -- teacher Present: 1
+    ('C9-002', '2026-10-05', 'Absent', gen_random_uuid(), 'manual', null, false),
+    ('C9-002', '2026-10-06', 'Leave', gen_random_uuid(), 'manual', null, false);
+  insert into rfid_scan_events (card_uid, device_id, student_id, result, attendance_date, scanned_at) values
+    ('39C38E02', 'main-gate', 1, 'present_marked', '2026-10-05', '2026-10-05 08:40:00+05:30'),
+    ('39C38E02', 'main-gate', 1, 'already_marked', '2026-10-05', '2026-10-05 13:10:59+05:30'),
+    ('39C38E02', 'main-gate', 1, 'present_marked', '2026-10-06', '2026-10-06 08:45:00+05:30'),
+    ('39C38E02', 'main-gate', 1, 'already_marked', '2026-10-06', '2026-10-06 13:11:00+05:30'),
+    ('AABBCCDD', 'main-gate', 2, 'present_marked', '2026-10-05', '2026-10-05 13:05:00+05:30');
+`);
+const teacherBoard = (await asRole({ role: 'authenticated', email: 'teacher@auraway.app' },
+  `select public.attendance_leaderboard('2026-10-15', null) b`))[0].b;
+const byCode = Object.fromEntries(teacherBoard.rows.map(r => [r.student_code, r]));
+check('teacher sees the chosen month', teacherBoard.month === '2026-10' && teacherBoard.rows.length === 3, teacherBoard);
+check('full day 1 + half day 0.5 = 1.5', Number(byCode['C8-001'].score) === 1.5 && byCode['C8-001'].full_days === 1 && byCode['C8-001'].half_days === 1, byCode['C8-001']);
+check('first tap in the window is a half day; teacher Present is 1', Number(byCode['C8-002'].score) === 1.5 && byCode['C8-002'].half_days === 1 && byCode['C8-002'].late_days === 1, byCode['C8-002']);
+check('absent and leave score 0', Number(byCode['C9-002'].score) === 0, byCode['C9-002']);
+check('tie broken by fewer late arrivals', byCode['C8-001'].rank === 1 && byCode['C8-002'].rank === 2 && byCode['C9-002'].rank === 3, teacherBoard.rows.map(r => [r.student_code, r.rank]));
+const classBoard = (await asRole({ role: 'authenticated', email: 'teacher@auraway.app' },
+  `select public.attendance_leaderboard('2026-10-01', 'Class 9') b`))[0].b;
+check('class filter', classBoard.rows.length === 1 && classBoard.rows[0].student_code === 'C9-002', classBoard.rows);
+
+const ashaUser = (await q(`insert into auth.users (email, raw_app_meta_data) values ('c8-001@students.pulse.app', '{"role":"student"}') returning id::text`))[0].id;
+await db.exec(`update students set auth_user_id = '${ashaUser}' where student_code = 'C8-001'`);
+const asha = { role: 'authenticated', sub: ashaUser, email: 'c8-001@students.pulse.app', app_metadata: { role: 'student' } };
+const studentBoard = (await asRole(asha, `select public.attendance_leaderboard('2026-10-01', null) b`))[0].b;
+const currentMonth = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit' }).format(new Date());
+check('student always gets the current month', studentBoard.month === currentMonth && studentBoard.enabled === true, studentBoard.month);
+const studentRow = studentBoard.rows.find(r => r.is_me);
+check('student sees only rank, name, class, score', studentRow && studentRow.student_name === 'Asha Rao'
+  && studentBoard.rows.every(r => Object.keys(r).sort().join() === 'class_name,is_me,rank,score,student_name'), studentBoard.rows);
+await db.exec(`update attendance_settings set leaderboard_for_students = false`);
+const hiddenBoard = (await asRole(asha, `select public.attendance_leaderboard() b`))[0].b;
+check('switched off: students get nothing', hiddenBoard.enabled === false && hiddenBoard.rows.length === 0, hiddenBoard);
+const teacherStill = (await asRole({ role: 'authenticated', email: 'teacher@auraway.app' }, `select public.attendance_leaderboard('2026-10-01') b`))[0].b;
+check('switched off: teachers still see it', teacherStill.rows.length === 3);
+let strangerBlocked = false;
+try { await asRole({ role: 'authenticated', email: 'someone@example.com' }, `select public.attendance_leaderboard() b`); }
+catch (e) { strangerBlocked = /Only teachers and students/.test(e.message); }
+check('signed-in non-student, non-teacher is refused', strangerBlocked);
+let anonBlocked = false;
+try { await db.exec(`set role anon`); await q(`select public.attendance_leaderboard() b`); }
+catch (e) { anonBlocked = /permission denied/.test(e.message); }
+finally { await db.exec(`reset role`); }
+check('anonymous callers cannot run it', anonBlocked);
 let insertBlocked = false;
 try { await asRole({ role: 'authenticated', email: 'teacher@auraway.app' }, `insert into rfid_scan_events (card_uid, device_id, result, attendance_date, scanned_at) values ('AAAAAAAA','x','present_marked',current_date, now())`); }
 catch (e) { insertBlocked = /permission denied/.test(e.message); }

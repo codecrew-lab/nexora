@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="style.css?v=20261130">
   <script src="nexora-api.js"></script>
   <script src="attendance-utils.js"></script>
+  <script src="leaderboard.js"></script>
   <script src="student-auth.js"></script>
   <script src="portal-switcher.js" defer></script>
   <style>
@@ -15,6 +16,9 @@
     .att-history-item .att-time { font-size: 12.5px; color: var(--text-2); }
     .list-head { display: grid; grid-template-columns: 130px 110px minmax(0, 1fr); gap: 12px; }
     @media (max-width: 560px) { .att-history-item, .list-head { grid-template-columns: 1fr auto; } .att-history-item .att-time { grid-column: 1 / -1; } .list-head span:last-child { display: none; } }
+    .leaderboard-rank { flex: 0 0 44px; font-weight: 600; color: var(--text-2); }
+    .leaderboard-score { font-weight: 600; white-space: nowrap; }
+    .leaderboard-me { background: var(--accent-soft); }
   </style>
 </head>
 <body class="app">
@@ -30,7 +34,7 @@
           <li><a href="classroom.html">Classroom</a></li>
           <li><a href="timetable.html">Timetable</a></li>
           <li><a href="planner.html">Study planner</a></li>
-          <li><a href="exam.html">Exams</a></li>
+          <li><a href="exam.html">Exams</a></li>
         </ul>
         <p class="nav-label">Records</p>
         <ul class="nav-links">
@@ -58,6 +62,14 @@
         <div class="kpi"><span class="kpi-label">Absent or on leave</span><span class="kpi-value" id="absentLeaveCount">0</span><span class="kpi-note">days</span></div>
         <div class="kpi"><span class="kpi-label">Late arrivals</span><span class="kpi-value" id="lateCount">0</span><span class="kpi-note">RFID taps after the cut-off</span></div>
       </div>
+
+      <section class="pane" id="leaderboardPane" aria-labelledby="leaderboardTitle" hidden>
+        <div class="pane-head"><h2 id="leaderboardTitle">Leaderboard</h2><span class="sub" id="leaderboardMonthLabel"></span></div>
+        <div class="pane-body">
+          <p class="note">Full Day = 1, Half Day = 0.5. Starts again every month.</p>
+          <div id="leaderboardList"></div>
+        </div>
+      </section>
 
       <section class="pane" style="flex:1 1 auto;" aria-labelledby="historyTitle">
         <div class="pane-head"><h2 id="historyTitle">History</h2></div>
@@ -122,8 +134,23 @@
       renderAttendance(data || []);
     }
 
-    if (window.NEXORA_CURRENT_STUDENT) loadTeacherAttendance();
-    else window.addEventListener('NEXORAStudentReady', loadTeacherAttendance, { once: true });
+    // Shown only when it loads and the teacher has it switched on.
+    async function loadLeaderboard() {
+      const pane = document.getElementById('leaderboardPane');
+      const result = await NexoraLeaderboard.load();
+      if (!result.ok || !result.enabled) { pane.hidden = true; return; }
+      document.getElementById('leaderboardMonthLabel').textContent = NexoraLeaderboard.monthLabel(result.month);
+      NexoraLeaderboard.render(document.getElementById('leaderboardList'), result.rows, { limit: 10 });
+      pane.hidden = false;
+    }
+
+    function loadStudentPage() {
+      loadTeacherAttendance();
+      loadLeaderboard();
+    }
+
+    if (window.NEXORA_CURRENT_STUDENT) loadStudentPage();
+    else window.addEventListener('NEXORAStudentReady', loadStudentPage, { once: true });
   </script>
   <script src="navigation.js" defer></script>
   <script src="back-navigation.js" defer></script>
