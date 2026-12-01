@@ -62,64 +62,7 @@
     return dateFormat.format(new Date());
   }
 
-  // Full Day / Half Day: a student who tapped in the morning and taps again
-  // inside the afternoon window (IST, both minutes included, so 13:10:59 counts
-  // for a 13:10 end) has a full day. Worked out from the tap log. Teachers set
-  // the window in attendance_settings; 13:00-13:10 until it has been loaded.
-  const afternoon = { from: '13:00', to: '13:10' };
-  const HHMM = /^([01]\d|2[0-3]):[0-5]\d/;
-
-  // Accepts 'HH:MM' or 'HH:MM:SS' (as the database returns). Ignores bad values.
-  function setAfternoonWindow(from, to) {
-    if (!HHMM.test(from || '') || !HHMM.test(to || '')) return false;
-    const start = from.slice(0, 5), end = to.slice(0, 5);
-    if (end < start) return false;
-    afternoon.from = start;
-    afternoon.to = end;
-    return true;
-  }
-
-  function afternoonWindow() {
-    return { from: afternoon.from, to: afternoon.to };
-  }
-
-  function isAfternoonTap(value) {
-    const date = toDate(value);
-    if (!date) return false;
-    const minute = clockFormat.format(date);
-    return minute >= afternoon.from && minute <= afternoon.to;
-  }
-
-  // Student ids (as strings) with a Full Day: a tap before the window AND a
-  // tap inside it. taps: [{ student_id, scanned_at }] for one date.
-  function fullDayStudentIds(taps) {
-    const morning = new Set(), inWindow = new Set();
-    (taps || []).forEach(tap => {
-      const date = toDate(tap.scanned_at);
-      if (!date || tap.student_id == null) return;
-      const id = String(tap.student_id);
-      if (clockFormat.format(date) < afternoon.from) morning.add(id);
-      else if (isAfternoonTap(date)) inWindow.add(id);
-    });
-    return new Set([...inWindow].filter(id => morning.has(id)));
-  }
-
-  // 'Full Day', 'Half Day', 'Waiting for afternoon tap', or '' when it does not
-  // apply (no record, or not Present). A teacher's choice (record.day_part,
-  // 'full' / 'half') always wins over the taps; a teacher-marked Present
-  // without one is a full day.
-  function dayLabel(record, hasAfternoonTap, attendanceDate) {
-    if (!record || record.status !== 'Present') return '';
-    if (record.day_part === 'full') return 'Full Day';
-    if (record.day_part === 'half') return 'Half Day';
-    if (!isRfid(record)) return 'Full Day';
-    if (hasAfternoonTap) return 'Full Day';
-    const windowStillOpen = attendanceDate === todayIso() && clockFormat.format(new Date()) <= afternoon.to;
-    return windowStillOpen ? 'Waiting for afternoon tap' : 'Half Day';
-  }
-
   window.NexoraAttendance = Object.freeze({
-    TIME_ZONE, isRfid, isLate, entryTime, formatTime, timeDetails, todayIso,
-    isAfternoonTap, fullDayStudentIds, dayLabel, setAfternoonWindow, afternoonWindow
+    TIME_ZONE, isRfid, isLate, entryTime, formatTime, timeDetails, todayIso
   });
 })();
