@@ -115,6 +115,21 @@ const teacherSettings = await asRole({ role: 'authenticated', email: 'teacher@au
 check('teacher can change late cut-off', teacherSettings[0]?.late_after === '09:15:00', teacherSettings);
 const studentSettings = await asRole({ role: 'authenticated', email: 'x@students.pulse.app' }, `update attendance_settings set late_after = '12:00' returning 1`);
 check('student cannot change late cut-off', studentSettings.length === 0, studentSettings);
+
+console.log('afternoon tap window');
+const afternoonMigration = fs.readFileSync(`${repo}/db/migrations/20261201120000_afternoon_tap_window.sql`, 'utf8');
+await db.exec(afternoonMigration);
+await db.exec(afternoonMigration);
+const windowDefaults = await q(`select afternoon_from::text f, afternoon_to::text t, late_after::text l from attendance_settings`);
+check('defaults 13:00-13:10, late cut-off kept, idempotent', windowDefaults.length === 1 && windowDefaults[0].f === '13:00:00' && windowDefaults[0].t === '13:10:00' && windowDefaults[0].l === '09:15:00', windowDefaults);
+const teacherWindow = await asRole({ role: 'authenticated', email: 'teacher@auraway.app' }, `update attendance_settings set afternoon_from = '14:00', afternoon_to = '14:15' returning afternoon_from::text f, afternoon_to::text t`);
+check('teacher can change the afternoon window', teacherWindow[0]?.f === '14:00:00' && teacherWindow[0]?.t === '14:15:00', teacherWindow);
+const studentWindow = await asRole({ role: 'authenticated', email: 'x@students.pulse.app' }, `update attendance_settings set afternoon_from = '08:00' returning 1`);
+check('student cannot change the afternoon window', studentWindow.length === 0, studentWindow);
+let backwardsBlocked = false;
+try { await q(`update attendance_settings set afternoon_from = '14:00', afternoon_to = '13:00'`); }
+catch (e) { backwardsBlocked = /attendance_settings_afternoon_order/.test(e.message); }
+check('end before start is rejected', backwardsBlocked);
 let insertBlocked = false;
 try { await asRole({ role: 'authenticated', email: 'teacher@auraway.app' }, `insert into rfid_scan_events (card_uid, device_id, result, attendance_date, scanned_at) values ('AAAAAAAA','x','present_marked',current_date, now())`); }
 catch (e) { insertBlocked = /permission denied/.test(e.message); }

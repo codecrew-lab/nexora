@@ -201,6 +201,38 @@ console.log('RFID panel');
   window.close();
 }
 
+console.log('Full Day time setting');
+{
+  const { window, doc, tables } = setup();
+  tables.attendance_settings[0].afternoon_from = '13:00:00';
+  tables.attendance_settings[0].afternoon_to = '13:10:00';
+  window.NexoraRfidAdmin.studentsChanged(tables.students);
+  await tick();
+  check('saved window loaded into the form', doc.getElementById('rfidAfternoonFrom').value === '13:00' && doc.getElementById('rfidAfternoonTo').value === '13:10' && !doc.getElementById('rfidAfternoonFrom').disabled);
+  doc.getElementById('rfidAfternoonFrom').value = '14:00';
+  doc.getElementById('rfidAfternoonTo').value = '14:20';
+  doc.getElementById('rfidAfternoonForm').dispatchEvent(new window.Event('submit', { cancelable: true }));
+  await tick();
+  check('new window saved', tables.attendance_settings[0].afternoon_from === '14:00' && tables.attendance_settings[0].afternoon_to === '14:20', tables.attendance_settings[0]);
+  check('new window used right away', window.NexoraAttendance.isAfternoonTap('2026-11-02T14:20:59+05:30') && !window.NexoraAttendance.isAfternoonTap('2026-11-02T13:05:00+05:30'));
+  doc.getElementById('rfidAfternoonFrom').value = '15:00';
+  doc.getElementById('rfidAfternoonTo').value = '14:00';
+  doc.getElementById('rfidAfternoonForm').dispatchEvent(new window.Event('submit', { cancelable: true }));
+  await tick();
+  check('end before start refused', tables.attendance_settings[0].afternoon_from === '14:00' && doc.getElementById('rfidMessage').dataset.tone === 'error', doc.getElementById('rfidMessage').textContent);
+  window.close();
+}
+
+console.log('Full Day time setting before db:migrate');
+{
+  const { window, doc, tables } = setup();
+  window.NexoraRfidAdmin.studentsChanged(tables.students);
+  await tick();
+  check('form disabled with the default shown', doc.getElementById('rfidAfternoonFrom').disabled && doc.getElementById('rfidAfternoonFrom').value === '13:00' && doc.getElementById('rfidAfternoonTo').value === '13:10');
+  check('hint says to run db:migrate', /db:migrate/.test(doc.getElementById('rfidAfternoonNote').textContent), doc.getElementById('rfidAfternoonNote').textContent);
+  window.close();
+}
+
 console.log('RFID panel before migration');
 {
   const { window, doc, tables } = setup({ failTables: new Set(['rfid_devices']) });
@@ -277,6 +309,12 @@ console.log('Full Day / Half Day');
   check('teacher-marked Present gets no label', !/Full Day|Half Day/.test(rowText('C8-003')), rowText('C8-003'));
   const roster = text(doc.getElementById('teacherAttendanceRoster'));
   check('summary counts full and half days', roster.includes('1 full day · 1 half day'), roster);
+
+  // A teacher moves the window to 13:05-13:15: the register reads it and re-labels.
+  tables.attendance_settings[0].afternoon_from = '13:05:00';
+  tables.attendance_settings[0].afternoon_to = '13:15:00';
+  await window.loadAttendanceRoster();
+  check('register uses the saved window', rowText('C8-001').includes('Full Day') && rowText('C8-002').includes('Full Day'), [rowText('C8-001'), rowText('C8-002')]);
   window.close();
 }
 

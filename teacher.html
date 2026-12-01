@@ -300,6 +300,12 @@
                   <label class="field" style="flex:0 1 150px;"><span>Late after</span><input id="rfidLateAfter" type="time" required></label>
                   <button type="submit" class="btn">Save</button>
                 </form>
+                <form id="rfidAfternoonForm" class="form-row" style="margin-top:12px;">
+                  <label class="field" style="flex:0 1 150px;"><span>Full Day tap from</span><input id="rfidAfternoonFrom" type="time" required></label>
+                  <label class="field" style="flex:0 1 150px;"><span>to</span><input id="rfidAfternoonTo" type="time" required></label>
+                  <button type="submit" class="btn">Save</button>
+                </form>
+                <p class="note" id="rfidAfternoonNote">A second tap in this window makes a Full Day. Both minutes count.</p>
               </div>
               <div class="section">
                 <h3>Readers</h3>
@@ -1065,9 +1071,14 @@
       const existing = new Map((records || []).map(record => [record.student_code, record]));
       // Afternoon taps come from the tap log. If it can't be read, the
       // register still works, just without Full Day / Half Day labels.
-      const { data: taps, error: tapsError } = await nexoraClient.from('rfid_scan_events')
-        .select('student_id,scanned_at').eq('attendance_date', date)
-        .in('student_id', students.map(student => student.id));
+      const [{ data: taps, error: tapsError }, { data: settings }] = await Promise.all([
+        nexoraClient.from('rfid_scan_events')
+          .select('student_id,scanned_at').eq('attendance_date', date)
+          .in('student_id', students.map(student => student.id)),
+        nexoraClient.from('attendance_settings').select('*').maybeSingle()
+      ]);
+      // The teachers' Full Day window; 13:00-13:10 until it has been set.
+      NexoraAttendance.setAfternoonWindow(settings?.afternoon_from, settings?.afternoon_to);
       const fullDayIds = new Set((taps || [])
         .filter(tap => NexoraAttendance.isAfternoonTap(tap.scanned_at))
         .map(tap => String(tap.student_id)));

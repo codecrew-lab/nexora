@@ -98,7 +98,8 @@
         .eq('attendance_date', today).order('scanned_at', { ascending: false }).limit(500),
       nexoraClient.from('rfid_scan_events').select('card_uid,device_id,scanned_at')
         .eq('result', 'unregistered_card').gte('received_at', since).order('received_at', { ascending: false }).limit(300),
-      nexoraClient.from('attendance_settings').select('late_after').maybeSingle()
+      // '*' works before and after the afternoon window columns exist.
+      nexoraClient.from('attendance_settings').select('*').maybeSingle()
     ]);
     const error = cardsResult.error || readersResult.error || scansResult.error || unknownResult.error || settingsResult.error;
     if (error) throw error;
@@ -107,7 +108,9 @@
       readers: readersResult.data || [],
       scans: scansResult.data || [],
       unknown: unknownResult.data || [],
-      lateAfter: settingsResult.data?.late_after || null
+      lateAfter: settingsResult.data?.late_after || null,
+      afternoonFrom: settingsResult.data?.afternoon_from || null,
+      afternoonTo: settingsResult.data?.afternoon_to || null
     };
   }
 
@@ -125,6 +128,7 @@
       studentOptions($('rfidRegisterStudent'), 'Choose student');
       const lateInput = $('rfidLateAfter');
       if (data.lateAfter && document.activeElement !== lateInput) lateInput.value = data.lateAfter.slice(0, 5);
+      showAfternoonWindow(data.afternoonFrom, data.afternoonTo);
       $('rfidUpdatedAt').textContent = 'Updated ' + NexoraAttendance.formatTime(new Date());
       window.dispatchEvent(new CustomEvent('nexora:rfid-updated'));
       return true;
@@ -338,6 +342,36 @@
     setMessage('Taps after ' + value + ' are now marked Late. Earlier records are unchanged.', 'success');
   }
 
+  // Afternoon (Full Day) window. Before the database has the columns the form
+  // is disabled and the portal keeps using 13:00-13:10.
+  function showAfternoonWindow(from, to) {
+    const fromInput = $('rfidAfternoonFrom'), toInput = $('rfidAfternoonTo');
+    const ready = Boolean(from && to);
+    $('rfidAfternoonForm').querySelectorAll('input, button').forEach(el => { el.disabled = !ready; });
+    if (ready) {
+      NexoraAttendance.setAfternoonWindow(from, to);
+      $('rfidAfternoonNote').textContent = 'A second tap in this window makes a Full Day. Both minutes count.';
+    } else {
+      $('rfidAfternoonNote').textContent = 'Using 13:00 to 13:10. To change it, run npm run db:migrate on the server\'s database once.';
+    }
+    const current = NexoraAttendance.afternoonWindow();
+    if (document.activeElement !== fromInput) fromInput.value = current.from;
+    if (document.activeElement !== toInput) toInput.value = current.to;
+  }
+
+  async function saveAfternoonWindow(event) {
+    event.preventDefault();
+    const from = $('rfidAfternoonFrom').value, to = $('rfidAfternoonTo').value;
+    if (!/^\d{2}:\d{2}$/.test(from) || !/^\d{2}:\d{2}$/.test(to)) return setMessage('Enter times such as 13:00 and 13:10.', 'error');
+    if (to < from) return setMessage('The end time must be the same as or after the start time.', 'error');
+    const { data, error } = await nexoraClient.from('attendance_settings')
+      .update({ afternoon_from: from, afternoon_to: to, updated_at: new Date().toISOString(), updated_by: window.NEXORA_TEACHER_USER_ID || null })
+      .eq('id', true).select('afternoon_from,afternoon_to');
+    if (error || !data?.length) return setMessage('Could not save the Full Day time. ' + (error?.message || 'Check teacher permissions.'), 'error');
+    NexoraAttendance.setAfternoonWindow(from, to);
+    setMessage('A second tap from ' + from + ' to ' + to + ' now makes a Full Day. The register uses this time for every date.', 'success');
+  }
+
   // ---------------------------------------------------------------------------
   // Lifecycle
   // ---------------------------------------------------------------------------
@@ -383,6 +417,7 @@
     });
     $('rfidCardSearch').addEventListener('input', renderCards);
     $('rfidLateForm').addEventListener('submit', saveLateAfter);
+    $('rfidAfternoonForm').addEventListener('submit', saveAfternoonWindow);
     const registerButton = $('rfidRegisterButton');
     registerButton.dataset.label = registerButton.textContent;
     $('rfidRegisterForm').addEventListener('submit', event => {

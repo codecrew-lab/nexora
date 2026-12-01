@@ -7,7 +7,7 @@
   if ('serviceWorker' in navigator && !insideAndroidApp) {
     window.addEventListener('load', async () => {
       try {
-        const registration = await navigator.serviceWorker.register('./sw.js?v=44', {
+        const registration = await navigator.serviceWorker.register('./sw.js?v=45', {
           updateViaCache: 'none'
         });
 
