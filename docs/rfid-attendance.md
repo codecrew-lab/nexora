@@ -66,6 +66,13 @@ reader endpoint calls them, so browsers cannot fake taps.
   every date, past ones included. The window columns come from
   `20261201120000_afternoon_tap_window.sql`; until `npm run db:migrate` has run,
   the portal uses 13:00–13:10 and the form is disabled.
+- **Marking Full Day / Half Day by hand**: in the register a teacher picks Full
+  Day, Half Day, Absent or Leave. Full Day and Half Day save `status = Present`
+  with `attendance_records.day_part` = `full` / `half`; Absent and Leave clear it.
+  A teacher's choice wins over the taps (e.g. a student who forgot their card in
+  the afternoon can be set to Full Day). `day_part` null means automatic. Needs
+  `20261201140000_manual_half_day.sql`; before it, the register offers Present /
+  Absent / Leave.
 - **Leaderboard** (`attendance_leaderboard()`, `leaderboard.js`): each month from
   the 1st (IST), Full Day = 1, Half Day = 0.5, teacher-marked Present = 1,
   Absent / Leave = 0; ties go to fewer late arrivals. A Full Day needs a tap

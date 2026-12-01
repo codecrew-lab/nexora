@@ -187,6 +187,32 @@ try { await db.exec(`set role anon`); await q(`select public.attendance_leaderbo
 catch (e) { anonBlocked = /permission denied/.test(e.message); }
 finally { await db.exec(`reset role`); }
 check('anonymous callers cannot run it', anonBlocked);
+
+console.log('manual Full Day / Half Day');
+const manualMigration = fs.readFileSync(`${repo}/db/migrations/20261201140000_manual_half_day.sql`, 'utf8');
+await db.exec(manualMigration);
+await db.exec(manualMigration);
+const untouched = (await asRole({ role: 'authenticated', email: 'teacher@auraway.app' }, `select public.attendance_leaderboard('2026-10-01') b`))[0].b;
+check('existing days unchanged until a teacher sets one', untouched.rows.find(r => r.student_code === 'C8-001').score == 1.5 && untouched.rows.find(r => r.student_code === 'C8-002').score == 1.5, untouched.rows);
+// Teacher: Asha's half day (no afternoon tap) -> Full Day; Vikram's teacher Present -> Half Day.
+const teacherSet = await asRole({ role: 'authenticated', email: 'teacher@auraway.app' }, `
+  update attendance_records set day_part = case student_code when 'C8-001' then 'full' else 'half' end
+  where attendance_date = '2026-10-06' and student_code in ('C8-001', 'C8-002') returning student_code`);
+check('teacher can set day_part', teacherSet.length === 2, teacherSet);
+const manualBoard = (await asRole({ role: 'authenticated', email: 'teacher@auraway.app' }, `select public.attendance_leaderboard('2026-10-01') b`))[0].b;
+const manualBy = Object.fromEntries(manualBoard.rows.map(r => [r.student_code, r]));
+check('teacher Full Day counts 1 over the taps', Number(manualBy['C8-001'].score) === 2 && manualBy['C8-001'].full_days === 2 && manualBy['C8-001'].half_days === 0, manualBy['C8-001']);
+check('teacher Half Day counts 0.5', Number(manualBy['C8-002'].score) === 1 && manualBy['C8-002'].half_days === 2, manualBy['C8-002']);
+check('ranks follow the new scores', manualBy['C8-001'].rank === 1 && manualBy['C8-002'].rank === 2, manualBoard.rows.map(r => [r.student_code, r.rank]));
+let badPart = false;
+try { await q(`update attendance_records set day_part = 'quarter' where student_code = 'C8-001'`); }
+catch (e) { badPart = /attendance_records_day_part_check/.test(e.message); }
+check('only full or half is accepted', badPart);
+await q(`update attendance_records set status = 'Absent' where student_code = 'C8-002' and attendance_date = '2026-10-06'`);
+const absentBoard = (await asRole({ role: 'authenticated', email: 'teacher@auraway.app' }, `select public.attendance_leaderboard('2026-10-01') b`))[0].b;
+check('a leftover day_part on an Absent day scores 0', Number(absentBoard.rows.find(r => r.student_code === 'C8-002').score) === 0.5, absentBoard.rows.find(r => r.student_code === 'C8-002'));
+const studentSet = await asRole(asha, `update attendance_records set day_part = 'full' where student_code = 'C8-001' returning 1`);
+check('students cannot set day_part', studentSet.length === 0, studentSet);
 let insertBlocked = false;
 try { await asRole({ role: 'authenticated', email: 'teacher@auraway.app' }, `insert into rfid_scan_events (card_uid, device_id, result, attendance_date, scanned_at) values ('AAAAAAAA','x','present_marked',current_date, now())`); }
 catch (e) { insertBlocked = /permission denied/.test(e.message); }
