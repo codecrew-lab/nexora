@@ -246,6 +246,56 @@ console.log('Attendance register');
   window.close();
 }
 
+console.log('Full Day / Half Day');
+{
+  const { window, doc, tables } = setup();
+  // A past day with fixed IST times, so the result never depends on the clock.
+  const day = '2026-11-02';
+  const ist = hhmmss => `${day}T${hhmmss}+05:30`;
+  tables.attendance_records = [
+    { id: 60, student_code: 'C8-001', attendance_date: day, status: 'Present', source: 'rfid', marked_by: null, scanned_at: ist('08:40:00'), is_late: false },
+    { id: 61, student_code: 'C8-002', attendance_date: day, status: 'Present', source: 'rfid', marked_by: null, scanned_at: ist('08:50:00'), is_late: false },
+    { id: 62, student_code: 'C8-003', attendance_date: day, status: 'Present', source: 'manual', marked_by: 'teacher-uuid', created_at: ist('10:00:00') },
+  ];
+  tables.rfid_scan_events = [
+    { student_id: 1, attendance_date: day, scanned_at: ist('08:40:00') },
+    { student_id: 1, attendance_date: day, scanned_at: ist('13:10:59') }, // last second of the window: full day
+    { student_id: 2, attendance_date: day, scanned_at: ist('08:50:00') },
+    { student_id: 2, attendance_date: day, scanned_at: ist('13:11:00') }, // too late: half day
+  ];
+  const inline = teacherHtml.slice(teacherHtml.indexOf('    async function loadAttendanceRoster(statusMessage) {'),
+    teacherHtml.indexOf("    document.getElementById('attendanceDateInput').value = NexoraAttendance.todayIso();"));
+  window.eval(`var allStudents = ${JSON.stringify(tables.students)}; function loadStudentsRoster(){}\n${inline}\nwindow.loadAttendanceRoster = loadAttendanceRoster;`);
+  const classSelect = doc.getElementById('attendanceClassSelect');
+  classSelect.innerHTML = '<option value="Class 8">Class 8</option>';
+  classSelect.value = 'Class 8';
+  doc.getElementById('attendanceDateInput').value = day;
+  await window.loadAttendanceRoster();
+  const rowText = code => text([...doc.querySelectorAll('#teacherAttendanceRoster .student-row')].find(r => r.textContent.includes(code)));
+  check('afternoon tap at 13:10:59 gives Full Day', rowText('C8-001').includes('Full Day'), rowText('C8-001'));
+  check('afternoon tap at 13:11 gives Half Day', rowText('C8-002').includes('Half Day'), rowText('C8-002'));
+  check('teacher-marked Present gets no label', !/Full Day|Half Day/.test(rowText('C8-003')), rowText('C8-003'));
+  const roster = text(doc.getElementById('teacherAttendanceRoster'));
+  check('summary counts full and half days', roster.includes('1 full day · 1 half day'), roster);
+  window.close();
+}
+
+console.log('Full Day / Half Day without the tap log');
+{
+  const { window, doc, tables } = setup({ failTables: new Set(['rfid_scan_events']) });
+  const inline = teacherHtml.slice(teacherHtml.indexOf('    async function loadAttendanceRoster(statusMessage) {'),
+    teacherHtml.indexOf("    document.getElementById('attendanceDateInput').value = NexoraAttendance.todayIso();"));
+  window.eval(`var allStudents = ${JSON.stringify(tables.students)}; function loadStudentsRoster(){}\n${inline}\nwindow.loadAttendanceRoster = loadAttendanceRoster;`);
+  const classSelect = doc.getElementById('attendanceClassSelect');
+  classSelect.innerHTML = '<option value="Class 8">Class 8</option>';
+  classSelect.value = 'Class 8';
+  doc.getElementById('attendanceDateInput').value = window.NexoraAttendance.todayIso();
+  await window.loadAttendanceRoster();
+  const roster = text(doc.getElementById('teacherAttendanceRoster'));
+  check('register still loads, just without labels', roster.includes('2 tapped in') && !/Full Day|Half Day|afternoon tap/.test(roster), roster);
+  window.close();
+}
+
 console.log('Add user form');
 {
   const { window, doc, tables } = setup();

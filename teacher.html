@@ -1063,7 +1063,15 @@
         return;
       }
       const existing = new Map((records || []).map(record => [record.student_code, record]));
-      const counts = { rfid: 0, teacher: 0, unmarked: 0, late: 0 };
+      // Afternoon taps come from the tap log. If it can't be read, the
+      // register still works, just without Full Day / Half Day labels.
+      const { data: taps, error: tapsError } = await nexoraClient.from('rfid_scan_events')
+        .select('student_id,scanned_at').eq('attendance_date', date)
+        .in('student_id', students.map(student => student.id));
+      const fullDayIds = new Set((taps || [])
+        .filter(tap => NexoraAttendance.isAfternoonTap(tap.scanned_at))
+        .map(tap => String(tap.student_id)));
+      const counts = { rfid: 0, teacher: 0, unmarked: 0, late: 0, fullDay: 0, halfDay: 0 };
       roster.innerHTML = '';
       const rows = document.createDocumentFragment();
       students.forEach(student => {
@@ -1072,6 +1080,9 @@
         else if (NexoraAttendance.isRfid(record)) counts.rfid++;
         else counts.teacher++;
         if (NexoraAttendance.isLate(record)) counts.late++;
+        const dayLabel = tapsError ? '' : NexoraAttendance.dayLabel(record, fullDayIds.has(String(student.id)), date);
+        if (dayLabel === 'Full Day') counts.fullDay++;
+        if (dayLabel === 'Half Day') counts.halfDay++;
 
         const row = document.createElement('div');
         row.className = 'student-row';
@@ -1082,7 +1093,8 @@
         name.textContent = student.student_name;
         const code = document.createElement('span');
         code.className = 'row-meta';
-        code.textContent = student.student_code + ' · ' + (record ? NexoraAttendance.timeDetails(record) || 'Recorded' : 'Not marked yet');
+        code.textContent = student.student_code + ' · ' + (record ? NexoraAttendance.timeDetails(record) || 'Recorded' : 'Not marked yet') +
+          (dayLabel ? ' · ' + dayLabel : '');
         info.append(name, code);
         const actions = document.createElement('div');
         actions.className = 'row-side';
@@ -1129,7 +1141,8 @@
       summary.className = 'attendance-summary';
       const summaryText = document.createElement('span');
       summaryText.textContent = counts.rfid + ' tapped in' + (counts.late ? ' (' + counts.late + ' late)' : '') +
-        ' · ' + counts.teacher + ' marked by teacher · ' + counts.unmarked + ' not marked';
+        ' · ' + counts.teacher + ' marked by teacher · ' + counts.unmarked + ' not marked' +
+        (counts.fullDay || counts.halfDay ? ' · ' + counts.fullDay + ' full day · ' + counts.halfDay + ' half day' : '');
       summary.appendChild(summaryText);
       if (counts.unmarked) {
         const bulk = document.createElement('span');
