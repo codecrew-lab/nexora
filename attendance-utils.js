@@ -90,6 +90,20 @@
     return minute >= afternoon.from && minute <= afternoon.to;
   }
 
+  // Student ids (as strings) with a Full Day: a tap before the window AND a
+  // tap inside it. taps: [{ student_id, scanned_at }] for one date.
+  function fullDayStudentIds(taps) {
+    const morning = new Set(), inWindow = new Set();
+    (taps || []).forEach(tap => {
+      const date = toDate(tap.scanned_at);
+      if (!date || tap.student_id == null) return;
+      const id = String(tap.student_id);
+      if (clockFormat.format(date) < afternoon.from) morning.add(id);
+      else if (isAfternoonTap(date)) inWindow.add(id);
+    });
+    return new Set([...inWindow].filter(id => morning.has(id)));
+  }
+
   // 'Full Day', 'Half Day', 'Waiting for afternoon tap', or '' when it does not
   // apply (no record, not Present, or marked by a teacher).
   function dayLabel(record, hasAfternoonTap, attendanceDate) {
@@ -101,6 +115,6 @@
 
   window.NexoraAttendance = Object.freeze({
     TIME_ZONE, isRfid, isLate, entryTime, formatTime, timeDetails, todayIso,
-    isAfternoonTap, dayLabel, setAfternoonWindow, afternoonWindow
+    isAfternoonTap, fullDayStudentIds, dayLabel, setAfternoonWindow, afternoonWindow
   });
 })();

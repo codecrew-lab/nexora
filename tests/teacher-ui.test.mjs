@@ -290,11 +290,13 @@ console.log('Full Day / Half Day');
     { id: 62, student_code: 'C8-003', attendance_date: day, status: 'Present', source: 'manual', marked_by: 'teacher-uuid', created_at: ist('10:00:00') },
   ];
   tables.rfid_scan_events = [
-    { student_id: 1, attendance_date: day, scanned_at: ist('08:40:00') },
-    { student_id: 1, attendance_date: day, scanned_at: ist('13:10:59') }, // last second of the window: full day
-    { student_id: 2, attendance_date: day, scanned_at: ist('08:50:00') },
-    { student_id: 2, attendance_date: day, scanned_at: ist('13:11:00') }, // too late: half day
+    { student_id: 1, attendance_date: day, result: 'present_marked', scanned_at: ist('08:40:00') },
+    { student_id: 1, attendance_date: day, result: 'already_marked', scanned_at: ist('13:10:59') }, // last second of the window: full day
+    { student_id: 2, attendance_date: day, result: 'present_marked', scanned_at: ist('08:50:00') },
+    { student_id: 2, attendance_date: day, result: 'already_marked', scanned_at: ist('13:11:00') }, // too late: half day
   ];
+  const onlyAfternoon = window.NexoraAttendance.fullDayStudentIds([{ student_id: 9, scanned_at: ist('13:05:00') }]);
+  check('a first tap inside the window is not a full day', onlyAfternoon.size === 0, [...onlyAfternoon]);
   const inline = teacherHtml.slice(teacherHtml.indexOf('    async function loadAttendanceRoster(statusMessage) {'),
     teacherHtml.indexOf("    document.getElementById('attendanceDateInput').value = NexoraAttendance.todayIso();"));
   window.eval(`var allStudents = ${JSON.stringify(tables.students)}; function loadStudentsRoster(){}\n${inline}\nwindow.loadAttendanceRoster = loadAttendanceRoster;`);
@@ -315,6 +317,31 @@ console.log('Full Day / Half Day');
   tables.attendance_settings[0].afternoon_to = '13:15:00';
   await window.loadAttendanceRoster();
   check('register uses the saved window', rowText('C8-001').includes('Full Day') && rowText('C8-002').includes('Full Day'), [rowText('C8-001'), rowText('C8-002')]);
+  window.close();
+}
+
+console.log('Leaderboard');
+{
+  const { window, doc } = setup();
+  window.eval(fs.readFileSync(`${repo}/leaderboard.js`, 'utf8'));
+  const calls = [];
+  const rows = Array.from({ length: 12 }, (_, i) => ({ rank: i + 1, student_name: 'Student ' + (i + 1), class_name: 'Class 8', score: 12 - i - 0.5, is_me: i === 11 }));
+  window.nexoraClient.rpc = async (name, args) => { calls.push([name, args]); return { data: { enabled: true, month: '2026-12', through: '2026-12-01', rows }, error: null }; };
+  const result = await window.NexoraLeaderboard.load({ month: '2026-12', className: 'Class 8' });
+  check('calls attendance_leaderboard with month and class', calls[0][0] === 'attendance_leaderboard' && calls[0][1].p_month === '2026-12-01' && calls[0][1].p_class_name === 'Class 8', calls);
+  const box = doc.createElement('div');
+  window.NexoraLeaderboard.render(box, result.rows, { limit: 10 });
+  const items = [...box.querySelectorAll('.leaderboard-row')].map(text);
+  check('student view: top 10 plus their own row', items.length === 11 && items[10].includes('Student 12 (you)') && items[10].includes('#12'), items);
+  check('half points shown as .5', items[0].includes('11.5 days'), items[0]);
+  window.NexoraLeaderboard.render(box, [{ rank: 1, student_name: 'Asha Rao', class_name: 'Class 8', score: 1.5, full_days: 1, half_days: 1, late_days: 0 }], { details: true });
+  check('teacher view shows full / half / late', text(box).includes('1 full · 1 half · 0 late'), text(box));
+  window.NexoraLeaderboard.render(box, [{ rank: 1, student_name: 'Asha Rao', class_name: 'Class 8', score: 0 }, { rank: 1, student_name: 'Vikram Shah', class_name: 'Class 8', score: 0 }]);
+  check('first day of the month: no ranks yet', !text(box).includes('#1') && text(box).includes('Ranks appear after the first day'), text(box));
+  check('month label', window.NexoraLeaderboard.monthLabel('2026-12') === 'December 2026', window.NexoraLeaderboard.monthLabel('2026-12'));
+  window.nexoraClient.rpc = async () => ({ data: null, error: { code: 'PGRST202', message: 'Could not find the function public.attendance_leaderboard' } });
+  const missing = await window.NexoraLeaderboard.load();
+  check('before db:migrate it reports missing, not a crash', missing.ok === false && missing.missing === true, missing);
   window.close();
 }
 

@@ -66,6 +66,14 @@ reader endpoint calls them, so browsers cannot fake taps.
   every date, past ones included. The window columns come from
   `20261201120000_afternoon_tap_window.sql`; until `npm run db:migrate` has run,
   the portal uses 13:00–13:10 and the form is disabled.
+- **Leaderboard** (`attendance_leaderboard()`, `leaderboard.js`): each month from
+  the 1st (IST), Full Day = 1, Half Day = 0.5, teacher-marked Present = 1,
+  Absent / Leave = 0; ties go to fewer late arrivals. A Full Day needs a tap
+  before the afternoon window and one inside it. Teachers see it under
+  **Leaderboard** for any month and class, with Full / Half / Late counts.
+  Students see the current month on their Attendance page (rank, name, class,
+  score only) while *Show to students* is on (`leaderboard_for_students`).
+  Needs `20261201130000_attendance_leaderboard.sql`.
 - **Offline taps** carry their original time. Future times are clamped to now;
   taps older than 7 days are rejected (`scan_too_old`).
 
