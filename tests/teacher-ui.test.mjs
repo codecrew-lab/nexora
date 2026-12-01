@@ -265,13 +265,13 @@ console.log('Attendance register');
   const save = doc.getElementById('saveClassAttendance');
   check('nothing to save initially', save.disabled && save.textContent === 'No changes to save', save.textContent);
   [...doc.querySelectorAll('#teacherAttendanceRoster .attendance-summary button')].find(b => b.textContent === 'Mark rest Absent').click();
-  check('mark rest absent only touches unmarked', meera.value === 'Absent' && selects.filter(s => s.value === 'Present').length === 2);
+  check('mark rest absent only touches unmarked', meera.value === 'Absent' && selects.filter(s => s.value === 'full' || s.value === 'half').length === 2, selects.map(s => s.value));
   check('save button shows 1 change', !save.disabled && save.textContent === 'Save 1 change', save.textContent);
   log.length = 0;
   save.click();
   await tick(); await tick();
   const upserts = log.filter(l => l.op === 'upsert');
-  check('only the changed row is upserted', upserts.length === 1 && upserts[0].payload.length === 1 && upserts[0].payload[0].student_code === 'C8-003' && upserts[0].payload[0].status === 'Absent', upserts);
+  check('only the changed row is upserted', upserts.length === 1 && upserts[0].payload.length === 1 && upserts[0].payload[0].student_code === 'C8-003' && upserts[0].payload[0].status === 'Absent' && upserts[0].payload[0].day_part === null, upserts);
   check('rfid rows keep their source', tables.attendance_records.filter(r => r.source === 'rfid').length === 2);
   check('saved message survives the reload', doc.getElementById('attendanceSaveMessage').textContent === 'Saved 1 change.', doc.getElementById('attendanceSaveMessage').textContent);
   check('register reloads with no pending changes', doc.getElementById('saveClassAttendance').textContent === 'No changes to save');
@@ -305,18 +305,77 @@ console.log('Full Day / Half Day');
   classSelect.value = 'Class 8';
   doc.getElementById('attendanceDateInput').value = day;
   await window.loadAttendanceRoster();
-  const rowText = code => text([...doc.querySelectorAll('#teacherAttendanceRoster .student-row')].find(r => r.textContent.includes(code)));
-  check('afternoon tap at 13:10:59 gives Full Day', rowText('C8-001').includes('Full Day'), rowText('C8-001'));
-  check('afternoon tap at 13:11 gives Half Day', rowText('C8-002').includes('Half Day'), rowText('C8-002'));
-  check('teacher-marked Present gets no label', !/Full Day|Half Day/.test(rowText('C8-003')), rowText('C8-003'));
-  const roster = text(doc.getElementById('teacherAttendanceRoster'));
-  check('summary counts full and half days', roster.includes('1 full day · 1 half day'), roster);
+  // The label line under the name (the dropdown also contains the words Full Day / Half Day).
+  const rowText = code => text([...doc.querySelectorAll('#teacherAttendanceRoster .student-row .row-meta')].find(r => r.textContent.includes(code)));
+  const choice = code => doc.querySelector(`.attendance-status-select[data-student-code="${code}"]`).value;
+  check('afternoon tap at 13:10:59 gives Full Day', rowText('C8-001').includes('Full Day') && choice('C8-001') === 'full', [rowText('C8-001'), choice('C8-001')]);
+  check('afternoon tap at 13:11 gives Half Day', rowText('C8-002').includes('Half Day') && choice('C8-002') === 'half', [rowText('C8-002'), choice('C8-002')]);
+  check('teacher-marked Present is a Full Day', rowText('C8-003').includes('Full Day') && choice('C8-003') === 'full', [rowText('C8-003'), choice('C8-003')]);
+  const choices = [...doc.querySelector('.attendance-status-select').options].map(o => o.textContent).join(',');
+  check('register offers Full Day, Half Day, Absent, Leave', choices === 'Full Day,Half Day,Absent,Leave', choices);
+  const roster = text(doc.querySelector('#teacherAttendanceRoster .attendance-summary'));
+  check('summary counts full and half days', roster.includes('2 full day · 1 half day'), roster);
 
   // A teacher moves the window to 13:05-13:15: the register reads it and re-labels.
   tables.attendance_settings[0].afternoon_from = '13:05:00';
   tables.attendance_settings[0].afternoon_to = '13:15:00';
   await window.loadAttendanceRoster();
   check('register uses the saved window', rowText('C8-001').includes('Full Day') && rowText('C8-002').includes('Full Day'), [rowText('C8-001'), rowText('C8-002')]);
+
+  // Manual marking: the teacher sets Half Day on a tapped Full Day and on a teacher row.
+  const log = window.__log = [];
+  const realFrom = window.nexoraClient.from;
+  window.nexoraClient.from = table => { const q = realFrom(table); const up = q.upsert.bind(q); q.upsert = (p, o) => { log.push(p); return up(p, o); }; return q; };
+  doc.getElementById('saveClassAttendance').onclick = () => window.saveClassAttendance();
+  window.eval(`window.saveClassAttendance = saveClassAttendance;`);
+  const pick = (code, value) => { const s = doc.querySelector(`.attendance-status-select[data-student-code="${code}"]`); s.value = value; s.dispatchEvent(new window.Event('change')); };
+  pick('C8-001', 'half');
+  pick('C8-003', 'half');
+  await window.saveClassAttendance();
+  await tick();
+  const sent = log.flat();
+  check('Half Day saves as Present + day_part half', sent.length === 2 && sent.every(r => r.status === 'Present' && r.day_part === 'half'), sent);
+  check('a tapped row keeps its RFID source and tap time', tables.attendance_records.find(r => r.student_code === 'C8-001').source === 'rfid' && Boolean(tables.attendance_records.find(r => r.student_code === 'C8-001').scanned_at));
+  check('teacher Half Day wins over an afternoon tap', rowText('C8-001').includes('Half Day (set by teacher)') && choice('C8-001') === 'half', [rowText('C8-001'), choice('C8-001')]);
+  check('manual Half Day shows on a teacher row', rowText('C8-003').includes('Half Day') && choice('C8-003') === 'half', rowText('C8-003'));
+  pick('C8-003', 'full');
+  await window.saveClassAttendance();
+  await tick();
+  check('and back to Full Day', tables.attendance_records.find(r => r.student_code === 'C8-003').day_part === 'full' && choice('C8-003') === 'full');
+  window.close();
+}
+
+console.log('Register before the day_part migration');
+{
+  const { window, doc, tables } = setup();
+  // Stand-in for a database without attendance_records.day_part: selecting it fails.
+  const realFrom = window.nexoraClient.from;
+  window.nexoraClient.from = table => {
+    const q = realFrom(table);
+    if (table === 'attendance_records') {
+      const select = q.select.bind(q);
+      q.select = cols => (cols === 'day_part'
+        ? { limit: () => Promise.resolve({ data: null, error: { code: '42703', message: 'column "day_part" does not exist' } }) }
+        : select(cols));
+    }
+    return q;
+  };
+  const inline = teacherHtml.slice(teacherHtml.indexOf('    async function loadAttendanceRoster(statusMessage) {'),
+    teacherHtml.indexOf("    document.getElementById('attendanceDateInput').value = NexoraAttendance.todayIso();"));
+  window.eval(`var allStudents = ${JSON.stringify(tables.students)}; function loadStudentsRoster(){}\n${inline}\nwindow.loadAttendanceRoster = loadAttendanceRoster; window.saveClassAttendance = saveClassAttendance;`);
+  const classSelect = doc.getElementById('attendanceClassSelect');
+  classSelect.innerHTML = '<option value="Class 8">Class 8</option>';
+  classSelect.value = 'Class 8';
+  doc.getElementById('attendanceDateInput').value = window.NexoraAttendance.todayIso();
+  await window.loadAttendanceRoster();
+  const options = [...doc.querySelector('.attendance-status-select').options].map(o => o.textContent).join(',');
+  check('old choices: Present, Absent, Leave', options === 'Present,Absent,Leave', options);
+  const meera = doc.querySelector('.attendance-status-select[data-student-code="C8-003"]');
+  meera.value = 'Present';
+  await window.saveClassAttendance();
+  await tick();
+  const saved = tables.attendance_records.find(r => r.student_code === 'C8-003');
+  check('saves without day_part', saved && saved.status === 'Present' && !('day_part' in saved), saved);
   window.close();
 }
 
@@ -357,7 +416,9 @@ console.log('Full Day / Half Day without the tap log');
   doc.getElementById('attendanceDateInput').value = window.NexoraAttendance.todayIso();
   await window.loadAttendanceRoster();
   const roster = text(doc.getElementById('teacherAttendanceRoster'));
-  check('register still loads, just without labels', roster.includes('2 tapped in') && !/Full Day|Half Day|afternoon tap/.test(roster), roster);
+  // Only the label lines: the dropdown itself lists Full Day / Half Day.
+  const labels = [...doc.querySelectorAll('#teacherAttendanceRoster .row-meta')].map(text).join(' | ');
+  check('register still loads, just without labels', roster.includes('2 tapped in') && !/Full Day|Half Day|afternoon tap/.test(labels), labels);
   window.close();
 }
 

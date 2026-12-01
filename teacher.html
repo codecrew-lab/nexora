@@ -1153,13 +1153,17 @@
       const existing = new Map((records || []).map(record => [record.student_code, record]));
       // Afternoon taps come from the tap log. If it can't be read, the
       // register still works, just without Full Day / Half Day labels.
-      const [{ data: taps, error: tapsError }, { data: settings }] = await Promise.all([
+      const [{ data: taps, error: tapsError }, { data: settings }, { error: dayPartError }] = await Promise.all([
         nexoraClient.from('rfid_scan_events')
           .select('student_id,scanned_at,result').eq('attendance_date', date)
           .in('result', ['present_marked', 'already_marked'])
           .in('student_id', students.map(student => student.id)),
-        nexoraClient.from('attendance_settings').select('*').maybeSingle()
+        nexoraClient.from('attendance_settings').select('*').maybeSingle(),
+        // Teachers can set Full Day / Half Day once attendance_records.day_part exists.
+        nexoraClient.from('attendance_records').select('day_part').limit(1)
       ]);
+      const canSetDayPart = !dayPartError;
+      roster.dataset.dayPart = canSetDayPart ? 'yes' : 'no';
       // The teachers' Full Day window; 13:00-13:10 until it has been set.
       NexoraAttendance.setAfternoonWindow(settings?.afternoon_from, settings?.afternoon_to);
       const fullDayIds = NexoraAttendance.fullDayStudentIds(taps);
@@ -1172,7 +1176,9 @@
         else if (NexoraAttendance.isRfid(record)) counts.rfid++;
         else counts.teacher++;
         if (NexoraAttendance.isLate(record)) counts.late++;
-        const dayLabel = tapsError ? '' : NexoraAttendance.dayLabel(record, fullDayIds.has(String(student.id)), date);
+        // Without the tap log an RFID day can't be judged, unless a teacher set it.
+        const dayLabel = tapsError && NexoraAttendance.isRfid(record) && !record.day_part
+          ? '' : NexoraAttendance.dayLabel(record, fullDayIds.has(String(student.id)), date);
         if (dayLabel === 'Full Day') counts.fullDay++;
         if (dayLabel === 'Half Day') counts.halfDay++;
 
@@ -1186,7 +1192,7 @@
         const code = document.createElement('span');
         code.className = 'row-meta';
         code.textContent = student.student_code + ' · ' + (record ? NexoraAttendance.timeDetails(record) || 'Recorded' : 'Not marked yet') +
-          (dayLabel ? ' · ' + dayLabel : '');
+          (dayLabel ? ' · ' + dayLabel + (record?.day_part && NexoraAttendance.isRfid(record) ? ' (set by teacher)' : '') : '');
         info.append(name, code);
         const actions = document.createElement('div');
         actions.className = 'row-side';
@@ -1194,20 +1200,28 @@
         select.className = 'input-field attendance-status-select';
         select.setAttribute('aria-label', 'Attendance for ' + student.student_name);
         select.dataset.studentCode = student.student_code;
-        select.dataset.original = record?.status || '';
+        // With day_part the choices are Full Day / Half Day / Absent / Leave and a
+        // Present row starts on what the taps (or an earlier teacher choice) say.
+        let original = record?.status || '';
+        // No label (tap log unreadable) shows Full Day; nothing is saved unless the teacher changes it.
+        if (canSetDayPart && original === 'Present') original = !dayLabel || dayLabel === 'Full Day' ? 'full' : 'half';
+        select.dataset.original = original;
         if (!record) {
           const blank = document.createElement('option');
           blank.value = '';
           blank.textContent = 'Not marked';
           select.appendChild(blank);
         }
-        ['Present','Absent','Leave'].forEach(status => {
+        const choices = canSetDayPart
+          ? [['full', 'Full Day'], ['half', 'Half Day'], ['Absent', 'Absent'], ['Leave', 'Leave']]
+          : [['Present', 'Present'], ['Absent', 'Absent'], ['Leave', 'Leave']];
+        choices.forEach(([value, label]) => {
           const option = document.createElement('option');
-          option.value = status;
-          option.textContent = status;
+          option.value = value;
+          option.textContent = label;
           select.appendChild(option);
         });
-        select.value = record?.status || '';
+        select.value = original;
         select.addEventListener('change', updateAttendanceSaveState);
         actions.appendChild(select);
 
@@ -1271,6 +1285,7 @@
     }
 
     function markUnmarkedAttendance(status) {
+      if (status === 'Present' && document.getElementById('teacherAttendanceRoster').dataset.dayPart === 'yes') status = 'full';
       document.querySelectorAll('.attendance-status-select').forEach(select => {
         if (!select.dataset.original && !select.value) select.value = status;
       });
@@ -1316,11 +1331,14 @@
       button.disabled = true;
       button.textContent = 'Saving…';
       // Only changed rows are sent, so RFID tap records that were not touched keep their tap time.
-      const records = changed.map(select => ({
-        student_code: select.dataset.studentCode,
-        attendance_date: date,
-        status: select.value
-      }));
+      // 'full' / 'half' are Present with the teacher's day part; Absent and Leave clear it.
+      const withDayPart = document.getElementById('teacherAttendanceRoster').dataset.dayPart === 'yes';
+      const records = changed.map(select => {
+        const isDay = select.value === 'full' || select.value === 'half';
+        const record = { student_code: select.dataset.studentCode, attendance_date: date, status: isDay ? 'Present' : select.value };
+        if (withDayPart) record.day_part = isDay ? select.value : null;
+        return record;
+      });
       const { error } = await nexoraClient.from('attendance_records')
         .upsert(records, { onConflict: 'student_code,attendance_date' });
       if (error) {

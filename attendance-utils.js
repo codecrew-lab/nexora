@@ -105,9 +105,14 @@
   }
 
   // 'Full Day', 'Half Day', 'Waiting for afternoon tap', or '' when it does not
-  // apply (no record, not Present, or marked by a teacher).
+  // apply (no record, or not Present). A teacher's choice (record.day_part,
+  // 'full' / 'half') always wins over the taps; a teacher-marked Present
+  // without one is a full day.
   function dayLabel(record, hasAfternoonTap, attendanceDate) {
-    if (!isRfid(record) || record.status !== 'Present') return '';
+    if (!record || record.status !== 'Present') return '';
+    if (record.day_part === 'full') return 'Full Day';
+    if (record.day_part === 'half') return 'Half Day';
+    if (!isRfid(record)) return 'Full Day';
     if (hasAfternoonTap) return 'Full Day';
     const windowStillOpen = attendanceDate === todayIso() && clockFormat.format(new Date()) <= afternoon.to;
     return windowStillOpen ? 'Waiting for afternoon tap' : 'Half Day';
