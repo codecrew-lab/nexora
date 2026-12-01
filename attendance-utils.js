@@ -62,7 +62,30 @@
     return dateFormat.format(new Date());
   }
 
+  // Full Day / Half Day: a student who tapped in the morning and taps again
+  // between 13:00 and 13:10 IST (13:10:59 still counts) has a full day.
+  // Worked out from the tap log only; the database is not changed.
+  const AFTERNOON_FROM = '13:00';
+  const AFTERNOON_TO = '13:10';
+
+  function isAfternoonTap(value) {
+    const date = toDate(value);
+    if (!date) return false;
+    const minute = clockFormat.format(date);
+    return minute >= AFTERNOON_FROM && minute <= AFTERNOON_TO;
+  }
+
+  // 'Full Day', 'Half Day', 'Waiting for afternoon tap', or '' when it does not
+  // apply (no record, not Present, or marked by a teacher).
+  function dayLabel(record, hasAfternoonTap, attendanceDate) {
+    if (!isRfid(record) || record.status !== 'Present') return '';
+    if (hasAfternoonTap) return 'Full Day';
+    const windowStillOpen = attendanceDate === todayIso() && clockFormat.format(new Date()) <= AFTERNOON_TO;
+    return windowStillOpen ? 'Waiting for afternoon tap' : 'Half Day';
+  }
+
   window.NexoraAttendance = Object.freeze({
-    TIME_ZONE, isRfid, isLate, entryTime, formatTime, timeDetails, todayIso
+    TIME_ZONE, isRfid, isLate, entryTime, formatTime, timeDetails, todayIso,
+    isAfternoonTap, dayLabel
   });
 })();
