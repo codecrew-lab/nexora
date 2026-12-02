@@ -274,8 +274,15 @@
         renderTimetable(Array.isArray(report.timetable) ? report.timetable : []);
         renderHomework(Array.isArray(report.assignments) ? report.assignments : [], Array.isArray(report.updates) ? report.updates : []);
 
-        // Sections the school chose not to show parents (Admin Hub → Settings).
-        const hiddenParts = Array.isArray(report.hidden) ? report.hidden : [];
+        // What the school publishes for parents and which sections it shows
+        // them (Admin Hub → Settings), from the database.
+        const extras = (await nexoraClient.rpc('nexora_school_content', { p_student_code: student.student_code || code }).catch(() => ({ data: null }))).data || {};
+        if (extras.closed) {
+          errorBox.textContent = 'The school has switched off parent access by student code. Please contact the school.';
+          showReport(false);
+          return;
+        }
+        const hiddenParts = Array.isArray(extras.hidden) ? extras.hidden : Array.isArray(report.hidden) ? report.hidden : [];
         const part = (id, selector) => $(id)?.closest(selector);
         [['attendance', [part('pAttendanceHistory', '.pane'), part('pAttendance', '.kpi')]],
          ['homework', [part('pHomeworkList', '.pane'), part('pHomeworkCompleted', '.kpi'), part('pHomeworkPending', '.kpi')]],
@@ -287,9 +294,9 @@
         if (window.NEXORASchoolContent) {
           const studentCode = student.student_code || code;
           $('pSchoolNewsSection').hidden = !NEXORASchoolContent.render($('pSchoolNews'), {
-            announcements: Array.isArray(report.announcements) ? report.announcements : [],
-            resources: Array.isArray(report.resources) ? report.resources : [],
-            download: async id => (await nexoraClient.functions.invoke('resource-download', { body: { id, student_code: studentCode } })).data,
+            announcements: Array.isArray(extras.announcements) ? extras.announcements : [],
+            resources: Array.isArray(extras.resources) ? extras.resources : [],
+            download: async id => (await nexoraClient.rpc('nexora_resource_file', { p_id: id, p_student_code: studentCode })).data,
           });
         }
 

@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="style.css?v=20261202">
   <link rel="stylesheet" href="admin.css?v=20261202">
   <script src="nexora-api.js"></script>
+  <script src="vendor/bcrypt.js" defer></script>
   <script src="admin-hub.js" defer></script>
   <script src="navigation.js" defer></script>
 </head>
@@ -62,12 +63,14 @@
         <ul class="nav-links">
           <li data-perm="attendance"><a href="#attendance">Attendance &amp; RFID</a></li>
           <li data-perm="content"><a href="#content">Announcements &amp; resources</a></li>
-          <li data-perm="notifications"><a href="#notifications">Notifications</a></li>
+          <li data-perm="notifications"><a href="#notifications">Notices</a></li>
           <li data-perm="reports"><a href="#reports">Reports</a></li>
+          <li data-perm="data"><a href="#explorer">Data explorer</a></li>
         </ul>
         <p class="nav-label">System</p>
         <ul class="nav-links">
           <li data-perm="security"><a href="#admins">Administrators</a></li>
+          <li data-perm="security"><a href="#roles">Roles &amp; permissions</a></li>
           <li data-perm="security"><a href="#security">Security &amp; activity</a></li>
           <li data-perm="settings"><a href="#settings">Settings</a></li>
         </ul>

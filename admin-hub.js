@@ -1,7 +1,8 @@
 /* NEXORA Admin Hub (admin.html).
  *
- * Security lives on the server (server/src/admin.js): the three sign-in steps,
- * sessions, permissions and step-up confirmation are all checked there. This
+ * Security lives in the database (public.nexora_admin_api, reached through the
+ * server's /api/rpc endpoint): the three sign-in steps, sessions, roles,
+ * permissions and step-up confirmation are all checked there. This
  * script only drives the screens. The session token is kept in sessionStorage
  * (this tab only, gone when it closes) and every view is built from text nodes,
  * never from HTML strings, so nothing typed into the school's records can run
@@ -20,6 +21,8 @@
   }
 
   const API = (typeof NEXORA_API_URL === 'string' && NEXORA_API_URL) || '';
+  // The server takes requests of up to 1 MB; a file grows by a third as base64.
+  const MAX_FILE_BYTES = 700 * 1024;
   const STORE = 'nexora-admin-session';
   const $ = id => document.getElementById(id);
   let session = null;
@@ -98,10 +101,10 @@
   async function api(name, body = {}, { stepUpRetry = true } = {}) {
     let response;
     try {
-      response = await fetch(API + '/api/admin/' + name, {
+      response = await fetch(API + '/api/rpc/nexora_admin_api', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...(session?.token ? { Authorization: 'Bearer ' + session.token } : {}) },
-        body: JSON.stringify(body),
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ p_action: name, p_token: session?.token || null, p_body: body }),
         cache: 'no-store',
         credentials: 'omit',
       });
@@ -110,19 +113,42 @@
     }
     let data = null;
     try { data = await response.json(); } catch (_) {}
-    if (response.ok) return data;
-    const error = data?.error || {};
-    const failure = new ApiError(typeof error === 'string' ? error : error.message || 'The request failed.', error.code || '', response.status);
-    if (response.status === 401 && ['admin_session_required', 'admin_session_expired'].includes(failure.code) && session) {
+    const result = response.ok ? data?.data : null;
+    if (response.ok && result && !result.error) return result;
+    const error = result?.error || data?.error || {};
+    const message = typeof error === 'string' ? error : error.message;
+    const failure = new ApiError(
+      response.status === 404 && !result ? 'The Admin Hub is not installed on the database yet. Ask the system administrator to run the database update.' : message || 'The request failed.',
+      error.code || '', response.status);
+    if (['admin_session_required', 'admin_session_expired'].includes(failure.code) && session) {
       endLocalSession(failure.message);
       failure.handled = true;
-    } else if (response.status === 403 && failure.code === 'step_up_required' && stepUpRetry) {
+    } else if (failure.code === 'step_up_required' && stepUpRetry) {
       if (await requestStepUp()) return api(name, body, { stepUpRetry: false });
       failure.handled = true;
       failure.message = 'Cancelled.';
     }
     throw failure;
   }
+
+  // Passwords and teacher access codes are bcrypt-hashed here (vendor/bcrypt.js);
+  // only the hash is sent, so the existing server's sign-in accepts them.
+  async function bcryptHash(text) {
+    if (!window.bcrypt?.hash) throw new Error('The password tool did not load. Reload the page and try again.');
+    return window.bcrypt.hash(text, 10);
+  }
+  // A random code in groups, e.g. TCH-7KQ2-M9XD (no 0/O or 1/I to misread).
+  function randomCode(prefix, groups, size) {
+    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    const bytes = crypto.getRandomValues(new Uint8Array(groups * size));
+    const parts = [];
+    for (let g = 0; g < groups; g++) parts.push([...bytes.slice(g * size, (g + 1) * size)].map(b => alphabet[b % 32]).join(''));
+    return [prefix, ...parts].filter(Boolean).join('-');
+  }
+  const checkPassword = password => {
+    if (password.length < 10 || password.length > 72) throw new Error('Password must be between 10 and 72 characters.');
+    return password;
+  };
 
   // Shows an error unless the session handler already took care of it.
   const report = error => { if (!error?.handled) toast(error?.message || 'Something went wrong.', 'error'); };
@@ -501,8 +527,10 @@
     parents: { title: 'Parents', perm: 'parents', render: viewParents },
     attendance: { title: 'Attendance & RFID', perm: 'attendance', render: viewAttendance },
     content: { title: 'Announcements & resources', perm: 'content', render: viewContent },
-    notifications: { title: 'Notifications', perm: 'notifications', render: viewNotifications },
+    notifications: { title: 'Notices', perm: 'notifications', render: viewNotifications },
     reports: { title: 'Reports', perm: 'reports', render: viewReports },
+    explorer: { title: 'Data explorer', perm: 'data', render: viewExplorer },
+    roles: { title: 'Roles & permissions', perm: 'security', render: viewRoles },
     admins: { title: 'Administrators', perm: 'security', render: viewAdmins },
     security: { title: 'Security & activity', perm: 'security', render: viewSecurity },
     settings: { title: 'Settings', perm: 'settings', render: viewSettings },
@@ -570,7 +598,7 @@
     view.append(
       h('div', { class: 'kpis' },
         kpi('Students', data.counts.students, data.counts.classes + ' classes', { onclick: can('students') ? () => go('students') : null }),
-        kpi('Teachers', data.counts.teachers, data.shared_login_enabled ? 'plus the shared teacher login' : (data.counts.teachers_inactive ? data.counts.teachers_inactive + ' inactive' : 'individual accounts'), { onclick: can('teachers') ? () => go('teachers') : null }),
+        kpi('Teachers', data.counts.teachers, data.counts.teachers_inactive ? data.counts.teachers_inactive + ' inactive' : 'individual accounts', { onclick: can('teachers') ? () => go('teachers') : null }),
         kpi('Parents', data.counts.parents, 'contact records', { onclick: can('parents') ? () => go('parents') : null }),
         kpi('Present today', t.present, marked ? pct(t.present, marked) + ' of marked' : 'nothing marked yet', { tone: 'ok', onclick: can('attendance') ? () => go('attendance') : null }),
         kpi('Absent / leave', t.absent + t.leave, t.late + ' late · ' + t.unmarked + ' not marked', { tone: t.absent ? 'bad' : null }),
@@ -590,7 +618,8 @@
         can('students') ? actionButton('Add a student', () => { go('students'); setTimeout(() => editStudent(), 50); }) : null,
         can('teachers') ? actionButton('Add a teacher', () => { go('teachers'); setTimeout(() => editTeacher(), 50); }) : null,
         can('content') ? actionButton('New announcement', () => { go('content'); setTimeout(() => editAnnouncement(), 50); }) : null,
-        can('notifications') ? actionButton('Send a notification', () => go('notifications')) : null,
+        can('notifications') ? actionButton('Post a notice', () => go('notifications')) : null,
+        can('data') ? actionButton('Explore all data', () => go('explorer')) : null,
         can('attendance') ? actionButton("Today's register", () => { attendanceTab = 'register'; go('attendance'); }) : null,
         can('reports') ? actionButton('Download a report', () => go('reports')) : null)));
   }
@@ -661,8 +690,10 @@
         const payload = {
           id: existing?.id, student_name: val(form, 'student_name'), class_name: val(form, 'class_name'), grade: val(form, 'grade'), division: val(form, 'division'),
           guardian_name: val(form, 'guardian_name'), guardian_phone: val(form, 'guardian_phone'), guardian_email: val(form, 'guardian_email'),
-          student_code: existing ? undefined : val(form, 'student_code'), password: existing ? undefined : form.elements.password?.value, card_uid: existing ? undefined : val(form, 'card_uid'),
+          student_code: existing ? undefined : val(form, 'student_code'), card_uid: existing ? undefined : val(form, 'card_uid'),
         };
+        const password = existing ? '' : form.elements.password?.value || '';
+        if (password) payload.password_hash = await bcryptHash(checkPassword(password));
         if (!payload.student_name || !payload.class_name) throw new Error('Enter the name and the class.');
         const result = await api('student-save', payload);
         invalidateClasses();
@@ -709,7 +740,13 @@
       title: 'Portal password for ' + s.student_name,
       build: body => body.append(h('p', { class: 'note' }, `The student signs in with ID ${s.student_code} and this password. Setting a new one signs them out everywhere.`),
         field('New password', input('password', '', { type: 'password', autocomplete: 'new-password', minlength: 10, maxlength: 72, required: true }), '10 to 72 characters.')),
-      submit: async form => { await api('student-password', { id: s.id, password: form.elements.password.value }); toast('Password saved. Share it privately with the student.'); reloadCurrent(); return true; },
+      submit: async form => {
+        const passwordHash = await bcryptHash(checkPassword(form.elements.password.value));
+        await api('student-password', { id: s.id, password_hash: passwordHash });
+        toast('Password saved. Share it privately with the student.');
+        reloadCurrent();
+        return true;
+      },
     });
   }
 
@@ -764,19 +801,18 @@
   }
 
   // ================================================================ teachers
+  let teacherRoles = [];
   async function viewTeachers(view, { actions }) {
     actions.append(actionButton('Add teacher', () => editTeacher(), true));
     const data = await api('teachers-list');
-    teachersCache = data.teachers;
-    if (data.shared_login_enabled) {
-      view.append(h('div', { class: 'notice' }, h('span', null, h('strong', null, 'Shared teacher login is still on. '),
-        'The two codes in the server\'s .env (TEACHER_LOGIN_CODE / TEACHER_ACCESS_CODE) still open the teacher portal. Remove them once every teacher has their own account.')));
-    }
+    teacherRoles = data.roles;
+    view.append(h('p', { class: 'note' }, 'Each teacher signs in at the teacher portal with their own login code and access code. Their role decides which features and classes they can use there; teachers without a role, and the shared teacher login, have full access. Manage roles under Roles & permissions.'));
     view.append(h('section', { class: 'card pane' }, h('div', { class: 'pane-body flush' }, table([
       { label: 'Teacher', render: t => cellMain(t.full_name, [t.email, t.phone].filter(Boolean).join(' · ')) },
       { label: 'Login code', render: t => h('span', { class: 'mono' }, t.login_code) },
-      { label: 'Subjects', render: t => t.subjects.length ? h('div', { class: 'chips' }, t.subjects.map(x => h('span', { class: 'chip' }, x))) : '—' },
+      { label: 'Role', render: t => t.role ? badge(t.role, 'accent') : badge('Full access') },
       { label: 'Classes', render: t => t.classes.length ? h('div', { class: 'chips' }, t.classes.map(x => h('span', { class: 'chip' }, x))) : '—' },
+      { label: 'Subjects', render: t => t.subjects.length ? h('div', { class: 'chips' }, t.subjects.map(x => h('span', { class: 'chip' }, x))) : '—' },
       { label: 'Last sign-in', render: t => ago(t.last_sign_in_at) },
       { label: 'Activity', render: t => `${t.attendance_marked} attendance · ${t.assignments} homework · ${t.marks} marks` },
       { label: 'Status', render: t => t.active ? badge('Active', 'ok') : badge('Deactivated', 'bad') },
@@ -789,26 +825,36 @@
     ], data.teachers, { empty: 'No individual teacher accounts yet.', rowClass: t => t.active ? '' : 'inactive' }))));
     reloadCurrent = route;
   }
-  let teachersCache = [];
 
   async function editTeacher(existing) {
     const classes = await classNames().catch(() => []);
+    if (!teacherRoles.length) teacherRoles = (await api('teachers-list').catch(() => ({ roles: [] }))).roles;
     formDialog({
       title: existing ? 'Edit ' + existing.full_name : 'Add a teacher',
       wide: true,
       build: body => body.append(
-        existing ? null : h('p', { class: 'note' }, 'The teacher signs in at the teacher portal with a login code and an access code. Both are generated and shown once after saving.'),
+        existing ? null : h('p', { class: 'note' }, 'The teacher signs in at the teacher portal with a login code and an access code. Both are created now and shown once after saving.'),
         h('div', { class: 'form-grid' },
           h('div', { class: 'full' }, field('Full name', input('full_name', existing?.full_name, { required: true, maxlength: 120 }))),
           field('E-mail', input('email', existing?.email, { type: 'email', maxlength: 200 })),
           field('Phone', input('phone', existing?.phone, { type: 'tel', maxlength: 40 })),
+          h('div', { class: 'full' }, field('Role', select('role_id', [['', 'Full access (no role)'], ...teacherRoles.map(r => [r.id, r.name])], existing?.role_id || ''), 'Limits the features and classes this teacher can use.')),
+          h('div', { class: 'full' }, field('Classes', input('classes', existing?.classes?.join(', '), { maxlength: 1200, placeholder: classes.slice(0, 3).join(', ') || '8A, 8B' }), 'Separate with commas. A role that is not for all classes only reaches these.')),
           h('div', { class: 'full' }, field('Subjects', input('subjects', existing?.subjects?.join(', '), { maxlength: 600, placeholder: 'Maths, Physics' }), 'Separate with commas.')),
-          h('div', { class: 'full' }, field('Classes', input('classes', existing?.classes?.join(', '), { maxlength: 1200, placeholder: classes.slice(0, 3).join(', ') || '8A, 8B' }), 'Separate with commas.')),
-          existing ? null : h('div', { class: 'full' }, field('Login code (optional)', input('login_code', '', { class: 'code-input', maxlength: 40, placeholder: 'Generated if empty' }))))),
+          existing ? null : h('div', { class: 'full' }, field('Login code (optional)', input('login_code', '', { class: 'code-input', maxlength: 40, placeholder: 'Created if empty' }))))),
       submit: async form => {
-        const result = await api('teacher-save', { id: existing?.id, full_name: val(form, 'full_name'), email: val(form, 'email'), phone: val(form, 'phone'), subjects: val(form, 'subjects'), classes: val(form, 'classes'), login_code: existing ? undefined : val(form, 'login_code') });
+        const payload = { id: existing?.id, full_name: val(form, 'full_name'), email: val(form, 'email'), phone: val(form, 'phone'),
+          subjects: val(form, 'subjects'), classes: val(form, 'classes'), role_id: val(form, 'role_id') || null };
+        let accessCode = null;
+        if (!existing) {
+          payload.login_code = (val(form, 'login_code') || randomCode('TCH', 2, 4)).toUpperCase();
+          if (!/^[A-Z0-9-]{6,40}$/.test(payload.login_code)) throw new Error('A login code is 6 to 40 letters, digits or hyphens.');
+          accessCode = randomCode('', 3, 4);
+          payload.access_code_hash = await bcryptHash(accessCode);
+        }
+        const result = await api('teacher-save', payload);
         reloadCurrent();
-        if (!existing) setTimeout(() => showCodes('Teacher sign-in codes for ' + val(form, 'full_name'), [['Login code', result.login_code], ['Access code', result.access_code]]), 50);
+        if (!existing) setTimeout(() => showCodes('Teacher sign-in codes for ' + payload.full_name, [['Login code', result.login_code], ['Access code', accessCode]]), 50);
         else toast('Teacher updated.');
         return true;
       },
@@ -816,7 +862,11 @@
   }
   async function resetTeacherCode(t) {
     if (!await confirmAction(`Give ${t.full_name} a new access code? The old one stops working and they are signed out.`, { confirm: 'Create new code' })) return;
-    try { const r = await api('teacher-reset-code', { id: t.id }); showCodes('New access code for ' + t.full_name, [['Login code', r.login_code], ['Access code', r.access_code]]); } catch (e) { report(e); }
+    try {
+      const accessCode = randomCode('', 3, 4);
+      const r = await api('teacher-reset-code', { id: t.id, access_code_hash: await bcryptHash(accessCode) });
+      showCodes('New access code for ' + t.full_name, [['Login code', r.login_code], ['Access code', accessCode]]);
+    } catch (e) { report(e); }
   }
   async function toggleTeacher(t) {
     if (t.active && !await confirmAction(`Deactivate ${t.full_name}? They are signed out and cannot sign in until reactivated.`, { confirm: 'Deactivate', danger: true })) return;
@@ -1145,7 +1195,7 @@
           try { await api('resource-delete', { id: r.id }); toast('Deleted.'); route(); } catch (e) { report(e); }
         } }, 'Delete'),
       ] },
-    ], data.resources, { empty: 'No resources yet. Add notes, links or files (PDF, images, Office documents up to 5 MB).' }))));
+    ], data.resources, { empty: 'No resources yet. Add notes, links or files (PDF, images, Office documents up to 700 KB).' }))));
     reloadCurrent = route;
   }
   let resourceFolders = [];
@@ -1168,11 +1218,11 @@
       title: existing ? 'Edit resource' : 'Add a resource',
       wide: true,
       build: body => {
-        const kindSelect = select('kind', [['note', 'Note (text)'], ['link', 'Link (https)'], ['file', 'File (up to 5 MB)']], kind, { disabled: Boolean(existing) });
+        const kindSelect = select('kind', [['note', 'Note (text)'], ['link', 'Link (https)'], ['file', 'File (up to 700 KB)']], kind, { disabled: Boolean(existing) });
         kindParts.note = field('Note', textarea('body', existing?.body, { rows: 8, maxlength: 20000 }));
         kindParts.link = field('Link', input('url', existing?.url, { type: 'url', placeholder: 'https://', maxlength: 1000 }));
         kindParts.file = field(existing?.file_name ? 'Replace file (optional)' : 'File', h('input', { type: 'file', name: 'file', accept: '.pdf,.png,.jpg,.jpeg,.gif,.webp,.txt,.csv,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.zip' }),
-          existing?.file_name ? `Current: ${existing.file_name} (${bytes(existing.size_bytes)})` : 'PDF, image, text, Office or ZIP, up to 5 MB.');
+          existing?.file_name ? `Current: ${existing.file_name} (${bytes(existing.size_bytes)})` : 'PDF, image, text, Office or ZIP, up to 700 KB.');
         const showKind = () => Object.entries(kindParts).forEach(([k, el]) => { el.hidden = k !== kind; });
         kindSelect.addEventListener('change', () => { kind = kindSelect.value; showKind(); });
         body.append(h('div', { class: 'form-grid' }, field('Type', kindSelect), field('Folder', input('folder', existing?.folder, { maxlength: 60, list: 'folderOptions', placeholder: 'e.g. Circulars' })),
@@ -1190,7 +1240,7 @@
           class_name: val(form, 'class_name') || null, published: checked(form, 'published'), body: form.elements.body?.value, url: val(form, 'url') };
         const file = form.elements.file?.files?.[0];
         if (kind === 'file' && file) {
-          if (file.size > 5 * 1024 * 1024) throw new Error('Files must be 5 MB or smaller.');
+          if (file.size > MAX_FILE_BYTES) throw new Error('Files must be 700 KB or smaller (compress PDFs and photos first).');
           payload.file_name = file.name;
           payload.mime_type = file.type || 'application/octet-stream';
           payload.file_data = await readFileBase64(file);
@@ -1203,58 +1253,37 @@
     });
   }
 
-  // ================================================================ notifications
+  // ================================================================ notices
   async function viewNotifications(view) {
     const [data, classes] = await Promise.all([api('notify-history'), classNames().catch(() => [])]);
-    const deviceCount = role => data.devices.find(d => d.role === role)?.devices || 0;
-    const targetWrap = h('div');
     const form = h('form', { class: 'form-stack', novalidate: true });
-    const audienceSelect = select('audience', [['all', 'Everyone'], ['students', 'Students only'], ['parents', 'Parents only'], ['teachers', 'Teachers only']], 'all');
-    const targetSelect = select('target_kind', [['ALL', 'The whole school'], ['CLASS', 'One class'], ['STUDENT', 'One student (and their parents)']], 'ALL');
-    const classSelect = select('class', classes, classes[0] || '');
-    const codeInput = input('student_code', '', { class: 'code-input', placeholder: 'Student ID', maxlength: 40 });
-    const syncTarget = () => {
-      const teachersOnly = audienceSelect.value === 'teachers';
-      targetSelect.disabled = teachersOnly;
-      classSelect.parentElement.hidden = teachersOnly || targetSelect.value !== 'CLASS';
-      codeInput.parentElement.hidden = teachersOnly || targetSelect.value !== 'STUDENT';
-    };
+    const audienceSelect = select('audience', [['all', 'Everyone'], ['students', 'Students'], ['parents', 'Parents'], ['teachers', 'Teachers']], 'all');
+    const targetSelect = select('target', [['ALL', 'The whole school'], ...classes.map(c => ['CLASS:' + c, 'Class ' + c])], 'ALL');
     const counter = h('span', { class: 'field-hint' }, '0 / 300');
     const message = textarea('message', '', { maxlength: 300, rows: 3, required: true, oninput: e => { counter.textContent = e.target.value.length + ' / 300'; } });
+    audienceSelect.addEventListener('change', () => { targetSelect.disabled = audienceSelect.value === 'teachers'; if (targetSelect.disabled) targetSelect.value = 'ALL'; });
     form.append(field('Title', input('title', '', { maxlength: 80, required: true })), h('label', { class: 'field' }, h('span', null, 'Message'), message, counter),
-      h('div', { class: 'form-grid' }, field('Send to', audienceSelect), field('Reach', targetSelect)),
-      targetWrap, h('div', { class: 'form-actions' }, h('button', { class: 'btn btn-primary', type: 'submit', disabled: !data.configured }, 'Send notification')));
-    targetWrap.append(field('Class', classSelect), field('Student ID', codeInput));
-    audienceSelect.addEventListener('change', syncTarget);
-    targetSelect.addEventListener('change', syncTarget);
-    syncTarget();
+      h('div', { class: 'form-grid' }, field('For', audienceSelect), field('Reach', targetSelect)),
+      h('div', { class: 'form-actions' }, h('button', { class: 'btn btn-primary', type: 'submit' }, 'Post notice')));
     form.addEventListener('submit', async event => {
       event.preventDefault();
       const title = form.elements.title.value.trim();
       const text = message.value.trim();
       if (!title || !text) { toast('Enter a title and a message.', 'error'); return; }
-      const target = audienceSelect.value === 'teachers' || targetSelect.value === 'ALL' ? 'ALL' : targetSelect.value === 'CLASS' ? 'CLASS:' + classSelect.value : codeInput.value.trim().toUpperCase();
       const who = audienceSelect.options[audienceSelect.selectedIndex].text.toLowerCase();
-      if (!await confirmAction(`Send "${title}" to ${who}${target !== 'ALL' ? ' (' + target.replace('CLASS:', 'class ') + ')' : ''} now?`, { confirm: 'Send' })) return;
-      try {
-        const result = await api('notify-send', { title, message: text, audience: audienceSelect.value, target });
-        toast(result.devices ? `Sent to ${result.sent} of ${result.devices} devices.` : 'Saved, but no device has turned notifications on for that audience yet.');
-        route();
-      } catch (e) { report(e); }
+      if (!await confirmAction(`Post "${title}" for ${who}${targetSelect.value !== 'ALL' ? ' (' + targetSelect.value.replace('CLASS:', 'class ') + ')' : ''}? It stays pinned at the top of their portal for 7 days.`, { confirm: 'Post' })) return;
+      try { await api('notify-send', { title, message: text, audience: audienceSelect.value, target: targetSelect.value }); toast('Notice posted.'); route(); } catch (e) { report(e); }
     });
     view.append(
-      h('div', { class: 'grid-2' },
-        card('Send a notification', 'appears on phones and computers that turned notifications on', [
-          data.configured ? null : h('p', { class: 'error-box' }, 'Push notifications are not configured on the server (VAPID keys), so nothing can be sent yet.'), form]),
-        card('Devices with notifications on', null, h('div', { class: 'kpis' }, kpi('Students', deviceCount('student')), kpi('Parents', deviceCount('parent')), kpi('Teachers', deviceCount('teacher'))))),
+      card('Post a notice', 'pinned at the top of the chosen portals for 7 days', [
+        h('p', { class: 'note', style: 'margin-bottom:12px' }, 'Notices appear on the student dashboard, the teacher overview and in the parent portal. Phone push alerts for new homework, attendance and marks keep working as before.'),
+        form]),
       card('History', null, table([
-        { label: 'Sent', render: n => fmtDateTime(n.created_at) },
-        { label: 'Notification', render: n => cellMain(n.title, n.message) },
-        { label: 'To', render: n => cellMain(n.audience, n.target !== 'ALL' ? n.target.replace('CLASS:', 'class ') : 'whole school') },
-        { label: 'Delivered', render: n => `${n.sent} / ${n.devices}` },
-        { label: 'Status', render: n => ({ delivered: badge('Delivered', 'ok'), partial: badge('Partly delivered', 'warn'), failed: badge('Failed', 'bad'), no_devices: badge('No devices'), not_configured: badge('Not configured', 'bad') }[n.status] || badge(n.status)) },
+        { label: 'Posted', render: n => fmtDateTime(n.created_at) },
+        { label: 'Notice', render: n => cellMain(n.title, n.message) },
+        { label: 'For', render: n => cellMain(n.audience, n.target !== 'ALL' ? n.target.replace('CLASS:', 'class ') : 'whole school') },
         { label: 'By', render: n => n.sent_by || '—' },
-      ], data.history, { empty: 'Nothing sent yet.' })));
+      ], data.history, { empty: 'Nothing posted yet.' })));
   }
 
   // ================================================================ reports
@@ -1273,7 +1302,7 @@
     const data = await api('report', reportState);
     const rows = data.rows;
     const label = kinds.find(([k]) => k === reportState.kind)?.[1] || 'Report';
-    const columns = Object.keys(rows[0] || {});
+    const columns = data.columns?.length ? data.columns : Object.keys(rows[0] || {});
     const pretty = key => key.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase());
     const show = v => (v === null || v === undefined || v === '' ? '—' : typeof v === 'boolean' ? (v ? 'Yes' : 'No') : /^\d{4}-\d{2}-\d{2}T/.test(String(v)) ? fmtDateTime(v) : Array.isArray(v) ? v.join(', ') : String(v));
     let chart = null;
@@ -1286,29 +1315,37 @@
       chart,
       table(columns.map(c => ({ label: pretty(c), render: r => show(r[c]) })), rows.slice(0, 300), { empty: 'No data for this period.' }),
       rows.length > 300 ? h('p', { class: 'note', style: 'padding:8px var(--pad)' }, `Showing the first 300 of ${rows.length} rows. The download has all of them.`) : null,
-    ], [h('button', { class: 'btn btn-sm', type: 'button', disabled: !rows.length, onclick: () => csvDownload(`nexora-${reportState.kind}-${reportState.from}-${reportState.to}.csv`, rows) }, 'Download CSV'),
+    ], [h('button', { class: 'btn btn-sm', type: 'button', disabled: !rows.length, onclick: () => csvDownload(`nexora-${reportState.kind}-${reportState.from}-${reportState.to}.csv`, rows, columns) }, 'Download CSV'),
       h('button', { class: 'btn btn-sm', type: 'button', onclick: () => window.print() }, 'Print')]));
   }
 
   // ================================================================ administrators
   const PERMISSION_LABELS = {
-    students: ['Students', 'Add, edit, import and delete students'], teachers: ['Teachers', 'Teacher accounts and codes'], parents: ['Parents', 'Parent records and links'],
-    attendance: ['Attendance & RFID', 'Registers, corrections, cards and readers'], content: ['Content', 'Announcements, notes and files'], notifications: ['Notifications', 'Send push notifications'],
-    reports: ['Reports', 'View and download reports'], settings: ['Settings', 'School details, classes, portal switches, backup'], security: ['Security', 'Administrators list, security log, activity and sessions'],
+    students: ['Students', 'Add, edit, import and delete students'], teachers: ['Teachers', 'Teacher accounts, roles and codes'], parents: ['Parents', 'Parent records and links'],
+    attendance: ['Attendance & RFID', 'Registers, corrections, cards and readers'], content: ['Content', 'Announcements, notes and files'], notifications: ['Notices', 'Post notices to the portals'],
+    reports: ['Reports', 'View and download reports'], data: ['Data explorer', 'Browse and export every record'], settings: ['Settings', 'School details, classes, portal switches, backup'],
+    security: ['Security', 'Administrators, roles, security log, activity and sessions'],
   };
+  const FEATURE_LABELS = {
+    students_view: ['See students', 'Student list and details'], students_manage: ['Manage students', 'Add, edit and remove students and their logins'],
+    attendance: ['Attendance', 'Mark and correct attendance'], rfid: ['RFID cards', 'Register and switch cards, late-arrival time'],
+    assignments: ['Homework', 'Publish homework and see completion'], marks: ['Marks', 'Record exam marks'], exams: ['Exams', 'Schedule exams'],
+    timetable: ['Timetable', 'Edit the school timetable'], notifications: ['Notifications', 'Send notifications to students and parents'], analytics: ['Analytics', 'Class analytics and leaderboard'],
+  };
+
   async function viewAdmins(view, { actions }) {
     const data = await api('admins-list');
     const primary = session.admin.is_primary;
-    if (primary) actions.append(actionButton('Add administrator', () => editAdmin(null, data.permissions), true));
+    if (primary) actions.append(actionButton('Add administrator', () => editAdmin(null, data.roles), true));
     actions.append(actionButton('New codes for me', () => resetAdminCodes({ id: session.admin.id, display_name: session.admin.display_name }, true)));
     view.append(h('section', { class: 'card pane' }, h('div', { class: 'pane-body flush' }, table([
-      { label: 'Administrator', render: a => [h('span', { class: 'cell-main' }, a.display_name, a.is_primary ? h('span', { class: 'primary-mark', style: 'margin-left:8px' }, 'Primary') : null), h('span', { class: 'cell-sub' }, a.created_by ? 'Added by ' + a.created_by : 'Set up on the server')] },
-      { label: 'Access', render: a => a.is_primary ? 'Everything' : a.permissions.length ? h('div', { class: 'chips' }, a.permissions.map(p => h('span', { class: 'chip' }, PERMISSION_LABELS[p]?.[0] || p))) : 'Dashboard only' },
+      { label: 'Administrator', render: a => [h('span', { class: 'cell-main' }, a.display_name, a.is_primary ? h('span', { class: 'primary-mark', style: 'margin-left:8px' }, 'Primary') : null), h('span', { class: 'cell-sub' }, a.created_by ? 'Added by ' + a.created_by : 'Set up with database access')] },
+      { label: 'Role', render: a => a.is_primary ? 'Primary administrator' : a.role ? badge(a.role, 'accent') : badge('No role', 'warn') },
+      { label: 'Access', render: a => h('div', { class: 'chips' }, a.permissions.map(p => h('span', { class: 'chip' }, PERMISSION_LABELS[p]?.[0] || p))) },
       { label: 'Status', render: a => !a.active ? badge('Deactivated', 'bad') : a.locked ? badge('Locked until ' + fmtTime(a.locked_until), 'bad') : badge('Active', 'ok') },
       { label: 'Last sign-in', render: a => ago(a.last_login_at) },
-      { label: 'Sessions', render: a => String(a.sessions) },
       { label: '', cls: 'actions', render: a => primary && !a.is_primary ? [
-        h('button', { class: 'btn btn-sm', type: 'button', onclick: () => editAdmin(a, data.permissions) }, 'Edit'),
+        h('button', { class: 'btn btn-sm', type: 'button', onclick: () => editAdmin(a, data.roles) }, 'Edit'),
         h('button', { class: 'btn btn-sm', type: 'button', onclick: () => resetAdminCodes(a) }, 'New codes'),
         h('button', { class: 'btn btn-sm', type: 'button', onclick: async () => {
           if (a.active && !await confirmAction(`Deactivate ${a.display_name}? They are signed out immediately.`, { confirm: 'Deactivate', danger: true })) return;
@@ -1320,22 +1357,21 @@
         } }, 'Remove'),
       ] : null },
     ], data.admins, { rowClass: a => a.active ? '' : 'inactive' }))),
-    primary ? null : h('p', { class: 'note' }, 'Only the primary administrator can add, change or remove administrators.'));
+    primary ? null : h('p', { class: 'note' }, 'Only the primary administrator can add, change or remove administrators and roles.'));
   }
 
-  function editAdmin(existing, permissions) {
+  function editAdmin(existing, roles) {
     formDialog({
       title: existing ? 'Edit ' + existing.display_name : 'Add an administrator',
-      wide: true,
       build: body => body.append(
-        existing ? null : h('p', { class: 'note' }, 'A login code and a secret code are generated and shown once. Together with the school code they open the Admin Hub.'),
+        existing ? null : h('p', { class: 'note' }, 'A login code and a secret code are created and shown once. Together with the school code they open the Admin Hub.'),
         field('Name', input('display_name', existing?.display_name, { required: true, maxlength: 80 })),
-        h('div', { class: 'field' }, h('span', { class: 'field-label' }, 'Access'), h('div', { class: 'toggle-list' }, permissions.map(p => h('label', { class: 'check' },
-          h('input', { type: 'checkbox', name: 'permissions', value: p, checked: existing?.permissions?.includes(p) }), h('span', null, PERMISSION_LABELS[p]?.[0] || p, h('small', null, PERMISSION_LABELS[p]?.[1] || ''))))))),
+        field('Role', select('role_id', roles.map(r => [r.id, `${r.name} (${r.permissions.map(p => PERMISSION_LABELS[p]?.[0] || p).join(', ')})`]), existing?.role_id || roles[0]?.id), 'Change what each role allows under Roles & permissions.')),
       submit: async form => {
-        const result = await api('admin-save', { id: existing?.id, display_name: val(form, 'display_name'), permissions: checkedValues(form, 'permissions') });
+        const name = val(form, 'display_name');
+        const result = await api('admin-save', { id: existing?.id, display_name: name, role_id: val(form, 'role_id') });
         route();
-        if (!existing) setTimeout(() => showCodes('Admin Hub codes for ' + val(form, 'display_name'), [['Admin login code (level 2)', result.login_code], ['Secret code (level 3)', result.secret_code]]), 50);
+        if (!existing) setTimeout(() => showCodes('Admin Hub codes for ' + name, [['Admin login code (level 2)', result.login_code], ['Secret code (level 3)', result.secret_code]]), 50);
         else toast('Administrator updated.');
         return true;
       },
@@ -1346,12 +1382,112 @@
     if (!await confirmAction(self ? 'Create new login and secret codes for yourself? You will be signed out and must sign in with the new codes.' : `Create new codes for ${a.display_name}? Their old codes stop working and they are signed out.`, { confirm: 'Create new codes', danger: self })) return;
     try {
       const r = await api('admin-reset-codes', { id: a.id });
-      const pairs = [['Admin login code (level 2)', r.login_code], ['Secret code (level 3)', r.secret_code]];
-      if (r.signed_out) {
-        $('codesDone').addEventListener('click', () => endLocalSession('Sign in with your new codes.'), { once: true });
-      }
-      showCodes('New codes for ' + a.display_name, pairs);
+      if (r.signed_out) $('codesDone').addEventListener('click', () => endLocalSession('Sign in with your new codes.'), { once: true });
+      showCodes('New codes for ' + a.display_name, [['Admin login code (level 2)', r.login_code], ['Secret code (level 3)', r.secret_code]]);
     } catch (e) { report(e); }
+  }
+
+  // ================================================================ roles and permissions
+  async function viewRoles(view, { actions }) {
+    const data = await api('roles-list');
+    const primary = session.admin.is_primary;
+    if (primary) actions.append(actionButton('New admin role', () => editRole('admin', null, data), false), actionButton('New teacher role', () => editRole('teacher', null, data), true));
+    const roleActions = (kind, r) => primary ? [
+      h('button', { class: 'btn btn-sm', type: 'button', onclick: () => editRole(kind, r, data) }, 'Edit'),
+      h('button', { class: 'btn btn-sm btn-danger', type: 'button', onclick: async () => {
+        if (!await confirmAction(`Delete the role ${r.name}?`, { confirm: 'Delete', danger: true })) return;
+        try { await api('role-delete', { kind, id: r.id }); toast('Role deleted.'); route(); } catch (e) { report(e); }
+      } }, 'Delete')] : null;
+    view.append(
+      card('Administrator roles', 'what each Admin Hub role may open', table([
+        { label: 'Role', render: r => cellMain(r.name, r.description) },
+        { label: 'Sections', render: r => h('div', { class: 'chips' }, r.permissions.map(p => h('span', { class: 'chip' }, PERMISSION_LABELS[p]?.[0] || p))) },
+        { label: 'Administrators', render: r => String(r.members) },
+        { label: '', cls: 'actions', render: r => roleActions('admin', r) },
+      ], data.admin_roles)),
+      card('Teacher roles', 'what a teacher may do in the teacher portal (checked by the database)', table([
+        { label: 'Role', render: r => cellMain(r.name, r.description) },
+        { label: 'Features', render: r => h('div', { class: 'chips' }, r.features.map(f => h('span', { class: 'chip' }, FEATURE_LABELS[f]?.[0] || f))) },
+        { label: 'Classes', render: r => r.all_classes ? 'All classes' : 'Their own classes' },
+        { label: 'Teachers', render: r => String(r.members) },
+        { label: '', cls: 'actions', render: r => roleActions('teacher', r) },
+      ], data.teacher_roles)),
+      h('p', { class: 'note' }, 'The primary administrator always has every permission. Teachers without a role, and the shared teacher login, keep full access. Some teacher actions run on the server and are only hidden, not blocked, for limited roles: adding a student with a login in one step, setting student passwords and sending notifications.'));
+  }
+
+  function editRole(kind, existing, data) {
+    const items = kind === 'admin' ? data.permissions : data.teacher_features;
+    const labels = kind === 'admin' ? PERMISSION_LABELS : FEATURE_LABELS;
+    const chosen = existing ? (kind === 'admin' ? existing.permissions : existing.features) : [];
+    formDialog({
+      title: (existing ? 'Edit ' : 'New ') + (kind === 'admin' ? 'administrator role' : 'teacher role'),
+      wide: true,
+      build: body => body.append(
+        field('Name', input('name', existing?.name, { required: true, maxlength: 60 })),
+        field('Description', input('description', existing?.description, { maxlength: 300 })),
+        h('div', { class: 'field' }, h('span', { class: 'field-label' }, kind === 'admin' ? 'Sections' : 'Features'), h('div', { class: 'toggle-list' },
+          items.map(p => h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'items', value: p, checked: chosen.includes(p) }), h('span', null, labels[p]?.[0] || p, h('small', null, labels[p]?.[1] || '')))))),
+        kind === 'teacher' ? checkbox('all_classes', 'All classes (otherwise only the classes on each teacher\'s record)', existing?.all_classes) : null),
+      submit: async form => {
+        const payload = { kind, id: existing?.id, name: val(form, 'name'), description: val(form, 'description') };
+        payload[kind === 'admin' ? 'permissions' : 'features'] = checkedValues(form, 'items');
+        if (kind === 'teacher') payload.all_classes = checked(form, 'all_classes');
+        await api('role-save', payload);
+        toast('Role saved.');
+        route();
+        return true;
+      },
+    });
+  }
+
+  // ================================================================ data explorer
+  const DATASETS = [
+    ['students', 'Students'], ['attendance', 'Attendance records'], ['rfid_taps', 'RFID taps'], ['marks', 'Marks'], ['homework', 'Homework'],
+    ['homework_status', 'Homework completion'], ['exams', 'Exams'], ['timetable', 'Timetable'], ['teachers', 'Teachers'], ['parents', 'Parents'],
+    ['announcements', 'Announcements'], ['audit', 'Admin activity'],
+  ];
+  let explore = { dataset: 'students', search: '', class_name: '', from: '', to: '', offset: 0, limit: 100 };
+  async function viewExplorer(view, { isCurrent }) {
+    const classes = await classNames().catch(() => []);
+    const sets = DATASETS.filter(([k]) => k !== 'audit' || can('security'));
+    const setSelect = select('dataset', sets, explore.dataset, { 'aria-label': 'Data set' });
+    const search = input('search', explore.search, { type: 'search', placeholder: 'Search', 'aria-label': 'Search' });
+    const cls = select('class', [['', 'All classes'], ...classes], explore.class_name, { 'aria-label': 'Class' });
+    const from = input('from', explore.from, { type: 'date', 'aria-label': 'From' });
+    const to = input('to', explore.to, { type: 'date', 'aria-label': 'To' });
+    const results = h('div', { class: 'pane-body flush' });
+    const head = h('div', { class: 'pane-head' });
+    view.append(h('div', { class: 'card toolbar', style: 'padding:12px var(--pad)' }, field('Data', setSelect), field('Search', search), field('Class', cls), field('From', from), field('To', to)),
+      h('section', { class: 'card pane' }, head, results));
+    const pretty = key => key.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase());
+    const show = v => (v === null || v === undefined || v === '' ? '—' : typeof v === 'boolean' ? (v ? 'Yes' : 'No') : /^\d{4}-\d{2}-\d{2}T/.test(String(v)) ? fmtDateTime(v) : Array.isArray(v) ? v.join(', ') : String(v));
+    const load = async () => {
+      results.classList.add('loading');
+      try {
+        const data = await api('explore', explore);
+        if (!isCurrent()) return;
+        const columns = data.columns?.length ? data.columns : Object.keys(data.rows[0] || {});
+        const first = data.total ? data.offset + 1 : 0;
+        const last = data.offset + data.rows.length;
+        clear(head).append(h('h2', null, sets.find(([k]) => k === explore.dataset)?.[1] || 'Records', h('span', { class: 'sub' }, `${first}–${last} of ${data.total}`)),
+          h('div', { class: 'pane-actions' },
+            h('button', { class: 'btn btn-sm', type: 'button', disabled: explore.offset === 0, onclick: () => { explore.offset = Math.max(0, explore.offset - explore.limit); load(); } }, 'Previous'),
+            h('button', { class: 'btn btn-sm', type: 'button', disabled: last >= data.total, onclick: () => { explore.offset += explore.limit; load(); } }, 'Next'),
+            h('button', { class: 'btn btn-sm', type: 'button', disabled: !data.total, onclick: async () => {
+              try {
+                const all = [];
+                for (let offset = 0; offset < Math.min(data.total, 20000); offset += 500) all.push(...(await api('explore', { ...explore, offset, limit: 500 })).rows);
+                csvDownload(`nexora-${explore.dataset}.csv`, all, columns);
+              } catch (e) { report(e); }
+            } }, 'Download CSV')));
+        clear(results).append(table(columns.map(c => ({ label: pretty(c), render: r => show(r[c]) })), data.rows, { empty: 'Nothing matches these filters.' }));
+      } catch (e) { report(e); } finally { results.classList.remove('loading'); }
+    };
+    const apply = () => { explore = { ...explore, dataset: setSelect.value, search: search.value.trim(), class_name: cls.value, from: from.value, to: to.value, offset: 0 }; load(); };
+    [setSelect, cls, from, to].forEach(el => el.addEventListener('change', apply));
+    search.addEventListener('input', debounce(apply, 300));
+    reloadCurrent = load;
+    await load();
   }
 
   // ================================================================ security and activity
@@ -1372,7 +1508,7 @@
         clear(results).append(table([
           { label: 'When', render: e => fmtDateTime(e.created_at) }, { label: 'Who', render: e => e.actor_name || '—' },
           { label: 'What', render: e => cellMain(e.summary || e.action, e.action) },
-          { label: '', cls: 'actions', render: e => e.details ? h('button', { class: 'btn btn-sm', type: 'button', onclick: () => formDialog({ title: e.summary || e.action, build: b => b.append(h('pre', { style: 'white-space:pre-wrap;font-size:12px;margin:0' }, JSON.stringify(e.details, null, 2)), h('p', { class: 'note' }, 'From ' + (e.ip || 'unknown address'))) }) }, 'Details') : null },
+          { label: '', cls: 'actions', render: e => e.details ? h('button', { class: 'btn btn-sm', type: 'button', onclick: () => formDialog({ title: e.summary || e.action, build: b => b.append(h('pre', { style: 'white-space:pre-wrap;font-size:12px;margin:0' }, JSON.stringify(e.details, null, 2)), null) }) }, 'Details') : null },
         ], data.entries, { empty: 'No activity matches.' }));
       };
       const search = h('input', { type: 'search', placeholder: 'Search activity', 'aria-label': 'Search activity', oninput: debounce(e => { term = e.target.value.trim(); load(); }) });
@@ -1385,7 +1521,6 @@
       const data = await api('sessions-list');
       view.append(card('Admin Hub sessions', null, table([
         { label: 'Administrator', render: s => cellMain(s.display_name, s.id === data.current ? 'This session' : null) },
-        { label: 'Device', render: s => cellMain(shortAgent(s.user_agent), s.ip) },
         { label: 'Signed in', render: s => fmtDateTime(s.created_at) }, { label: 'Last active', render: s => ago(s.last_seen_at) }, { label: 'Ends', render: s => fmtDateTime(s.expires_at) },
         { label: '', cls: 'actions', render: s => h('button', { class: 'btn btn-sm', type: 'button', onclick: async () => {
           try { const r = await api('session-revoke', { id: s.id }); if (r.signed_out) endLocalSession('You ended this session.'); else { toast('Session ended.'); route(); } } catch (e) { report(e); }
@@ -1406,8 +1541,7 @@
       clear(results).append(table([
         { label: 'When', render: e => fmtDateTime(e.created_at) },
         { label: 'Event', render: e => badge(EVENT_LABELS[e.kind]?.[0] || e.kind, EVENT_LABELS[e.kind]?.[1] || 'muted') },
-        { label: 'Administrator', render: e => e.display_name || '—' }, { label: 'Address', render: e => e.ip || '—' },
-        { label: 'Device', render: e => shortAgent(e.user_agent) }, { label: 'Detail', render: e => e.detail || '—' },
+        { label: 'Administrator', render: e => e.display_name || '—' }, { label: 'Detail', render: e => e.detail || '—' },
       ], data.events, { empty: 'No events.' }));
     };
     const filter = select('kind', [['failed', 'Failed attempts'], ['', 'All events'], ['sign_in', 'Sign-ins'], ['account_locked', 'Lockouts'], ['step_up', 'Confirmations'], ['session_expired', 'Ended sessions']], kind, { 'aria-label': 'Filter' });
