@@ -8,7 +8,7 @@
   <title>Teacher portal · NEXORA-T</title>
   <link rel="manifest" href="manifest.json">
   <script>(function(){var t;try{t=localStorage.getItem('auraway_theme')}catch(e){}document.documentElement.setAttribute('data-theme',t==='light'||t==='dark'?t:(window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'))})();</script>
-  <link rel="stylesheet" href="style.css?v=20261130">
+  <link rel="stylesheet" href="style.css?v=20261202">
   <script src="pwa-installer.js" defer></script>
   <script src="portal-switcher.js" defer></script>
   <script src="nexora-api.js"></script>
@@ -65,6 +65,11 @@
     .rfid-section-title { margin: 16px 0 4px; }
     #rfidRegisterForm { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) auto; gap: 8px; margin: 10px 0; }
     details > summary { cursor: pointer; font-weight: 600; font-size: 13px; padding: 4px 0; }
+    /* Touch screens: compact row buttons and toggles grow to a finger-sized target. */
+    @media (pointer: coarse) {
+      .student-row .row-side .btn { height: 36px; padding: 0 12px; font-size: 13px; }
+      details > summary { padding: 10px 0; }
+    }
     #rfidUnknownCards select { width: 190px; }
 
     /* Completion */
@@ -1445,7 +1450,10 @@
         const x = left + i * slot + (slot - bw) / 2, bh = plotH * Math.max(0, Math.min(100, v)) / 100;
         ctx.fillStyle = css(colorVar); ctx.fillRect(x, top + plotH - Math.max(1, bh), bw, Math.max(1, bh));
         ctx.fillStyle = textColor; ctx.textAlign = 'center';
-        ctx.fillText(labels[i].length > 10 ? labels[i].slice(0, 9) + '…' : labels[i], x + bw / 2, height - 6);
+        // Fit each label to its slot so neighbouring classes never overlap on phones.
+        let label = labels[i].length > 10 ? labels[i].slice(0, 9) + '…' : labels[i];
+        while (label.length > 1 && ctx.measureText(label).width > slot - 4) label = label.replace(/…$/, '').slice(0, -1) + '…';
+        ctx.fillText(label, x + bw / 2, height - 6);
         ctx.fillText(Math.round(v) + '%', x + bw / 2, Math.max(10, top + plotH - bh - 5));
       });
     }
