@@ -257,7 +257,9 @@ sidebar {
 .brand small { margin-left: auto; font-size: 11px; font-weight: 600; letter-spacing: .04em; color: var(--text-3); }
 sidebar .brand span { color: var(--sb-strong); }
 sidebar .brand small { color: var(--sb-accent); padding: 2px 7px; border-radius: 999px; background: rgba(63, 208, 232, .1); }
-.nav { display: flex; flex-direction: column; gap: 2px; flex: 1 1 auto; min-height: 0; }
+/* The nav never shrinks: on short screens (phone landscape, TVs at 960×540)
+   the sidebar scrolls instead of squeezing the links over the footer. */
+.nav { display: flex; flex-direction: column; gap: 2px; flex: 1 0 auto; }
 .nav-label { margin: 18px 10px 6px; font-size: 10.5px; font-weight: 650; letter-spacing: .09em; text-transform: uppercase; color: var(--sb-muted); }
 .nav-links { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 .nav-links a, .nav-foot-link {
@@ -274,7 +276,7 @@ sidebar .brand small { color: var(--sb-accent); padding: 2px 7px; border-radius:
 }
 .nav-count { margin-left: auto; min-width: 22px; padding: 1px 6px; border-radius: 999px; background: rgba(255, 255, 255, .08); text-align: center; font-size: 11px; color: var(--sb-text); font-variant-numeric: tabular-nums; }
 .nav-count:empty { display: none; }
-.sidebar-foot { display: grid; gap: 2px; padding-top: 12px; margin-top: 12px; border-top: 1px solid var(--sb-line); }
+.sidebar-foot { flex: 0 0 auto; display: grid; gap: 2px; padding-top: 12px; margin-top: 12px; border-top: 1px solid var(--sb-line); }
 .sidebar-foot .btn { justify-content: flex-start; width: 100%; height: 34px; padding: 0 9px; font-weight: 500; font-size: 13.5px; color: var(--sb-text); box-shadow: none; }
 .sidebar-foot .btn:hover { background: var(--sb-hover); color: var(--sb-strong); }
 .sidebar-user { padding: 6px 10px 4px; font-size: 12px; color: var(--sb-muted); overflow-wrap: anywhere; }
@@ -463,8 +465,11 @@ dialog::backdrop { background: var(--scrim); backdrop-filter: blur(2px); }
   .split { grid-auto-flow: row; grid-auto-columns: auto; }
 }
 
-/* ---------------------------------------------------------------- phones */
-@media (max-width: 767px) {
+/* ---------------------------------------------------------------- phones
+   Portrait phones, and phones turned to landscape (wide but very short):
+   both get the drawer menu instead of a fixed sidebar. navigation.js uses
+   the same query (NEXORA_PHONE_QUERY). */
+@media (max-width: 767px), (max-width: 1023px) and (max-height: 500px) {
   :root { --pad: 14px; --gap: 12px; --control-h: 42px; }
   body { font-size: 14.5px; }
   h1 { font-size: 18px; }
@@ -501,12 +506,33 @@ dialog::backdrop { background: var(--scrim); backdrop-filter: blur(2px); }
   .kpis { grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); gap: 10px; }
   .kpi { padding: 12px var(--pad); }
   .kpi-value { font-size: 20px; }
+  /* Narrow cards: let notes wrap instead of cutting them off with "…". */
+  .kpi-label, .kpi-note { white-space: normal; overflow: visible; }
   .menu-panel { position: fixed; left: 12px; right: 12px; top: 64px; width: auto; }
   .auth-panel, .chooser { padding: 26px 20px; }
   input, select, textarea { font-size: 16px; } /* stops iOS zoom on focus */
 }
-@media (max-width: 767px) and (min-width: 1px) {
+@media (max-width: 767px), (max-width: 1023px) and (max-height: 500px) {
   .no-menu .topbar { padding-left: var(--gap); }
+}
+
+/* ---------------------------------------------------------------- touch screens
+   Fingers need bigger targets than a mouse pointer (tablets, touch laptops). */
+@media (pointer: coarse) {
+  .btn-sm { height: 36px; }
+  /* Small text links (sign-in footers, "Manage" in a card label): pad the tap area, not the text. */
+  .auth-foot a, .kpi-label a { display: inline-block; padding: 10px 4px; margin: -10px -4px; }
+  .kpi-label { overflow: visible; }
+  .segmented button { height: 34px; padding: 0 14px; }
+  .nav-links a, .nav-foot-link, .sidebar-foot .btn { min-height: 40px; }
+}
+
+/* ---------------------------------------------------------------- TVs
+   TV browsers scale pages themselves (Android TV reports 960×540, Samsung and
+   LG browsers 1920×1080), so the layouts above already cover them. Remote
+   (D-pad) users need to see where focus is: a thicker ring reads from a sofa. */
+@media (hover: none) and (pointer: none), (min-width: 1800px) and (hover: none) {
+  :focus-visible { box-shadow: 0 0 0 3px var(--bg), 0 0 0 6px var(--accent); }
 }
 
 /* ---------------------------------------------------------------- report card (report-card.js) */

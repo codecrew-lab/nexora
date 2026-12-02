@@ -8,7 +8,7 @@
   <title>Teacher portal · NEXORA-T</title>
   <link rel="manifest" href="manifest.json">
   <script>(function(){var t;try{t=localStorage.getItem('auraway_theme')}catch(e){}document.documentElement.setAttribute('data-theme',t==='light'||t==='dark'?t:(window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'))})();</script>
-  <link rel="stylesheet" href="style.css?v=20261130">
+  <link rel="stylesheet" href="style.css?v=20261202">
   <script src="pwa-installer.js" defer></script>
   <script src="portal-switcher.js" defer></script>
   <script src="nexora-api.js"></script>
@@ -17,6 +17,8 @@
   <script src="teacher-rfid.js"></script>
   <script src="teacher-enroll.js"></script>
   <script src="report-card.js" defer></script>
+  <script src="push-notifications.js" defer></script>
+  <script src="school-content.js" defer></script>
   <style>
     /* Views: one screen per sidebar item. */
     .view > .kpis { flex: 0 0 auto; }
@@ -65,6 +67,11 @@
     .rfid-section-title { margin: 16px 0 4px; }
     #rfidRegisterForm { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) auto; gap: 8px; margin: 10px 0; }
     details > summary { cursor: pointer; font-weight: 600; font-size: 13px; padding: 4px 0; }
+    /* Touch screens: compact row buttons and toggles grow to a finger-sized target. */
+    @media (pointer: coarse) {
+      .student-row .row-side .btn { height: 36px; padding: 0 12px; font-size: 13px; }
+      details > summary { padding: 10px 0; }
+    }
     #rfidUnknownCards select { width: 190px; }
 
     /* Completion */
@@ -206,6 +213,10 @@
             </div>
           </section>
         </div>
+        <section class="pane" id="teacherSchoolContent" aria-labelledby="teacherSchoolContentTitle" hidden style="flex:0 0 auto;max-height:40vh;">
+          <div class="pane-head"><h2 id="teacherSchoolContentTitle">From the school office</h2></div>
+          <div class="pane-body" id="teacherSchoolContentList"></div>
+        </section>
       </section>
 
       <!-- Students -->
@@ -503,6 +514,11 @@
               </div>
               <div class="form-actions"><button type="submit" class="btn btn-primary" id="pushSendButton">Send notification</button><p id="pushSendStatus" role="status" class="msg"></p></div>
             </form>
+            <div class="section" style="max-width:560px;margin-top:18px;">
+              <h3>Notifications on this device</h3>
+              <p class="note">Messages from the school office reach teachers who turn this on.</p>
+              <div id="teacherPushControls" style="margin-top:6px;"></div>
+            </div>
           </div>
         </div>
       </section>
@@ -538,6 +554,34 @@
 
     let teacherSignedIn = false;
 
+    // What the school office published for teachers in the Admin Hub. Never
+    // blocks the portal: a failure only leaves the section hidden.
+    async function loadTeacherSchoolContent() {
+      try {
+        const box = document.getElementById('teacherSchoolContentList');
+        if (!box || !nexoraClient) return;
+        if (!window.NEXORASchoolContent) await new Promise(resolve => window.addEventListener('DOMContentLoaded', resolve, { once: true }));
+        const [{ data: announcements }, { data: resources }] = await Promise.all([
+          nexoraClient.from('announcements').select('id,title,body,pinned,publish_at')
+            .order('pinned', { ascending: false }).order('publish_at', { ascending: false }).limit(20),
+          nexoraClient.from('school_resources').select('id,title,description,kind,body,url,file_name,size_bytes,folder')
+            .order('folder', { ascending: true, nullsFirst: true }).order('title').limit(60),
+        ]);
+        document.getElementById('teacherSchoolContent').hidden = !NEXORASchoolContent.render(box, {
+          announcements: announcements || [],
+          resources: resources || [],
+          download: async id => (await nexoraClient.functions.invoke('resource-download', { body: { id } })).data,
+        });
+      } catch (error) {
+        console.warn('School announcements could not be loaded.', error?.message || error);
+      }
+    }
+    // Lets a teacher receive the office's notifications on this device.
+    function mountTeacherPush() {
+      const start = () => window.NEXORAPush && NEXORAPush.mount(document.getElementById('teacherPushControls'), () => (teacherSignedIn ? { role: 'teacher', code: 'STAFF' } : null));
+      if (window.NEXORAPush) start(); else window.addEventListener('DOMContentLoaded', start, { once: true });
+    }
+
     async function showTeacherPortal(session) {
       window.NEXORA_TEACHER_USER_ID = session?.user?.id;
       const email = session?.user?.email?.toLowerCase();
@@ -557,6 +601,8 @@
       document.getElementById('teacherPortalHeading').textContent = 'Signed in as ' + name;
       moveSwitcherSlot(true);
       showTeacherView(location.hash.slice(1));
+      loadTeacherSchoolContent();
+      mountTeacherPush();
       await loadStudentsRoster();
       await loadTeacherMarks();
       await loadTeacherAnalytics();
@@ -1445,7 +1491,10 @@
         const x = left + i * slot + (slot - bw) / 2, bh = plotH * Math.max(0, Math.min(100, v)) / 100;
         ctx.fillStyle = css(colorVar); ctx.fillRect(x, top + plotH - Math.max(1, bh), bw, Math.max(1, bh));
         ctx.fillStyle = textColor; ctx.textAlign = 'center';
-        ctx.fillText(labels[i].length > 10 ? labels[i].slice(0, 9) + '…' : labels[i], x + bw / 2, height - 6);
+        // Fit each label to its slot so neighbouring classes never overlap on phones.
+        let label = labels[i].length > 10 ? labels[i].slice(0, 9) + '…' : labels[i];
+        while (label.length > 1 && ctx.measureText(label).width > slot - 4) label = label.replace(/…$/, '').slice(0, -1) + '…';
+        ctx.fillText(label, x + bw / 2, height - 6);
         ctx.fillText(Math.round(v) + '%', x + bw / 2, Math.max(10, top + plotH - bh - 5));
       });
     }
