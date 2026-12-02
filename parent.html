@@ -12,6 +12,7 @@
   <script src="pwa-installer.js" defer></script>
   <script src="portal-switcher.js" defer></script>
   <script src="nexora-api.js"></script>
+  <script src="school-content.js" defer></script>
   <script src="push-notifications.js" defer></script>
   <script src="attendance-utils.js"></script>
   <style>
@@ -90,6 +91,10 @@
 
           <section class="pane" aria-label="From the school">
             <div class="pane-body" style="padding-top:12px;">
+              <div class="section" id="pSchoolNewsSection" hidden>
+                <h3>From the school office</h3>
+                <div id="pSchoolNews"></div>
+              </div>
               <div class="section">
                 <h3>Teacher's request</h3>
                 <p id="pTeacherReq" class="teacher-note muted">—</p>
@@ -268,6 +273,25 @@
         renderAttendance(rows);
         renderTimetable(Array.isArray(report.timetable) ? report.timetable : []);
         renderHomework(Array.isArray(report.assignments) ? report.assignments : [], Array.isArray(report.updates) ? report.updates : []);
+
+        // Sections the school chose not to show parents (Admin Hub → Settings).
+        const hiddenParts = Array.isArray(report.hidden) ? report.hidden : [];
+        const part = (id, selector) => $(id)?.closest(selector);
+        [['attendance', [part('pAttendanceHistory', '.pane'), part('pAttendance', '.kpi')]],
+         ['homework', [part('pHomeworkList', '.pane'), part('pHomeworkCompleted', '.kpi'), part('pHomeworkPending', '.kpi')]],
+         ['timetable', [part('pTimetableList', '.section')]],
+         ['teacher_notes', [part('pTeacherReq', '.section'), part('pImprove', '.section')]]]
+          .forEach(([name, parts]) => parts.forEach(element => { if (element) element.hidden = hiddenParts.includes(name); }));
+
+        // Announcements, notes and files for parents of this student's class.
+        if (window.NEXORASchoolContent) {
+          const studentCode = student.student_code || code;
+          $('pSchoolNewsSection').hidden = !NEXORASchoolContent.render($('pSchoolNews'), {
+            announcements: Array.isArray(report.announcements) ? report.announcements : [],
+            resources: Array.isArray(report.resources) ? report.resources : [],
+            download: async id => (await nexoraClient.functions.invoke('resource-download', { body: { id, student_code: studentCode } })).data,
+          });
+        }
 
         rememberParentStudent(code);
         mountParentPush(student.student_code || code);

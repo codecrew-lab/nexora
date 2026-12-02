@@ -10,17 +10,26 @@
 //   POST /api/functions/student-account-manager  teacher sets a student password
 //   POST /api/functions/student-enroll           teacher adds a student, login and RFID card
 //   POST /api/functions/push-notify              notification subscribe / unsubscribe / teacher broadcast
+//   POST /api/functions/resource-download        a published school file, for the portal user it is addressed to
+//   POST /api/admin/<action>        Admin Hub (three-step sign-in, own sessions; server/src/admin.js)
 //   POST /api/rfid/attendance       RFID readers (device secret, not browsers)
 //   GET  /healthz
 import crypto from 'node:crypto';
+import bcrypt from 'bcryptjs';
 import { ApiError, toApiError } from './errors.js';
 import {
   TEACHER_EMAIL, endSession, hashPassword, isTeacher, loadUser, refreshSession, safeEqual,
   signInAsEmail, signInWithPassword, verifyJwt,
 } from './auth.js';
 import { FUNCTION_LOOKUP_SQL, buildRpcQuery, buildTableQuery, describeFunctions, ident } from './query.js';
+import { createAdminApi } from './admin.js';
 
 const MAX_BODY_BYTES = 1024 * 1024;
+// Admin file uploads: a 5 MB file grows by a third as base64 text.
+const MAX_UPLOAD_BODY_BYTES = 8 * 1024 * 1024;
+// Compared against when no teacher matches, at the cost teacher codes are hashed
+// with (admin.js), so a wrong code takes as long as a right one.
+const DUMMY_CODE_HASH = bcrypt.hashSync('nexora-no-such-teacher', 12);
 const FUNCTION_CACHE_MS = 60 * 1000;
 const WINDOW_MS = 15 * 60 * 1000;
 
@@ -48,12 +57,12 @@ function createLimiter(max) {
   };
 }
 
-async function readJson(req) {
+async function readJson(req, limit = MAX_BODY_BYTES) {
   const chunks = [];
   let size = 0;
   for await (const chunk of req) {
     size += chunk.length;
-    if (size > MAX_BODY_BYTES) throw new ApiError(413, 'payload_too_large', 'Request body is too large.');
+    if (size > limit) throw new ApiError(413, 'payload_too_large', 'Request body is too large.');
     chunks.push(chunk);
   }
   if (!size) return {};
@@ -146,26 +155,49 @@ export function createApp({ db, config, log = console, push = null }) {
     if (teacherLimiter.blocked(ip)) {
       throw new ApiError(429, 'too_many_attempts', 'Too many attempts. Please wait 15 minutes and try again.');
     }
-    if (!config.teacherLoginCode || !config.teacherAccessCode) {
-      log.error('Teacher sign-in is missing TEACHER_LOGIN_CODE / TEACHER_ACCESS_CODE.');
-      throw new ApiError(503, 'not_configured', 'Teacher sign-in is not configured yet.');
-    }
     const loginCode = typeof body.login_code === 'string' ? body.login_code.trim() : '';
     const accessCode = typeof body.access_code === 'string' ? body.access_code : '';
-    // Compare both before deciding, so timing does not reveal which was wrong.
-    const loginOk = safeEqual(loginCode, config.teacherLoginCode);
-    const accessOk = safeEqual(accessCode, config.teacherAccessCode);
-    if (!loginOk || !accessOk) {
-      teacherLimiter.hit(ip);
-      throw new ApiError(401, 'invalid_credentials', 'The login details are incorrect.');
+    const sharedConfigured = Boolean(config.teacherLoginCode && config.teacherAccessCode);
+
+    // 1. The shared teacher codes from the server environment.
+    if (sharedConfigured) {
+      // Compare both before deciding, so timing does not reveal which was wrong.
+      const loginOk = safeEqual(loginCode, config.teacherLoginCode);
+      const accessOk = safeEqual(accessCode, config.teacherAccessCode);
+      if (loginOk && accessOk) {
+        teacherLimiter.clear(ip);
+        // Only the existing teacher account is signed in. Nothing is created here.
+        const session = await signInAsEmail(db, config.jwtSecret, TEACHER_EMAIL);
+        if (!session) {
+          throw new ApiError(404, 'teacher_account_missing', 'The existing teacher account was not found. Contact the school administrator.');
+        }
+        return send(res, 200, session);
+      }
     }
-    teacherLimiter.clear(ip);
-    // Only the existing teacher account is signed in. Nothing is created here.
-    const session = await signInAsEmail(db, config.jwtSecret, TEACHER_EMAIL);
-    if (!session) {
-      throw new ApiError(404, 'teacher_account_missing', 'The existing teacher account was not found. Contact the school administrator.');
+
+    // 2. An individual teacher account created in the Admin Hub.
+    const code = loginCode.toUpperCase();
+    const teacher = /^[A-Z0-9-]{6,40}$/.test(code) ? (await db.run(null, query => query(
+      `select t.access_code_hash, u.email from nexora_admin.teachers t join auth.users u on u.id = t.auth_user_id
+       where t.login_code = $1 and t.active and u.deleted_at is null`, [code]))).rows[0] : null;
+    const accessOk = await bcrypt.compare(accessCode.trim().toUpperCase().slice(0, 100), teacher?.access_code_hash || DUMMY_CODE_HASH);
+    if (teacher && accessOk) {
+      const session = await signInAsEmail(db, config.jwtSecret, teacher.email);
+      if (session) {
+        teacherLimiter.clear(ip);
+        return send(res, 200, session);
+      }
     }
-    send(res, 200, session);
+
+    if (!sharedConfigured) {
+      const { rows } = await db.run(null, query => query('select 1 from nexora_admin.teachers where active limit 1'));
+      if (!rows.length) {
+        log.error('Teacher sign-in has no shared codes (TEACHER_LOGIN_CODE / TEACHER_ACCESS_CODE) and no teacher accounts.');
+        throw new ApiError(503, 'not_configured', 'Teacher sign-in is not configured yet.');
+      }
+    }
+    teacherLimiter.hit(ip);
+    throw new ApiError(401, 'invalid_credentials', 'The login details are incorrect.');
   }
 
   async function refresh(req, res, body) {
@@ -220,29 +252,51 @@ export function createApp({ db, config, log = console, push = null }) {
 
     try {
       const report = await db.run(null, async query => {
+        // What the school lets parents see (Admin Hub → Settings → Portals).
+        const portal = (await query("select value from nexora_admin.settings where key = 'portal'")).rows[0]?.value ?? {};
+        if (portal.parent_code_access === false) return { closed: true };
+        const show = name => portal[name] !== false;
         const students = JSON.parse(await jsonRows(query,
           `select student_name, class_name, student_code, study_hours, teacher_request, areas_to_improve
            from public.students where student_code = $1 limit 2`, [code]));
+        await query('insert into nexora_admin.parent_access_log (student_code, success) values ($1, $2)', [code, students.length === 1]);
+        // Keep about a year of visits.
+        if (Math.random() < 0.01) await query("delete from nexora_admin.parent_access_log where created_at < now() - interval '400 days'");
         if (students.length !== 1) return null;
         const student = students[0];
-        const attendance = await jsonRows(query,
+        if (!show('parent_show_teacher_notes')) { student.teacher_request = null; student.areas_to_improve = null; }
+        const hidden = ['attendance', 'homework', 'timetable', 'teacher_notes'].filter(name => !show('parent_show_' + name));
+        const announcements = await jsonRows(query,
+          `select id, title, body, pinned, publish_at from public.announcements
+           where published and publish_at <= now() and (expires_at is null or expires_at > now())
+             and 'parents' = any(audience) and (class_name is null or class_name = $1)
+           order by pinned desc, publish_at desc limit 50`, [student.class_name]);
+        const resources = await jsonRows(query,
+          `select id, title, description, kind, body, url, file_name, mime_type, size_bytes, folder from public.school_resources
+           where published and 'parents' = any(audience) and (class_name is null or class_name = $1)
+           order by folder nulls first, title limit 200`, [student.class_name]);
+        const extra = `,"hidden":${JSON.stringify(hidden)},"announcements":${announcements},"resources":${resources}`;
+        const attendance = !show('parent_show_attendance') ? '[]' : await jsonRows(query,
           `select attendance_date, status, created_at, marked_by, source, scanned_at, is_late
            from public.attendance_records where student_code = $1
            order by attendance_date desc limit 365`, [code]);
-        const assignments = await jsonRows(query,
+        const assignments = !show('parent_show_homework') ? '[]' : await jsonRows(query,
           `select id, title, subject, due_date, target_code
            from public.assignments where target_code in ('ALL', $1, $2)
            order by due_date asc limit 200`, [code, `CLASS:${student.class_name}`]);
-        const updates = await jsonRows(query,
+        const updates = !show('parent_show_homework') ? '[]' : await jsonRows(query,
           `select assignment_id, status, updated_at
            from public.student_updates where student_code = $1 and status in ('Completed', 'Not Completed')
            order by updated_at desc limit 500`, [code]);
-        const timetable = await jsonRows(query,
+        const timetable = !show('parent_show_timetable') ? '[]' : await jsonRows(query,
           `select id, day_of_week, period_type, title, start_time, end_time, room, note
            from public.pulse_timetable order by day_of_week asc, start_time asc`, []);
         return `{"success":true,"student":${JSON.stringify(student)},"attendance":${attendance},` +
-          `"assignments":${assignments},"updates":${updates},"timetable":${timetable}}`;
+          `"assignments":${assignments},"updates":${updates},"timetable":${timetable}${extra}}`;
       });
+      if (report?.closed) {
+        return send(res, 200, { success: false, error: 'The school has switched off parent access by student code. Please contact the school.' });
+      }
       if (!report) {
         return send(res, 200, { success: false, error: 'Invalid student code. Please check the exact code with the teacher.' });
       }
@@ -415,6 +469,38 @@ export function createApp({ db, config, log = console, push = null }) {
     }
   }
 
+  // A published school file, for whoever it is addressed to:
+  //   signed-in students and teachers: row-level security decides (the same rule as listing it)
+  //   parents: { id, student_code }, for items addressed to parents of that student's class
+  async function resourceDownload(req, res, body) {
+    const resourceId = Number(body.id);
+    if (!Number.isSafeInteger(resourceId) || resourceId <= 0) return send(res, 400, { error: 'Unknown file.' });
+    let allowed = false;
+    if (req.headers.authorization) {
+      const context = requestContext(req);
+      const { rows } = await db.run(context, query => query('select id from public.school_resources where id = $1', [resourceId]));
+      allowed = rows.length === 1;
+    } else {
+      const ip = clientIp(req);
+      if (parentLimiter.blocked(ip)) return send(res, 429, { error: 'Too many attempts. Please wait 15 minutes and try again.' });
+      const code = typeof body.student_code === 'string' ? body.student_code.trim().toUpperCase() : '';
+      if (!/^[A-Z0-9-]{4,40}$/.test(code)) return send(res, 400, { error: 'Unknown file.' });
+      const { rows } = await db.run(null, query => query(
+        `select 1 from public.school_resources r, public.students s
+         where r.id = $1 and s.student_code = $2 and r.published and 'parents' = any(r.audience)
+           and (r.class_name is null or r.class_name = s.class_name)
+           and coalesce((select (value ->> 'parent_code_access')::boolean from nexora_admin.settings where key = 'portal'), true)`, [resourceId, code]));
+      allowed = rows.length === 1;
+      if (!allowed) parentLimiter.hit(ip);
+    }
+    if (!allowed) return send(res, 404, { error: 'This file is not available to you.' });
+    const { rows } = await db.run(null, query => query(
+      `select r.file_name, r.mime_type, encode(f.data, 'base64') as data
+       from public.school_resources r join nexora_admin.resource_files f on f.resource_id = r.id where r.id = $1`, [resourceId]));
+    if (!rows[0]) return send(res, 404, { error: 'This file is not available to you.' });
+    send(res, 200, rows[0]);
+  }
+
   // Web push notifications (server/src/push.js sends them).
   //   subscribe    a student (signed in) or a parent (student code) saves this device
   //   unsubscribe  removes this device's subscriptions, by endpoint
@@ -444,6 +530,9 @@ export function createApp({ db, config, log = console, push = null }) {
             'select student_code from public.students where auth_user_id = $1', [context.claims.sub]));
           if (!rows[0]?.student_code) return send(res, 403, { error: 'This login is not linked to a student.' });
           studentCode = rows[0].student_code;
+        } else if (body.role === 'teacher') {
+          if (!await requireTeacher(req, res, 'Teacher sign-in required.')) return;
+          studentCode = 'STAFF';
         } else if (body.role === 'parent') {
           // Parents have no account, so this path is open: limit guessing of codes.
           const ip = clientIp(req);
@@ -472,7 +561,7 @@ export function createApp({ db, config, log = console, push = null }) {
         if (!endpoint) return send(res, 400, { error: 'Missing endpoint.' });
         const params = [endpoint];
         let sql = 'delete from public.push_subscriptions where endpoint = $1';
-        if (body.role === 'student' || body.role === 'parent') { params.push(body.role); sql += ` and role = $${params.length}`; }
+        if (['student', 'parent', 'teacher'].includes(body.role)) { params.push(body.role); sql += ` and role = $${params.length}`; }
         const code = codeOf(body.student_code);
         if (code) { params.push(code); sql += ` and student_code = $${params.length}`; }
         await db.run(null, query => query(sql, params));
@@ -504,6 +593,22 @@ export function createApp({ db, config, log = console, push = null }) {
       log.error('push-notify failed:', error?.message || error);
       send(res, 500, { error: 'Notification request failed. Please try again.' });
     }
+  }
+
+  // -------------------------------------------------------------- Admin Hub
+  const admin = createAdminApi({ db, config, log, push, clientIp, saveStudentAccount, limiter: createLimiter });
+
+  async function adminRoute(req, res, name) {
+    if (!/^[a-z-]{2,40}$/.test(name)) throw new ApiError(404, 'not_found', 'Not found.');
+    // Only a signed-in administrator may send a large upload body.
+    if (name === 'resource-save' && !req.headers.authorization) {
+      throw new ApiError(401, 'admin_session_required', 'Please sign in to the Admin Hub.');
+    }
+    const body = await readJson(req, name === 'resource-save' ? MAX_UPLOAD_BODY_BYTES : MAX_BODY_BYTES);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      throw new ApiError(400, 'invalid_json', 'The request body must be a JSON object.');
+    }
+    send(res, 200, await admin.handle(req, name, body));
   }
 
   // ------------------------------------------------------------ RFID reader
@@ -589,6 +694,7 @@ export function createApp({ db, config, log = console, push = null }) {
     ['/api/functions/student-account-manager', studentAccountManager],
     ['/api/functions/student-enroll', studentEnroll],
     ['/api/functions/push-notify', pushNotify],
+    ['/api/functions/resource-download', resourceDownload],
   ]);
 
   return async function handle(req, res) {
@@ -625,6 +731,12 @@ export function createApp({ db, config, log = console, push = null }) {
       if (req.method === 'OPTIONS') {
         res.writeHead(204, res.nexoraCors);
         return res.end();
+      }
+
+      const adminMatch = path.match(/^\/api\/admin\/([^/]+)$/);
+      if (adminMatch) {
+        if (req.method !== 'POST') throw new ApiError(405, 'method_not_allowed', 'Method not allowed.');
+        return await adminRoute(req, res, adminMatch[1]);
       }
 
       const rpcMatch = path.match(/^\/api\/rpc\/([^/]+)$/);
