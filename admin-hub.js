@@ -1,8 +1,8 @@
 /* NEXORA Admin Hub (admin.html).
  *
  * Security lives in the database (public.nexora_admin_api, reached through the
- * server's /api/rpc endpoint): the three sign-in steps, sessions, roles,
- * permissions and step-up confirmation are all checked there. This
+ * server's /api/rpc endpoint): the three sign-in steps, sessions and step-up
+ * confirmation are all checked there. The Admin Hub is for the principal only. This
  * script only drives the screens. The session token is kept in sessionStorage
  * (this tab only, gone when it closes) and every view is built from text nodes,
  * never from HTML strings, so nothing typed into the school's records can run
@@ -530,8 +530,6 @@
     notifications: { title: 'Notices', perm: 'notifications', render: viewNotifications },
     reports: { title: 'Reports', perm: 'reports', render: viewReports },
     explorer: { title: 'Data explorer', perm: 'data', render: viewExplorer },
-    roles: { title: 'Roles & permissions', perm: 'security', render: viewRoles },
-    admins: { title: 'Administrators', perm: 'security', render: viewAdmins },
     security: { title: 'Security & activity', perm: 'security', render: viewSecurity },
     settings: { title: 'Settings', perm: 'settings', render: viewSettings },
   };
@@ -801,16 +799,13 @@
   }
 
   // ================================================================ teachers
-  let teacherRoles = [];
   async function viewTeachers(view, { actions }) {
     actions.append(actionButton('Add teacher', () => editTeacher(), true));
     const data = await api('teachers-list');
-    teacherRoles = data.roles;
-    view.append(h('p', { class: 'note' }, 'Each teacher signs in at the teacher portal with their own login code and access code. Their role decides which features and classes they can use there; teachers without a role, and the shared teacher login, have full access. Manage roles under Roles & permissions.'));
+    view.append(h('p', { class: 'note' }, 'Each teacher signs in at the teacher portal with their own login code and access code.'));
     view.append(h('section', { class: 'card pane' }, h('div', { class: 'pane-body flush' }, table([
       { label: 'Teacher', render: t => cellMain(t.full_name, [t.email, t.phone].filter(Boolean).join(' · ')) },
       { label: 'Login code', render: t => h('span', { class: 'mono' }, t.login_code) },
-      { label: 'Role', render: t => t.role ? badge(t.role, 'accent') : badge('Full access') },
       { label: 'Classes', render: t => t.classes.length ? h('div', { class: 'chips' }, t.classes.map(x => h('span', { class: 'chip' }, x))) : '—' },
       { label: 'Subjects', render: t => t.subjects.length ? h('div', { class: 'chips' }, t.subjects.map(x => h('span', { class: 'chip' }, x))) : '—' },
       { label: 'Last sign-in', render: t => ago(t.last_sign_in_at) },
@@ -828,7 +823,6 @@
 
   async function editTeacher(existing) {
     const classes = await classNames().catch(() => []);
-    if (!teacherRoles.length) teacherRoles = (await api('teachers-list').catch(() => ({ roles: [] }))).roles;
     formDialog({
       title: existing ? 'Edit ' + existing.full_name : 'Add a teacher',
       wide: true,
@@ -838,13 +832,12 @@
           h('div', { class: 'full' }, field('Full name', input('full_name', existing?.full_name, { required: true, maxlength: 120 }))),
           field('E-mail', input('email', existing?.email, { type: 'email', maxlength: 200 })),
           field('Phone', input('phone', existing?.phone, { type: 'tel', maxlength: 40 })),
-          h('div', { class: 'full' }, field('Role', select('role_id', [['', 'Full access (no role)'], ...teacherRoles.map(r => [r.id, r.name])], existing?.role_id || ''), 'Limits the features and classes this teacher can use.')),
-          h('div', { class: 'full' }, field('Classes', input('classes', existing?.classes?.join(', '), { maxlength: 1200, placeholder: classes.slice(0, 3).join(', ') || '8A, 8B' }), 'Separate with commas. A role that is not for all classes only reaches these.')),
+          h('div', { class: 'full' }, field('Classes', input('classes', existing?.classes?.join(', '), { maxlength: 1200, placeholder: classes.slice(0, 3).join(', ') || '8A, 8B' }), 'Separate with commas.')),
           h('div', { class: 'full' }, field('Subjects', input('subjects', existing?.subjects?.join(', '), { maxlength: 600, placeholder: 'Maths, Physics' }), 'Separate with commas.')),
           existing ? null : h('div', { class: 'full' }, field('Login code (optional)', input('login_code', '', { class: 'code-input', maxlength: 40, placeholder: 'Created if empty' }))))),
       submit: async form => {
         const payload = { id: existing?.id, full_name: val(form, 'full_name'), email: val(form, 'email'), phone: val(form, 'phone'),
-          subjects: val(form, 'subjects'), classes: val(form, 'classes'), role_id: val(form, 'role_id') || null };
+          subjects: val(form, 'subjects'), classes: val(form, 'classes'), role_id: null };
         let accessCode = null;
         if (!existing) {
           payload.login_code = (val(form, 'login_code') || randomCode('TCH', 2, 4)).toUpperCase();
@@ -1319,125 +1312,14 @@
       h('button', { class: 'btn btn-sm', type: 'button', onclick: () => window.print() }, 'Print')]));
   }
 
-  // ================================================================ administrators
-  const PERMISSION_LABELS = {
-    students: ['Students', 'Add, edit, import and delete students'], teachers: ['Teachers', 'Teacher accounts, roles and codes'], parents: ['Parents', 'Parent records and links'],
-    attendance: ['Attendance & RFID', 'Registers, corrections, cards and readers'], content: ['Content', 'Announcements, notes and files'], notifications: ['Notices', 'Post notices to the portals'],
-    reports: ['Reports', 'View and download reports'], data: ['Data explorer', 'Browse and export every record'], settings: ['Settings', 'School details, classes, portal switches, backup'],
-    security: ['Security', 'Administrators, roles, security log, activity and sessions'],
-  };
-  const FEATURE_LABELS = {
-    students_view: ['See students', 'Student list and details'], students_manage: ['Manage students', 'Add, edit and remove students and their logins'],
-    attendance: ['Attendance', 'Mark and correct attendance'], rfid: ['RFID cards', 'Register and switch cards, late-arrival time'],
-    assignments: ['Homework', 'Publish homework and see completion'], marks: ['Marks', 'Record exam marks'], exams: ['Exams', 'Schedule exams'],
-    timetable: ['Timetable', 'Edit the school timetable'], notifications: ['Notifications', 'Send notifications to students and parents'], analytics: ['Analytics', 'Class analytics and leaderboard'],
-  };
-
-  async function viewAdmins(view, { actions }) {
-    const data = await api('admins-list');
-    const primary = session.admin.is_primary;
-    if (primary) actions.append(actionButton('Add administrator', () => editAdmin(null, data.roles), true));
-    actions.append(actionButton('New codes for me', () => resetAdminCodes({ id: session.admin.id, display_name: session.admin.display_name }, true)));
-    view.append(h('section', { class: 'card pane' }, h('div', { class: 'pane-body flush' }, table([
-      { label: 'Administrator', render: a => [h('span', { class: 'cell-main' }, a.display_name, a.is_primary ? h('span', { class: 'primary-mark', style: 'margin-left:8px' }, 'Primary') : null), h('span', { class: 'cell-sub' }, a.created_by ? 'Added by ' + a.created_by : 'Set up with database access')] },
-      { label: 'Role', render: a => a.is_primary ? 'Primary administrator' : a.role ? badge(a.role, 'accent') : badge('No role', 'warn') },
-      { label: 'Access', render: a => h('div', { class: 'chips' }, a.permissions.map(p => h('span', { class: 'chip' }, PERMISSION_LABELS[p]?.[0] || p))) },
-      { label: 'Status', render: a => !a.active ? badge('Deactivated', 'bad') : a.locked ? badge('Locked until ' + fmtTime(a.locked_until), 'bad') : badge('Active', 'ok') },
-      { label: 'Last sign-in', render: a => ago(a.last_login_at) },
-      { label: '', cls: 'actions', render: a => primary && !a.is_primary ? [
-        h('button', { class: 'btn btn-sm', type: 'button', onclick: () => editAdmin(a, data.roles) }, 'Edit'),
-        h('button', { class: 'btn btn-sm', type: 'button', onclick: () => resetAdminCodes(a) }, 'New codes'),
-        h('button', { class: 'btn btn-sm', type: 'button', onclick: async () => {
-          if (a.active && !await confirmAction(`Deactivate ${a.display_name}? They are signed out immediately.`, { confirm: 'Deactivate', danger: true })) return;
-          try { await api('admin-active', { id: a.id, active: !a.active }); toast('Saved.'); route(); } catch (e) { report(e); }
-        } }, a.active ? 'Deactivate' : (a.locked ? 'Unlock' : 'Activate')),
-        h('button', { class: 'btn btn-sm btn-danger', type: 'button', onclick: async () => {
-          if (!await confirmAction(`Remove administrator ${a.display_name}?`, { confirm: 'Remove', danger: true })) return;
-          try { await api('admin-delete', { id: a.id }); toast('Administrator removed.'); route(); } catch (e) { report(e); }
-        } }, 'Remove'),
-      ] : null },
-    ], data.admins, { rowClass: a => a.active ? '' : 'inactive' }))),
-    primary ? null : h('p', { class: 'note' }, 'Only the primary administrator can add, change or remove administrators and roles.'));
-  }
-
-  function editAdmin(existing, roles) {
-    formDialog({
-      title: existing ? 'Edit ' + existing.display_name : 'Add an administrator',
-      build: body => body.append(
-        existing ? null : h('p', { class: 'note' }, 'A login code and a secret code are created and shown once. Together with the school code they open the Admin Hub.'),
-        field('Name', input('display_name', existing?.display_name, { required: true, maxlength: 80 })),
-        field('Role', select('role_id', roles.map(r => [r.id, `${r.name} (${r.permissions.map(p => PERMISSION_LABELS[p]?.[0] || p).join(', ')})`]), existing?.role_id || roles[0]?.id), 'Change what each role allows under Roles & permissions.')),
-      submit: async form => {
-        const name = val(form, 'display_name');
-        const result = await api('admin-save', { id: existing?.id, display_name: name, role_id: val(form, 'role_id') });
-        route();
-        if (!existing) setTimeout(() => showCodes('Admin Hub codes for ' + name, [['Admin login code (level 2)', result.login_code], ['Secret code (level 3)', result.secret_code]]), 50);
-        else toast('Administrator updated.');
-        return true;
-      },
-    });
-  }
-
-  async function resetAdminCodes(a, self = false) {
-    if (!await confirmAction(self ? 'Create new login and secret codes for yourself? You will be signed out and must sign in with the new codes.' : `Create new codes for ${a.display_name}? Their old codes stop working and they are signed out.`, { confirm: 'Create new codes', danger: self })) return;
+  // ================================================================ principal's own codes
+  async function resetMyCodes() {
+    if (!await confirmAction('Create new login and secret codes for yourself? You will be signed out and must sign in with the new codes.', { confirm: 'Create new codes', danger: true })) return;
     try {
-      const r = await api('admin-reset-codes', { id: a.id });
+      const r = await api('admin-reset-codes', { id: session.admin.id });
       if (r.signed_out) $('codesDone').addEventListener('click', () => endLocalSession('Sign in with your new codes.'), { once: true });
-      showCodes('New codes for ' + a.display_name, [['Admin login code (level 2)', r.login_code], ['Secret code (level 3)', r.secret_code]]);
+      showCodes('Your new Admin Hub codes', [['Admin login code (level 2)', r.login_code], ['Secret code (level 3)', r.secret_code]]);
     } catch (e) { report(e); }
-  }
-
-  // ================================================================ roles and permissions
-  async function viewRoles(view, { actions }) {
-    const data = await api('roles-list');
-    const primary = session.admin.is_primary;
-    if (primary) actions.append(actionButton('New admin role', () => editRole('admin', null, data), false), actionButton('New teacher role', () => editRole('teacher', null, data), true));
-    const roleActions = (kind, r) => primary ? [
-      h('button', { class: 'btn btn-sm', type: 'button', onclick: () => editRole(kind, r, data) }, 'Edit'),
-      h('button', { class: 'btn btn-sm btn-danger', type: 'button', onclick: async () => {
-        if (!await confirmAction(`Delete the role ${r.name}?`, { confirm: 'Delete', danger: true })) return;
-        try { await api('role-delete', { kind, id: r.id }); toast('Role deleted.'); route(); } catch (e) { report(e); }
-      } }, 'Delete')] : null;
-    view.append(
-      card('Administrator roles', 'what each Admin Hub role may open', table([
-        { label: 'Role', render: r => cellMain(r.name, r.description) },
-        { label: 'Sections', render: r => h('div', { class: 'chips' }, r.permissions.map(p => h('span', { class: 'chip' }, PERMISSION_LABELS[p]?.[0] || p))) },
-        { label: 'Administrators', render: r => String(r.members) },
-        { label: '', cls: 'actions', render: r => roleActions('admin', r) },
-      ], data.admin_roles)),
-      card('Teacher roles', 'what a teacher may do in the teacher portal (checked by the database)', table([
-        { label: 'Role', render: r => cellMain(r.name, r.description) },
-        { label: 'Features', render: r => h('div', { class: 'chips' }, r.features.map(f => h('span', { class: 'chip' }, FEATURE_LABELS[f]?.[0] || f))) },
-        { label: 'Classes', render: r => r.all_classes ? 'All classes' : 'Their own classes' },
-        { label: 'Teachers', render: r => String(r.members) },
-        { label: '', cls: 'actions', render: r => roleActions('teacher', r) },
-      ], data.teacher_roles)),
-      h('p', { class: 'note' }, 'The primary administrator always has every permission. Teachers without a role, and the shared teacher login, keep full access. Some teacher actions run on the server and are only hidden, not blocked, for limited roles: adding a student with a login in one step, setting student passwords and sending notifications.'));
-  }
-
-  function editRole(kind, existing, data) {
-    const items = kind === 'admin' ? data.permissions : data.teacher_features;
-    const labels = kind === 'admin' ? PERMISSION_LABELS : FEATURE_LABELS;
-    const chosen = existing ? (kind === 'admin' ? existing.permissions : existing.features) : [];
-    formDialog({
-      title: (existing ? 'Edit ' : 'New ') + (kind === 'admin' ? 'administrator role' : 'teacher role'),
-      wide: true,
-      build: body => body.append(
-        field('Name', input('name', existing?.name, { required: true, maxlength: 60 })),
-        field('Description', input('description', existing?.description, { maxlength: 300 })),
-        h('div', { class: 'field' }, h('span', { class: 'field-label' }, kind === 'admin' ? 'Sections' : 'Features'), h('div', { class: 'toggle-list' },
-          items.map(p => h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'items', value: p, checked: chosen.includes(p) }), h('span', null, labels[p]?.[0] || p, h('small', null, labels[p]?.[1] || '')))))),
-        kind === 'teacher' ? checkbox('all_classes', 'All classes (otherwise only the classes on each teacher\'s record)', existing?.all_classes) : null),
-      submit: async form => {
-        const payload = { kind, id: existing?.id, name: val(form, 'name'), description: val(form, 'description') };
-        payload[kind === 'admin' ? 'permissions' : 'features'] = checkedValues(form, 'items');
-        if (kind === 'teacher') payload.all_classes = checked(form, 'all_classes');
-        await api('role-save', payload);
-        toast('Role saved.');
-        route();
-        return true;
-      },
-    });
   }
 
   // ================================================================ data explorer
@@ -1498,7 +1380,8 @@
     inactive_sign_in: ['Sign-in to a deactivated account', 'bad'], session_expired: ['Session ended', 'muted'], step_up: ['Confirmed with secret code', 'accent'], setup: ['Server set-up', 'accent'],
   };
   const shortAgent = ua => !ua ? '—' : /Android/i.test(ua) ? 'Android' : /iPhone|iPad/i.test(ua) ? 'iPhone / iPad' : /Windows/i.test(ua) ? 'Windows' : /Mac OS/i.test(ua) ? 'Mac' : /Linux/i.test(ua) ? 'Linux' : ua.slice(0, 30);
-  async function viewSecurity(view) {
+  async function viewSecurity(view, { actions }) {
+    actions.append(actionButton('New codes for me', resetMyCodes));
     view.append(h('div', null, segmented([['events', 'Security events'], ['activity', 'Activity log'], ['sessions', 'Sessions']], securityTab, v => { securityTab = v; route(); })));
     if (securityTab === 'activity') {
       let term = '';

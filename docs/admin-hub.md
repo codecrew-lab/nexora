@@ -1,9 +1,9 @@
 # Admin Hub
 
 The Admin Hub (`admin.html`) is the school office's control panel inside the
-NEXORA website. It manages students, teachers and their roles, parent records,
-attendance and RFID cards, announcements and files, notices, reports, a data
-explorer, administrators and their roles, and school settings. It is linked
+NEXORA website, for the principal only. It manages students, teachers, parent
+records, attendance and RFID cards, announcements and files, notices, reports,
+a data explorer and school settings. It is linked
 from the portal chooser (`portals.html`) as "School administration".
 
 ## Where the backend lives
@@ -53,7 +53,6 @@ used a different hash.
 | --- | --- |
 | Primary administrator lost their codes or is locked out | `npm run admin:setup -- --reset-primary` |
 | School code leaked | `npm run admin:setup -- --reset-school-code` (or **Settings → School access code**) |
-| Another administrator is locked out | The primary administrator: **Administrators → Unlock** or **New codes** |
 
 ## Sign-in and sessions
 
@@ -81,31 +80,16 @@ used a different hash.
 - Every sign-in, failure, lockout and confirmation is in
   `nexora_admin.security_events`; every change is in `nexora_admin.audit_log`.
 
-## Roles
+## Principal only
 
-**Administrator roles** decide which Admin Hub sections someone can open:
-`students`, `teachers`, `parents`, `attendance`, `content`, `notifications`,
-`reports`, `data` (data explorer), `settings`, `security`. Built-in roles:
-Principal, Vice Principal, Office Staff, Accountant, IT Administrator. The
-primary administrator has everything and is the only one who manages
-administrators and roles. A role change applies on the next request.
+The Admin Hub has one account: the principal, created by `admin:setup`. There
+are no other administrators and no roles. Every teacher with an individual
+account has full access in the teacher portal, like the shared teacher login.
+The principal can create new codes for themselves under **Security & activity →
+New codes for me**.
 
-**Teacher roles** decide what an individual teacher can do in the teacher
-portal: `students_view`, `students_manage`, `attendance`, `rfid`,
-`assignments`, `marks`, `exams`, `timetable`, `notifications`, `analytics`,
-and whether they reach all classes or only the classes on their record.
-Built-in: Head of Department, Class Teacher, Subject Teacher.
-
-Teacher roles are enforced by the database with *restrictive* row-level
-security policies (`nexora_role_*`) on students, attendance, marks, RFID cards,
-homework, exams, the timetable and attendance settings. They only narrow what
-the existing policies allow. Not limited: the shared teacher login, teachers
-without a role, and students. The teacher portal also hides sections a role
-does not include.
-
-Three teacher actions run on the server with its own privileges, so a role can
-hide them but not block them: adding a student with a login in one step,
-setting a student's password, and sending push notifications.
+The database still contains the role tables and policies from the first
+version; with no roles assigned they do not limit anyone.
 
 ## Teachers' sign-in
 
@@ -122,14 +106,13 @@ password sign-in. Student portal passwords set in the Admin Hub work the same wa
 | --- | --- |
 | Dashboard | Totals, today's attendance, the week, things that need attention, recent activity, RFID taps, announcements. |
 | Students | Add, edit, delete, CSV import/export, portal passwords, RFID cards, guardian details, attendance history. |
-| Teachers | Individual accounts with codes, a role, classes and subjects, activate/deactivate, new access code, activity counts. |
+| Teachers | Individual accounts with codes, classes and subjects, activate/deactivate, new access code, activity counts. |
 | Parents | Contact records linked to children, and when the parent portal was opened for them. Parents still sign in with the student code. |
 | Attendance & RFID | Overview by day and class, a day register where every change needs a reason (kept with the previous value), readers, unregistered cards, card registry, students with several cards. |
 | Announcements & resources | Announcements, notes, links and files (up to 700 KB each) for students, teachers and/or parents, optionally one class, scheduled and pinned. They appear on the student dashboard, the teacher overview and the parent portal. |
 | Notices | A pinned notice for everyone, students, parents or teachers (whole school or one class) for 7 days. |
 | Reports | Students, teachers, parent records, attendance, class-wise, monthly, admin activity; charts and CSV. |
 | Data explorer | Browse every record type (students, attendance, RFID taps, marks, homework, completion, exams, timetable, teachers, parents, announcements, admin activity) with search, class and date filters, paging and CSV export. |
-| Roles & permissions | Create and edit administrator and teacher roles. |
 | Settings | School details, academic year, classes (renaming moves students and content), parent portal switches, late-arrival time, session and lockout limits, school code, JSON backup. |
 
 ## Limits of the database backend
