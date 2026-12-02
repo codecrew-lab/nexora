@@ -24,7 +24,8 @@ records in their portals.
 ```
 /                       Web portal. GitHub Pages serves the repository root, so pages stay here.
   *.html                  One page per feature (teacher.html, parent.html, attendance.html, …)
-  admin.html, admin-hub.js, admin.css   Admin Hub (school office): three-step sign-in, management
+  admin.html, admin-hub.js, admin.css   Admin Hub (school office); its backend is in the database
+  vendor/bcrypt.js        bcrypt for the Admin Hub (passwords are hashed in the browser)
   school-content.js       Shows Admin Hub announcements and files in the portals
   nexora-api.js           API client and per-portal session handling
   student-auth.js         Student sign-in gate
@@ -43,9 +44,9 @@ server/                 NEXORA server: sign-in, data access, parent report, stud
   src/query.js            Table and RPC requests → parameterised SQL
   src/auth.js             Passwords, tokens, sessions
   src/push.js             Web push notifications
-  src/admin.js            Admin Hub sign-in, sessions and permissions; src/admin-actions.js its actions
   scripts/db.js           npm run db:setup | db:migrate | db:check
   scripts/admin.js        npm run admin:setup (school code and primary administrator)
+db/migrations/2026120312*   Admin Hub backend: public.nexora_admin_api(), roles, teacher-role policies
 db/
   platform.sql            Roles, auth schema and auth.uid()/auth.jwt(). Applied first
   migrations/             The whole schema, applied in filename order

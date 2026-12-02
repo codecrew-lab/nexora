@@ -362,21 +362,17 @@
     }
 
     // Announcements, notes and files the school office published for students
-    // (Admin Hub). Row-level security returns only items for this student.
+    // (Admin Hub). The database returns only items for this student.
     async function loadSchoolContent() {
       try {
         if (!nexoraClient) return;
         if (!window.NEXORASchoolContent) await new Promise(resolve => window.addEventListener('DOMContentLoaded', resolve, { once: true }));
-        const [{ data: announcements }, { data: resources }] = await Promise.all([
-          nexoraClient.from('announcements').select('id,title,body,pinned,publish_at')
-            .order('pinned', { ascending: false }).order('publish_at', { ascending: false }).limit(20),
-          nexoraClient.from('school_resources').select('id,title,description,kind,body,url,file_name,size_bytes,folder')
-            .order('folder', { ascending: true, nullsFirst: true }).order('title').limit(60),
-        ]);
+        const { data } = await nexoraClient.rpc('nexora_school_content');
+        if (!data) return;
         const shown = NEXORASchoolContent.render(document.getElementById('schoolContentList'), {
-          announcements: announcements || [],
-          resources: resources || [],
-          download: async id => (await nexoraClient.functions.invoke('resource-download', { body: { id } })).data,
+          announcements: data.announcements || [],
+          resources: data.resources || [],
+          download: async id => (await nexoraClient.rpc('nexora_resource_file', { p_id: id })).data,
         });
         document.getElementById('schoolContentSection').hidden = !shown;
       } catch (error) {

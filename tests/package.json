@@ -9,7 +9,7 @@
     "test:api": "node server-api.test.mjs",
     "test:ui": "node teacher-ui.test.mjs",
     "test:e2e": "node rfid-endpoint.test.mjs",
-    "test:admin": "node admin-api.test.mjs"
+    "test:admin": "node admin-db.test.mjs"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.2.17",

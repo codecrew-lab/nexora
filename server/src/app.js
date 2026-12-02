@@ -11,7 +11,7 @@
 //   POST /api/functions/student-enroll           teacher adds a student, login and RFID card
 //   POST /api/functions/push-notify              notification subscribe / unsubscribe / teacher broadcast
 //   POST /api/functions/resource-download        a published school file, for the portal user it is addressed to
-//   POST /api/admin/<action>        Admin Hub (three-step sign-in, own sessions; server/src/admin.js)
+//   (The Admin Hub runs inside the database: POST /api/rpc/nexora_admin_api, see db/migrations.)
 //   POST /api/rfid/attendance       RFID readers (device secret, not browsers)
 //   GET  /healthz
 import crypto from 'node:crypto';
@@ -22,14 +22,11 @@ import {
   signInAsEmail, signInWithPassword, verifyJwt,
 } from './auth.js';
 import { FUNCTION_LOOKUP_SQL, buildRpcQuery, buildTableQuery, describeFunctions, ident } from './query.js';
-import { createAdminApi } from './admin.js';
 
 const MAX_BODY_BYTES = 1024 * 1024;
-// Admin file uploads: a 5 MB file grows by a third as base64 text.
-const MAX_UPLOAD_BODY_BYTES = 8 * 1024 * 1024;
-// Compared against when no teacher matches, at the cost teacher codes are hashed
-// with (admin.js), so a wrong code takes as long as a right one.
-const DUMMY_CODE_HASH = bcrypt.hashSync('nexora-no-such-teacher', 12);
+// Compared against when no teacher matches, at the cost the Admin Hub hashes
+// teacher access codes with, so a wrong code takes as long as a right one.
+const DUMMY_CODE_HASH = bcrypt.hashSync('nexora-no-such-teacher', 10);
 const FUNCTION_CACHE_MS = 60 * 1000;
 const WINDOW_MS = 15 * 60 * 1000;
 
@@ -595,22 +592,6 @@ export function createApp({ db, config, log = console, push = null }) {
     }
   }
 
-  // -------------------------------------------------------------- Admin Hub
-  const admin = createAdminApi({ db, config, log, push, clientIp, saveStudentAccount, limiter: createLimiter });
-
-  async function adminRoute(req, res, name) {
-    if (!/^[a-z-]{2,40}$/.test(name)) throw new ApiError(404, 'not_found', 'Not found.');
-    // Only a signed-in administrator may send a large upload body.
-    if (name === 'resource-save' && !req.headers.authorization) {
-      throw new ApiError(401, 'admin_session_required', 'Please sign in to the Admin Hub.');
-    }
-    const body = await readJson(req, name === 'resource-save' ? MAX_UPLOAD_BODY_BYTES : MAX_BODY_BYTES);
-    if (!body || typeof body !== 'object' || Array.isArray(body)) {
-      throw new ApiError(400, 'invalid_json', 'The request body must be a JSON object.');
-    }
-    send(res, 200, await admin.handle(req, name, body));
-  }
-
   // ------------------------------------------------------------ RFID reader
   // Called by the ESP32 readers in hardware/nexora_rfid_reader.
   //   scan:      { "card_uid": "39C38E02", "device_id": "main-gate", "scanned_at": 1764213000 }
@@ -731,12 +712,6 @@ export function createApp({ db, config, log = console, push = null }) {
       if (req.method === 'OPTIONS') {
         res.writeHead(204, res.nexoraCors);
         return res.end();
-      }
-
-      const adminMatch = path.match(/^\/api\/admin\/([^/]+)$/);
-      if (adminMatch) {
-        if (req.method !== 'POST') throw new ApiError(405, 'method_not_allowed', 'Method not allowed.');
-        return await adminRoute(req, res, adminMatch[1]);
       }
 
       const rpcMatch = path.match(/^\/api\/rpc\/([^/]+)$/);
