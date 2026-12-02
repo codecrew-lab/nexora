@@ -213,7 +213,7 @@
           </section>
         </div>
         <section class="pane" id="teacherSchoolContent" aria-labelledby="teacherSchoolContentTitle" hidden style="flex:0 0 auto;max-height:40vh;">
-          <div class="pane-head"><h2 id="teacherSchoolContentTitle">From the school office</h2></div>
+          <div class="pane-head"><h2 id="teacherSchoolContentTitle">From the Principal</h2></div>
           <div class="pane-body" id="teacherSchoolContentList"></div>
         </section>
       </section>
@@ -566,33 +566,6 @@
         console.warn('School announcements could not be loaded.', error?.message || error);
       }
     }
-    // A teacher role from the Admin Hub limits which sections this teacher may
-    // use. The database enforces it; here the other sections are hidden.
-    const VIEW_FEATURE = { students: 'students_view', attendance: 'attendance', leaderboard: 'analytics', rfid: 'rfid', assignments: 'assignments',
-      completion: 'assignments', marks: 'marks', exams: 'exams', timetable: 'timetable', notify: 'notifications' };
-    let teacherAccess = null;
-    async function applyTeacherAccess(name) {
-      try {
-        const { data } = await nexoraClient.rpc('nexora_my_teacher_access');
-        teacherAccess = data && data.limited ? data : null;
-      } catch (_) {
-        teacherAccess = null;
-      }
-      if (!teacherAccess) return;
-      const allowed = new Set(teacherAccess.features || []);
-      for (const [view, feature] of Object.entries(VIEW_FEATURE)) {
-        if (allowed.has(feature)) continue;
-        delete TEACHER_VIEWS[view];
-        document.querySelectorAll(`a[href="#${view}"]`).forEach(link => { (link.closest('li') || link).hidden = true; });
-      }
-      document.querySelectorAll('#aurawaySidebar .nav-label').forEach(label => {
-        const list = label.nextElementSibling;
-        if (list && list.children.length && [...list.children].every(item => item.hidden)) label.hidden = true;
-      });
-      const classes = teacherAccess.all_classes ? 'all classes' : (teacherAccess.classes || []).join(', ') || 'no classes yet';
-      document.getElementById('teacherPortalHeading').textContent = `Signed in as ${name} · ${teacherAccess.role} (${classes})`;
-    }
-
     async function showTeacherPortal(session) {
       window.NEXORA_TEACHER_USER_ID = session?.user?.id;
       const email = session?.user?.email?.toLowerCase();
@@ -611,7 +584,6 @@
       document.getElementById('teacherPortalContent').style.display = 'flex';
       document.getElementById('teacherPortalHeading').textContent = 'Signed in as ' + name;
       moveSwitcherSlot(true);
-      await applyTeacherAccess(name);
       showTeacherView(location.hash.slice(1));
       loadTeacherSchoolContent();
       await loadStudentsRoster();
@@ -637,15 +609,7 @@
       button.textContent = 'Signing in…';
       errorBox.textContent = '';
       try {
-        let { data, error } = await nexoraClient.auth.signInWithTeacherCodes({ loginCode, accessCode: secretCode });
-        if ((error || !data.session) && error?.status !== 0 && error?.status !== 429 && /^[A-Za-z0-9-]{6,40}$/.test(loginCode)) {
-          const personal = await nexoraClient.auth.signInWithPassword({
-            email: loginCode.toLowerCase() + '@teachers.nexora.local',
-            password: secretCode.trim().toUpperCase(),
-          });
-          if (!personal.error && personal.data.session) ({ data, error } = personal);
-          else if (personal.error?.status === 429) error = personal.error;
-        }
+        const { data, error } = await nexoraClient.auth.signInWithTeacherCodes({ loginCode, accessCode: secretCode });
         if (error || !data.session) {
           throw new Error(error?.status === 0
             ? 'Could not reach the sign-in service. Check your internet connection and try again.'
