@@ -20,6 +20,11 @@ access code). A match signs in that teacher's own account, so records they
 create carry their name. Deactivated teachers cannot sign in. See
 [admin-hub.md](admin-hub.md).
 
+On the deployed server (which only knows the shared codes), the portal first
+tries the ordinary password sign-in with `<login code>@teachers.nexora.local`
+and the secret code in capitals, then the shared codes, so teachers added by
+the principal can sign in without a server update.
+
 The portal also accepts any account whose `raw_app_meta_data.role` is `teacher`
 or `school_admin`. Database policies use the same rule
 (`public.is_auraway_teacher()`).

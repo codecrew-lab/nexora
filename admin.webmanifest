@@ -1,0 +1,20 @@
+{
+  "id": "./admin.html",
+  "name": "NEXORA Admin — Principal",
+  "short_name": "NEXORA Admin",
+  "description": "The principal's Admin Hub: students, teachers, attendance, assignments, messages and reports.",
+  "start_url": "./admin.html",
+  "scope": "./admin",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0d0b16",
+  "theme_color": "#0d0b16",
+  "icons": [
+    { "src": "admin-icon.svg", "sizes": "192x192 512x512", "type": "image/svg+xml", "purpose": "any maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Today's attendance", "url": "./admin.html#attendance" },
+    { "name": "Send a message", "url": "./admin.html#messages" },
+    { "name": "Teachers", "url": "./admin.html#teachers" }
+  ]
+}

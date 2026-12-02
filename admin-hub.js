@@ -521,17 +521,27 @@
   }
 
   const VIEWS = {
-    dashboard: { title: 'Dashboard', render: viewDashboard },
+    dashboard: { title: 'Home', render: viewDashboard },
     students: { title: 'Students', perm: 'students', render: viewStudents },
-    parents: { title: 'Parents', perm: 'parents', render: viewParents },
-    attendance: { title: 'Attendance & RFID', perm: 'attendance', render: viewAttendance },
-    content: { title: 'Announcements & resources', perm: 'content', render: viewContent },
-    notifications: { title: 'Notices', perm: 'notifications', render: viewNotifications },
-    reports: { title: 'Reports', perm: 'reports', render: viewReports },
-    explorer: { title: 'Data explorer', perm: 'data', render: viewExplorer },
-    security: { title: 'Security & activity', perm: 'security', render: viewSecurity },
-    settings: { title: 'Settings', perm: 'settings', render: viewSettings },
+    teachers: { title: 'Teachers', perm: 'teachers', render: viewTeachers },
+    attendance: { title: 'Attendance', perm: 'attendance', render: viewAttendance },
+    absentees: { title: 'Attendance', perm: 'attendance', group: 'attendance', render: (view, ctx) => {
+      attendanceTab = 'watchlist';
+      history.replaceState(null, '', '#attendance');
+      return viewAttendance(view, ctx);
+    } },
+    assignments: { title: 'Assignments', perm: 'students', render: viewAssignments },
+    messages: { title: 'Messages', perm: 'notifications', tab: 'Send a message', render: viewNotifications },
+    notifications: { title: 'Messages', perm: 'notifications', group: 'messages', render: viewNotifications },
+    content: { title: 'Messages', perm: 'content', group: 'messages', tab: 'Announcements & files', render: viewContent },
+    reports: { title: 'Reports', perm: 'reports', tab: 'Reports', render: viewReports },
+    parents: { title: 'Reports', perm: 'parents', group: 'reports', tab: 'Parent visits', render: viewParents },
+    explorer: { title: 'Reports', perm: 'data', group: 'reports', tab: 'All data', render: viewExplorer },
+    settings: { title: 'Settings', perm: 'settings', tab: 'School settings', render: viewSettings },
+    security: { title: 'Settings', perm: 'security', group: 'settings', tab: 'Security & sign-ins', render: viewSecurity },
   };
+  // Pages that share one sidebar link appear as tabs at the top of that page.
+  const TABS = { messages: ['messages', 'content'], reports: ['reports', 'parents', 'explorer'], settings: ['settings', 'security'] };
   let renderToken = 0;
 
   async function route() {
@@ -539,8 +549,9 @@
     let name = location.hash.replace('#', '') || 'dashboard';
     if (!VIEWS[name] || (VIEWS[name].perm && !can(VIEWS[name].perm))) name = 'dashboard';
     const viewDef = VIEWS[name];
+    const navName = viewDef.group || name;
     document.querySelectorAll('#aurawaySidebar .nav a[href^="#"]').forEach(a => {
-      const on = a.getAttribute('href') === '#' + name;
+      const on = a.getAttribute('href') === '#' + navName;
       a.classList.toggle('active', on);
       if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
@@ -549,6 +560,8 @@
     $('viewSub').textContent = '';
     clear($('viewActions'));
     const view = clear($('view'));
+    const tabs = (TABS[navName] || []).filter(v => !VIEWS[v].perm || can(VIEWS[v].perm));
+    if (tabs.length > 1) view.append(h('div', { class: 'page-tabs' }, segmented(tabs.map(v => [v, VIEWS[v].tab]), name === 'notifications' ? 'messages' : name, go)));
     view.classList.add('loading');
     charts.clear();
     const token = ++renderToken;
@@ -610,11 +623,13 @@
         card('Latest RFID taps', null, data.scans.length ? h('ul', { class: 'feed' }, data.scans.map(s => h('li', null, h('span', null, s.student_name || 'Unknown card', s.class_name ? ' · ' + s.class_name : ''), h('span', { class: 'when' }, fmtDateTime(s.scanned_at))))) : h('p', { class: 'empty' }, 'No taps yet.')),
         card('Announcements', null, data.announcements.length ? h('ul', { class: 'feed' }, data.announcements.map(a => h('li', null, h('span', null, a.title), a.published ? badge('Published', 'ok') : badge('Draft')))) : h('p', { class: 'empty' }, 'Nothing published yet.'))),
       card('Quick actions', null, h('div', { class: 'quick' },
+        can('notifications') ? actionButton('Send a message', () => go('messages'), true) : null,
         can('content') ? actionButton('New announcement', () => { go('content'); setTimeout(() => editAnnouncement(), 50); }) : null,
-        can('notifications') ? actionButton('Post a notice', () => go('notifications')) : null,
-        can('data') ? actionButton('Explore all data', () => go('explorer')) : null,
-        can('attendance') ? actionButton("Today's register", () => { attendanceTab = 'register'; go('attendance'); }) : null,
-        can('reports') ? actionButton('Download a report', () => go('reports')) : null)));
+        can('teachers') ? actionButton('Add a teacher', () => { go('teachers'); setTimeout(() => editTeacher(), 50); }) : null,
+        can('attendance') ? actionButton("Today's attendance", () => { attendanceTab = 'register'; go('attendance'); }) : null,
+        can('attendance') ? actionButton("Today's attendance PDF", () => printDayReport(today(), '')) : null,
+        can('attendance') ? actionButton('Absentee watchlist', () => { attendanceTab = 'watchlist'; go('attendance'); }) : null,
+        can('students') ? actionButton('Who missed assignments', () => go('assignments')) : null)));
   }
 
   // ================================================================ students
@@ -692,8 +707,10 @@
   }
 
   async function studentDetail(id) {
-    let data;
-    try { data = await api('student-get', { id }); } catch (e) { report(e); return; }
+    let data, profile;
+    try {
+      [data, profile] = await Promise.all([api('student-get', { id }), api('student-profile', { id }).catch(() => null)]);
+    } catch (e) { report(e); return; }
     const s = data.student;
     const sum = data.summary;
     formDialog({
@@ -705,6 +722,7 @@
         h('div', { class: 'section' }, h('h3', null, 'Details'), h('dl', { class: 'facts', style: 'display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:0' },
           [['Student ID', s.student_code], ['Portal login', s.has_login ? 'Password set' : 'No password yet'], ['Added', fmtDate(s.created_at)]]
             .map(([k, v]) => [h('dt', { class: 'muted' }, k), h('dd', { style: 'margin:0;overflow-wrap:anywhere' }, v)]))),
+        profile ? studentProfileSections(profile) : null,
         h('div', { class: 'section' }, h('h3', null, 'RFID cards'), data.cards.length ? h('ul', { class: 'feed' }, data.cards.map(c => h('li', null, h('span', { class: 'mono' }, c.card_uid), c.active ? badge('Active', 'ok') : badge('Inactive')))) : h('p', { class: 'empty' }, 'No card.')),
         h('div', { class: 'section' }, h('h3', null, 'Attendance history'), table([
           { label: 'Date', render: r => fmtDate(r.attendance_date) },
@@ -718,6 +736,37 @@
       ],
     });
   }
+
+  // Marks, assignments and parent requests in the student dialog.
+  function studentProfileSections(p) {
+    const bySubject = {};
+    p.marks.forEach(m => { (bySubject[m.subject] = bySubject[m.subject] || []).push(Number(m.percent) || 0); });
+    const subjects = Object.entries(bySubject).map(([subject, list]) => ({ subject, exams: list.length, average: Math.round(list.reduce((a, b) => a + b, 0) / list.length) }))
+      .sort((a, b) => a.subject.localeCompare(b.subject));
+    const due = p.assignments.filter(a => !a.due_date || a.due_date <= today());
+    const done = due.filter(a => a.status === 'Completed').length;
+    const late = due.filter(a => a.status !== 'Completed');
+    const pr = p.parent_requests || {};
+    return [
+      h('div', { class: 'kpis' },
+        kpi('Assignments done', pct(done, due.length), `${done} of ${due.length} due`, { tone: late.length ? 'bad' : 'ok' }),
+        kpi('Average mark', subjects.length ? Math.round(subjects.reduce((a, s) => a + s.average, 0) / subjects.length) + '%' : '—', p.marks.length + ' marks recorded'),
+        kpi('Parent visits', pr.last_30_days ?? 0, pr.last ? 'last ' + ago(pr.last) : 'never opened')),
+      h('div', { class: 'section' }, h('h3', null, 'Marks by subject'), table([
+        { label: 'Subject', key: 'subject' },
+        { label: 'Exams', key: 'exams' },
+        { label: 'Average', render: r => h('div', { class: 'meter-cell' }, meter(r.average), r.average + '%') },
+      ], subjects, { empty: 'No marks recorded yet.' })),
+      h('div', { class: 'section' }, h('h3', null, late.length ? `Not completed (${late.length})` : 'Assignments'), table([
+        { label: 'Assignment', render: a => cellMain(a.title, a.subject) },
+        { label: 'Due', render: a => a.due_date ? fmtDate(a.due_date) : '—' },
+        { label: 'Status', render: a => assignmentBadge(a.status) },
+      ], late.length ? late.slice(0, 20) : p.assignments.slice(0, 10), { empty: 'No assignments yet.' })),
+    ];
+  }
+  const assignmentBadge = status => status === 'Completed' ? badge('Completed', 'ok') : status === 'Not Completed' ? badge('Not completed', 'bad') : badge('No response', 'warn');
+  const meter = (percent, tone) => h('span', { class: 'meter', 'aria-hidden': 'true' },
+    h('i', { style: `width:${Math.max(0, Math.min(100, percent))}%`, 'data-tone': tone || (percent >= 75 ? 'ok' : percent >= 50 ? 'warn' : 'bad') }));
 
   function setPasswordDialog(s) {
     formDialog({
@@ -740,6 +789,254 @@
       build: body => body.append(h('p', { class: 'note' }, 'The student\'s other active cards are switched off. A card that belongs to another student is refused.'),
         field('Card UID', input('card_uid', presetUid, { class: 'code-input', required: true, maxlength: 30, placeholder: 'e.g. 39C38E02' }))),
       submit: async form => { await api('card-assign', { student_id: s.id, card_uid: val(form, 'card_uid') }); toast('Card assigned.'); reloadCurrent(); return true; },
+    });
+  }
+
+  // ================================================================ teachers
+  // The principal adds teachers with a login code and a secret code and can
+  // always see both here. Teachers sign in at the teacher portal with them.
+  const TEACHER_LOGIN_RE = /^[A-Z0-9-]{6,40}$/;
+  const TEACHER_SECRET_RE = /^[!-~]{6,60}$/;
+  const newTeacherLogin = () => String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000));
+  const newTeacherSecret = () => randomCode('', 2, 4);
+  async function copyText(text, done = 'Copied.') {
+    try { await navigator.clipboard.writeText(text); toast(done); } catch (_) { toast('Select the text and copy it by hand.', 'error'); }
+  }
+  const teacherCodesText = t => `NEXORA teacher portal\nName: ${t.full_name}\nLogin code: ${t.login_code}\nSecret code: ${t.access_code || '(not stored: create a new secret code)'}`;
+  const codeCell = value => h('span', { class: 'mono code-cell' }, value);
+
+  let teacherSearch = '';
+  async function viewTeachers(view, { actions, isCurrent }) {
+    actions.append(actionButton('Add teacher', () => editTeacher(), true));
+    view.append(h('p', { class: 'note' }, 'Each teacher signs in at the teacher portal with their own login code and secret code. Teachers can take attendance, set assignments, enter marks and add students. Only you can see these codes here.'));
+    const stats = h('div', { class: 'kpis' });
+    const search = input('search', teacherSearch, { type: 'search', placeholder: 'Search name, code, class or subject', 'aria-label': 'Search teachers' });
+    const results = h('div', { class: 'pane-body flush' });
+    view.append(stats, h('section', { class: 'card pane' }, h('div', { class: 'toolbar', style: 'padding-top:14px' }, search), results));
+    let all = [];
+    const render = () => {
+      const q = teacherSearch.toLowerCase();
+      const rows = !q ? all : all.filter(t => [t.full_name, t.login_code, t.email, t.phone, ...t.subjects, ...t.classes].filter(Boolean).join(' ').toLowerCase().includes(q));
+      clear(results).append(table([
+        { label: 'Teacher', render: t => cellMain(t.full_name, [t.email, t.phone].filter(Boolean).join(' · ')) },
+        { label: 'Login code', render: t => codeCell(t.login_code) },
+        { label: 'Secret code', render: t => t.access_code ? codeCell(t.access_code) : badge('Not stored · make a new one', 'warn') },
+        { label: 'Classes · subjects', render: t => (t.classes.length || t.subjects.length)
+          ? h('div', { class: 'chips' }, t.classes.map(x => h('span', { class: 'chip' }, x)), t.subjects.map(x => h('span', { class: 'chip chip-muted' }, x))) : '—' },
+        { label: 'Last sign-in', render: t => t.last_sign_in_at ? ago(t.last_sign_in_at) : 'Never' },
+        { label: 'Status', render: t => t.active ? badge('Active', 'ok') : badge('Deactivated', 'bad') },
+        { label: '', cls: 'actions', render: t => [
+          h('button', { class: 'btn btn-sm', type: 'button', onclick: () => copyText(teacherCodesText(t), 'Codes copied.') }, 'Copy codes'),
+          h('button', { class: 'btn btn-sm', type: 'button', onclick: () => editTeacher(t) }, 'Edit'),
+          h('button', { class: 'btn btn-sm', type: 'button', onclick: () => resetTeacherCode(t) }, 'New secret code'),
+          h('button', { class: 'btn btn-sm', type: 'button', onclick: () => toggleTeacher(t) }, t.active ? 'Deactivate' : 'Activate'),
+          h('button', { class: 'btn btn-sm btn-danger', type: 'button', onclick: () => deleteTeacher(t) }, 'Remove'),
+        ] },
+      ], rows, { empty: teacherSearch ? 'No teachers match.' : 'No teachers yet. Use "Add teacher" to create one.', rowClass: t => t.active ? '' : 'inactive' }));
+    };
+    const load = async () => {
+      results.classList.add('loading');
+      try {
+        const data = await api('teachers-list');
+        if (!isCurrent()) return;
+        all = data.teachers;
+        const active = all.filter(t => t.active);
+        clear(stats).append(kpi('Active teachers', active.length, all.length - active.length ? `${all.length - active.length} deactivated` : null),
+          kpi('Signed in this week', active.filter(t => t.last_sign_in_at && Date.now() - new Date(t.last_sign_in_at).getTime() < 7 * 864e5).length),
+          kpi('Assignments set', all.reduce((n, t) => n + t.assignments, 0), 'by these teachers'));
+        render();
+      } catch (e) { report(e); } finally { results.classList.remove('loading'); }
+    };
+    search.addEventListener('input', debounce(() => { teacherSearch = search.value.trim(); render(); }, 150));
+    reloadCurrent = load;
+    await load();
+  }
+
+  async function editTeacher(existing) {
+    const classes = await classNames().catch(() => []);
+    const regenerate = (name, make) => h('button', { class: 'btn btn-sm btn-ghost', type: 'button', onclick: e => { e.target.closest('form').elements[name].value = make(); } }, 'New');
+    formDialog({
+      title: existing ? 'Edit ' + existing.full_name : 'Add a teacher',
+      wide: true,
+      build: body => body.append(
+        existing ? null : h('p', { class: 'note' }, 'Give the teacher these two codes. They sign in at the teacher portal with them. You can see both codes on this page at any time.'),
+        h('div', { class: 'form-grid' },
+          h('div', { class: 'full' }, field('Full name', input('full_name', existing?.full_name, { required: true, maxlength: 120 }))),
+          existing ? null : field('Login code', h('div', { class: 'inline-input' }, input('login_code', newTeacherLogin(), { class: 'code-input', required: true, maxlength: 40, autocapitalize: 'characters', autocomplete: 'off' }), regenerate('login_code', newTeacherLogin)), '6 to 40 letters, digits or hyphens.'),
+          existing ? null : field('Secret code', h('div', { class: 'inline-input' }, input('access_code', newTeacherSecret(), { class: 'code-input', required: true, maxlength: 60, autocapitalize: 'characters', autocomplete: 'off' }), regenerate('access_code', newTeacherSecret)), '6 to 60 characters, no spaces. Not case-sensitive.'),
+          field('E-mail', input('email', existing?.email, { type: 'email', maxlength: 200 })),
+          field('Phone', input('phone', existing?.phone, { type: 'tel', maxlength: 40 })),
+          h('div', { class: 'full' }, field('Classes', input('classes', existing?.classes?.join(', '), { maxlength: 1200, placeholder: classes.slice(0, 3).join(', ') || '8A, 8B' }), 'Separate with commas. For your records.')),
+          h('div', { class: 'full' }, field('Subjects', input('subjects', existing?.subjects?.join(', '), { maxlength: 600, placeholder: 'Maths, Physics' }), 'Separate with commas.')))),
+      submit: async form => {
+        const payload = { id: existing?.id, full_name: val(form, 'full_name'), email: val(form, 'email'), phone: val(form, 'phone'),
+          subjects: val(form, 'subjects'), classes: val(form, 'classes') };
+        if (!existing) {
+          payload.login_code = val(form, 'login_code').toUpperCase();
+          payload.access_code = val(form, 'access_code').toUpperCase();
+          if (!TEACHER_LOGIN_RE.test(payload.login_code)) throw new Error('A login code is 6 to 40 letters, digits or hyphens.');
+          if (!TEACHER_SECRET_RE.test(payload.access_code)) throw new Error('A secret code is 6 to 60 letters, digits or symbols, without spaces.');
+          if (payload.access_code === payload.login_code) throw new Error('The secret code must be different from the login code.');
+          payload.access_code_hash = await bcryptHash(payload.access_code);
+        }
+        const result = await api('teacher-save', payload);
+        reloadCurrent();
+        if (!existing) setTimeout(() => showCodes('Teacher sign-in codes for ' + payload.full_name, [['Login code', result.login_code], ['Secret code', result.access_code]]), 50);
+        else toast('Teacher updated.');
+        return true;
+      },
+    });
+  }
+  function resetTeacherCode(t) {
+    formDialog({
+      title: 'New secret code for ' + t.full_name,
+      submitLabel: 'Save new code',
+      build: body => body.append(h('p', { class: 'note' }, `The old secret code stops working and ${t.full_name} is signed out. The login code stays ${t.login_code}.`),
+        field('New secret code', input('access_code', newTeacherSecret(), { class: 'code-input', required: true, maxlength: 60, autocapitalize: 'characters', autocomplete: 'off' }), '6 to 60 characters, no spaces.')),
+      submit: async form => {
+        const code = val(form, 'access_code').toUpperCase();
+        if (!TEACHER_SECRET_RE.test(code)) throw new Error('A secret code is 6 to 60 letters, digits or symbols, without spaces.');
+        if (code === t.login_code) throw new Error('The secret code must be different from the login code.');
+        const r = await api('teacher-reset-code', { id: t.id, access_code: code, access_code_hash: await bcryptHash(code) });
+        reloadCurrent();
+        setTimeout(() => showCodes('New codes for ' + t.full_name, [['Login code', r.login_code], ['Secret code', r.access_code]]), 50);
+        return true;
+      },
+    });
+  }
+  async function toggleTeacher(t) {
+    if (t.active && !await confirmAction(`Deactivate ${t.full_name}? They are signed out and cannot sign in until you activate them again.`, { confirm: 'Deactivate', danger: true })) return;
+    try { await api('teacher-active', { id: t.id, active: !t.active }); toast(t.active ? 'Teacher deactivated.' : 'Teacher activated.'); reloadCurrent(); } catch (e) { report(e); }
+  }
+  async function deleteTeacher(t) {
+    if (!await confirmAction(`Remove ${t.full_name}'s account? Records they created stay. This cannot be undone.`, { title: 'Remove teacher', confirm: 'Remove', danger: true })) return;
+    try { await api('teacher-delete', { id: t.id }); toast('Teacher removed.'); reloadCurrent(); } catch (e) { report(e); }
+  }
+
+  // ================================================================ absentee watchlist
+  let absenteeFilter = { days: 30, min: 3, class_name: '' };
+  async function viewAbsentees(view, { actions, sub }) {
+    const classes = await classNames().catch(() => []);
+    const period = segmented([[7, '7 days'], [30, '30 days'], [90, '90 days']], absenteeFilter.days, value => { absenteeFilter.days = value; route(); });
+    const minSelect = select('min', [['2', '2 or more'], ['3', '3 or more'], ['5', '5 or more'], ['10', '10 or more']], absenteeFilter.min, { 'aria-label': 'Absences or late arrivals' });
+    const cls = select('class', [['', 'All classes'], ...classes], absenteeFilter.class_name, { 'aria-label': 'Class' });
+    minSelect.addEventListener('change', () => { absenteeFilter.min = Number(minSelect.value); route(); });
+    cls.addEventListener('change', () => { absenteeFilter.class_name = cls.value; route(); });
+    view.append(h('div', { class: 'card toolbar', style: 'padding:12px var(--pad)' }, field('Period', period), field('Absent or late', minSelect), field('Class', cls)));
+    const data = await api('absentees', absenteeFilter);
+    const rows = data.students;
+    sub.textContent = `${fmtDate(data.from)} to ${fmtDate(data.to)}`;
+    actions.append(actionButton('Export CSV', () => csvDownload(`nexora-absentees-${data.from}-to-${data.to}.csv`, rows,
+      ['student_code', 'student_name', 'class_name', 'days_marked', 'present', 'absent', 'leave', 'late', 'absent_in_a_row', 'last_absent'])));
+    view.append(
+      h('div', { class: 'kpis' },
+        kpi('On the watchlist', rows.length, `${data.min}+ absences or late arrivals`, { tone: rows.length ? 'bad' : 'ok' }),
+        kpi('Absent today', data.absent_today, null, { tone: data.absent_today ? 'bad' : null }),
+        kpi('Absent 3+ days in a row', rows.filter(r => r.absent_in_a_row >= 3).length, 'up to today', { tone: rows.some(r => r.absent_in_a_row >= 3) ? 'bad' : null }),
+        kpi('Often late', rows.filter(r => r.late >= data.min).length, `${data.min}+ late arrivals`)),
+      h('section', { class: 'card pane' }, h('div', { class: 'pane-body flush' }, table([
+        { label: 'Student', render: r => cellMain(r.student_name, r.student_code) },
+        { label: 'Class', key: 'class_name' },
+        { label: 'Absent', render: r => r.absent ? h('strong', { class: 'tone-text-bad' }, r.absent) : '0' },
+        { label: 'Late', key: 'late' },
+        { label: 'Leave', key: 'leave' },
+        { label: 'Attendance', render: r => { const p = r.days_marked ? Math.round(100 * r.present / r.days_marked) : 0; return h('div', { class: 'meter-cell' }, meter(p), p + '%'); } },
+        { label: 'In a row', render: r => r.absent_in_a_row >= 2 ? badge(r.absent_in_a_row + ' days', r.absent_in_a_row >= 3 ? 'bad' : 'warn') : '—' },
+        { label: 'Last absent', render: r => r.last_absent ? fmtDate(r.last_absent) : '—' },
+        { label: '', cls: 'actions', render: r => h('button', { class: 'btn btn-sm', type: 'button', onclick: () => studentDetail(r.id) }, 'Open') },
+      ], rows, { empty: 'Nobody is on the watchlist for this period.', onRow: r => studentDetail(r.id) }))));
+  }
+
+  // ================================================================ assignment completion
+  let assignmentFilter = { from: daysAgo(30), to: daysAgo(-14), class_name: '', search: '' };
+  const targetLabel = code => code === 'ALL' ? 'Whole school' : code.startsWith('CLASS:') ? 'Class ' + code.slice(6) : 'Student ' + code;
+  async function viewAssignments(view, { actions }) {
+    const classes = await classNames().catch(() => []);
+    const from = input('from', assignmentFilter.from, { type: 'date', 'aria-label': 'Due from' });
+    const to = input('to', assignmentFilter.to, { type: 'date', 'aria-label': 'Due to' });
+    const cls = select('class', [['', 'All classes'], ...classes], assignmentFilter.class_name, { 'aria-label': 'Class' });
+    const search = input('search', assignmentFilter.search, { type: 'search', placeholder: 'Title or subject', 'aria-label': 'Search assignments' });
+    const apply = actionButton('Show', () => { assignmentFilter = { from: from.value, to: to.value, class_name: cls.value, search: search.value.trim() }; route(); });
+    search.addEventListener('keydown', e => { if (e.key === 'Enter') apply.click(); });
+    view.append(h('div', { class: 'card toolbar', style: 'padding:12px var(--pad)' }, field('Due from', from), field('Due to', to), field('Class', cls), field('Search', search), h('div', { style: 'align-self:end' }, apply)));
+    const data = await api('assignment-completion', assignmentFilter);
+    const list = data.assignments;
+    const assigned = list.reduce((n, a) => n + a.assigned, 0);
+    const completed = list.reduce((n, a) => n + a.completed, 0);
+    const overdue = data.by_class.reduce((n, c) => n + c.overdue, 0);
+    actions.append(actionButton('Export CSV', () => csvDownload(`nexora-assignments-${data.from}-to-${data.to}.csv`,
+      list.map(a => ({ title: a.title, subject: a.subject, for: targetLabel(a.target_code), due_date: a.due_date, set_by: a.set_by, assigned: a.assigned, completed: a.completed, pending: a.assigned - a.completed, percent: a.assigned ? Math.round(100 * a.completed / a.assigned) : '' })))));
+    view.append(
+      h('div', { class: 'kpis' },
+        kpi('Assignments', list.length, `due ${fmtDate(data.from)} to ${fmtDate(data.to)}`),
+        kpi('Completion', pct(completed, assigned), `${completed} of ${assigned} submissions`, { tone: assigned && completed / assigned >= .75 ? 'ok' : assigned ? 'bad' : null }),
+        kpi('Overdue, not done', overdue, 'past the due date', { tone: overdue ? 'bad' : null }),
+        kpi('Students behind', data.behind.length, 'with overdue work')),
+      h('div', { class: 'grid-2' },
+        card('By class', 'completion %', [
+          barChart(data.by_class.map(c => c.class_name), [{ values: data.by_class.map(c => c.assigned ? Math.round(100 * c.completed / c.assigned) : 0), color: '--chart-2', label: 'Completed' }], { suffix: '%', max: 100 }),
+          table([
+            { label: 'Class', key: 'class_name' }, { label: 'Assignments', key: 'assignments' },
+            { label: 'Completed', render: c => `${c.completed} / ${c.assigned}` },
+            { label: 'Overdue', render: c => c.overdue ? badge(String(c.overdue), 'bad') : '0' },
+            { label: 'Rate', render: c => pct(c.completed, c.assigned) },
+          ], data.by_class, { empty: 'No assignments in this period.' })]),
+        card('Students behind', 'overdue and not completed', table([
+          { label: 'Student', render: s => cellMain(s.student_name, `${s.student_code} · ${s.class_name}`) },
+          { label: 'Not done', render: s => badge(`${s.pending} of ${s.assigned}`, s.pending >= 3 ? 'bad' : 'warn') },
+          { label: '', cls: 'actions', render: s => h('button', { class: 'btn btn-sm', type: 'button', onclick: () => studentDetail(s.id) }, 'Open') },
+        ], data.behind, { empty: 'Everyone is up to date.', onRow: s => studentDetail(s.id) }))),
+      card('Assignments', `${list.length} in this period`, h('div', { class: 'flush-table' }, table([
+        { label: 'Assignment', render: a => cellMain(a.title, [a.subject, a.set_by && 'set by ' + a.set_by].filter(Boolean).join(' · ')) },
+        { label: 'For', render: a => targetLabel(a.target_code) },
+        { label: 'Due', render: a => a.due_date ? [fmtDate(a.due_date), ' ', a.due_date < data.today && a.completed < a.assigned ? badge('Overdue', 'bad') : null] : '—' },
+        { label: 'Completed', render: a => { const p = a.assigned ? Math.round(100 * a.completed / a.assigned) : 0; return h('div', { class: 'meter-cell' }, meter(p), `${a.completed} / ${a.assigned}`); } },
+        { label: '', cls: 'actions', render: a => h('button', { class: 'btn btn-sm', type: 'button', onclick: () => assignmentDetail(a) }, 'Who is missing') },
+      ], list, { empty: 'No assignments are due in this period.', onRow: a => assignmentDetail(a) }))));
+  }
+
+  async function assignmentDetail(a) {
+    let data;
+    try { data = await api('assignment-detail', { id: a.id }); } catch (e) { report(e); return; }
+    const info = data.assignment;
+    const students = data.students;
+    const count = status => students.filter(s => s.status === status).length;
+    const missing = students.filter(s => s.status !== 'Completed');
+    formDialog({
+      title: info.title,
+      wide: true,
+      build: body => body.append(
+        h('p', { class: 'note' }, [info.subject, targetLabel(info.target_code), info.due_date ? 'due ' + fmtDate(info.due_date) : 'no due date', info.set_by && 'set by ' + info.set_by].filter(Boolean).join(' · ')),
+        h('div', { class: 'kpis' }, kpi('Completed', count('Completed'), pct(count('Completed'), students.length), { tone: 'ok' }),
+          kpi('Not completed', count('Not Completed'), null, { tone: count('Not Completed') ? 'bad' : null }), kpi('No response', count('No response'))),
+        h('div', { class: 'section' }, h('h3', null, missing.length ? `Not completed (${missing.length})` : 'Everyone has completed it'), table([
+          { label: 'Student', render: s => cellMain(s.student_name, `${s.student_code} · ${s.class_name}`) },
+          { label: 'Status', render: s => assignmentBadge(s.status) },
+          { label: 'Updated', render: s => s.updated_at ? ago(s.updated_at) : '—' },
+          { label: 'Note', render: s => s.student_note || '—' },
+        ], students, { empty: 'This assignment reaches no students.', onRow: s => studentDetail(s.id) }))),
+      extraButtons: [
+        h('button', { class: 'btn', type: 'button', onclick: () => csvDownload(`nexora-assignment-${info.id}.csv`, students, ['student_code', 'student_name', 'class_name', 'status', 'updated_at', 'student_note']) }, 'Download CSV'),
+        missing.length && can('notifications') ? h('button', { class: 'btn', type: 'button', onclick: () => remindDialog(info, students, missing.length) }, 'Post a reminder') : null,
+      ],
+    });
+  }
+
+  function remindDialog(info, students, missingCount) {
+    const target = info.target_code.startsWith('CLASS:') ? info.target_code : info.target_code === 'ALL' ? 'ALL' : students[0] ? 'CLASS:' + students[0].class_name : 'ALL';
+    formDialog({
+      title: 'Post a reminder',
+      submitLabel: 'Post reminder',
+      build: body => body.append(
+        h('p', { class: 'note' }, `${missingCount} student${missingCount === 1 ? ' has' : 's have'} not completed it. The reminder appears as a notice for ${target === 'ALL' ? 'the whole school' : 'class ' + target.slice(6)} for 7 days.`),
+        field('Send to', select('audience', [['students', 'Students'], ['parents', 'Parents'], ['all', 'Students, parents and teachers']], 'students')),
+        field('Title', input('title', ('Reminder: ' + info.title).slice(0, 80), { required: true, maxlength: 80 })),
+        field('Message', textarea('message', `Please complete "${info.title}"${info.due_date ? ' (due ' + fmtDate(info.due_date) + ')' : ''} and mark it as completed in the student portal.`.slice(0, 300), { required: true, maxlength: 300, rows: 3 }))),
+      submit: async form => {
+        await api('notify-send', { title: val(form, 'title'), message: val(form, 'message'), audience: val(form, 'audience'), target });
+        toast('Reminder posted.');
+        return true;
+      },
     });
   }
 
@@ -779,9 +1076,10 @@
   let registerFilter = { date: today(), class_name: '', search: '' };
 
   async function viewAttendance(view, ctx) {
-    const tabs = segmented([['overview', 'Overview'], ['register', 'Day register'], ['rfid', 'RFID cards & readers']], attendanceTab, value => { attendanceTab = value; route(); });
-    view.append(h('div', null, tabs));
+    const tabs = segmented([['overview', 'Overview'], ['register', 'Day register'], ['watchlist', 'Absentee watchlist'], ['rfid', 'RFID cards']], attendanceTab, value => { attendanceTab = value; route(); });
+    view.append(h('div', { class: 'page-tabs' }, tabs));
     if (attendanceTab === 'register') return attendanceRegister(view, ctx);
+    if (attendanceTab === 'watchlist') return viewAbsentees(view, ctx);
     if (attendanceTab === 'rfid') return rfidPanel(view, ctx);
     return attendanceOverview(view, ctx);
   }
@@ -811,7 +1109,16 @@
       ], data.by_class)));
   }
 
-  async function attendanceRegister(view, { isCurrent }) {
+  async function printDayReport(date, className) {
+    try {
+      if (!window.NexoraDayReport) throw new Error('The report tool did not load. Reload the page and try again.');
+      const data = await api('attendance-records', { date, class_name: className || '', search: '' });
+      NexoraDayReport.print({ schoolName: session?.school || 'NEXORA', date: data.date || date, className, rows: data.records });
+    } catch (e) { report(e); }
+  }
+
+  async function attendanceRegister(view, { isCurrent, actions }) {
+    actions.append(actionButton('Download PDF', () => printDayReport(registerFilter.date, registerFilter.class_name), true));
     const classes = await classNames().catch(() => []);
     const day = input('date', registerFilter.date, { type: 'date', 'aria-label': 'Date', max: today() });
     const cls = select('class', [['', 'All classes'], ...classes], registerFilter.class_name, { 'aria-label': 'Class' });
@@ -1062,34 +1369,89 @@
   // ================================================================ notices
   async function viewNotifications(view) {
     const [data, classes] = await Promise.all([api('notify-history'), classNames().catch(() => [])]);
+    // Step 1: who. Step 2: the message.
+    let reach = 'school';
+    const chosen = new Map(); // student id -> student
     const form = h('form', { class: 'form-stack', novalidate: true });
-    const audienceSelect = select('audience', [['all', 'All portals'], ['students', 'Student portal'], ['parents', 'Parent portal'], ['teachers', 'Teacher portal']], 'all');
-    const targetSelect = select('target', [['ALL', 'The whole school'], ...classes.map(c => ['CLASS:' + c, 'Class ' + c])], 'ALL');
+    const reachTabs = h('div');
+    const reachBody = h('div', { class: 'form-stack' });
+    const classSelect = select('class', classes.map(c => [c, 'Class ' + c]), classes[0] || '', { 'aria-label': 'Class' });
+    const audienceSelect = select('audience', [], '');
+    const setAudiences = () => {
+      const options = reach === 'school'
+        ? [['all', 'Everyone (students, parents and teachers)'], ['students', 'Students'], ['parents', 'Parents'], ['teachers', 'Teachers only']]
+        : [['students', 'Students'], ['parents', 'Parents'], ['all', 'Students and their parents']];
+      const keep = audienceSelect.value;
+      clear(audienceSelect).append(...options.map(([v, l]) => h('option', { value: v, selected: v === keep }, l)));
+    };
+    const picked = h('div', { class: 'chips picked' });
+    const found = h('div', { class: 'pick-results' });
+    const studentSearch = input('student_search', '', { type: 'search', placeholder: 'Type a name or student ID', 'aria-label': 'Find students', autocomplete: 'off' });
+    const pickClass = select('pick_class', [['', 'All classes'], ...classes], '', { 'aria-label': 'Class' });
+    const drawPicked = () => clear(picked).append(chosen.size ? [...chosen.values()].map(s => h('span', { class: 'chip chip-removable' }, `${s.student_name} · ${s.class_name}`,
+      h('button', { type: 'button', 'aria-label': 'Remove ' + s.student_name, onclick: () => { chosen.delete(s.id); drawPicked(); findStudents(); } }, '×'))) : h('span', { class: 'muted' }, 'No students chosen yet.'));
+    const findStudents = debounce(async () => {
+      const search = studentSearch.value.trim();
+      if (!search && !pickClass.value) { clear(found); return; }
+      try {
+        const result = await api('students-list', { search, class_name: pickClass.value });
+        const list = result.students.slice(0, 40);
+        clear(found).append(list.length ? [
+          pickClass.value && !search ? h('button', { class: 'btn btn-sm', type: 'button', onclick: () => { list.forEach(s => chosen.set(s.id, s)); drawPicked(); findStudents(); } }, `Add all ${list.length} in ${pickClass.value}`) : null,
+          ...list.map(s => h('button', { type: 'button', class: 'pick-row', disabled: chosen.has(s.id), onclick: () => { chosen.set(s.id, s); drawPicked(); findStudents(); } },
+            h('span', null, h('strong', null, s.student_name), ` · ${s.class_name} · ${s.student_code}`), h('span', { class: 'muted' }, chosen.has(s.id) ? 'Added' : 'Add'))),
+        ] : h('p', { class: 'empty' }, 'No students match.'));
+      } catch (e) { report(e); }
+    });
+    studentSearch.addEventListener('input', findStudents);
+    pickClass.addEventListener('change', findStudents);
+    const drawReach = () => {
+      clear(reachTabs).append(segmented([['school', 'Whole school'], ['class', 'One class'], ['students', 'Chosen students']], reach, value => { reach = value; drawReach(); }));
+      setAudiences();
+      clear(reachBody).append(
+        reach === 'class' ? field('Class', classSelect) : null,
+        reach === 'students' ? [h('div', { class: 'form-grid' }, field('Find students', studentSearch), field('Class', pickClass)), found, field('Sending to', picked)] : null,
+        field('Who sees it', audienceSelect));
+      if (reach === 'students') drawPicked();
+    };
+    drawReach();
     const counter = h('span', { class: 'field-hint' }, '0 / 300');
     const message = textarea('message', '', { maxlength: 300, rows: 3, required: true, oninput: e => { counter.textContent = e.target.value.length + ' / 300'; } });
-    audienceSelect.addEventListener('change', () => { targetSelect.disabled = audienceSelect.value === 'teachers'; if (targetSelect.disabled) targetSelect.value = 'ALL'; });
-    form.append(field('Title', input('title', '', { maxlength: 80, required: true })), h('label', { class: 'field' }, h('span', null, 'Message'), message, counter),
-      h('div', { class: 'form-grid' }, field('For', audienceSelect), field('Reach', targetSelect)),
-      h('div', { class: 'form-actions' }, h('button', { class: 'btn btn-primary', type: 'submit' }, 'Post notice')));
+    form.append(h('h3', { class: 'step' }, '1. Who is it for?'), reachTabs, reachBody,
+      h('h3', { class: 'step' }, '2. Your message'),
+      field('Title', input('title', '', { maxlength: 80, required: true })), h('label', { class: 'field' }, h('span', null, 'Message'), message, counter),
+      h('div', { class: 'form-actions' }, h('button', { class: 'btn btn-primary', type: 'submit' }, 'Send')));
     form.addEventListener('submit', async event => {
       event.preventDefault();
       const title = form.elements.title.value.trim();
       const text = message.value.trim();
       if (!title || !text) { toast('Enter a title and a message.', 'error'); return; }
+      const payload = { title, message: text, audience: audienceSelect.value, target: 'ALL' };
+      let where = 'the whole school';
+      if (reach === 'class') {
+        if (!classSelect.value) { toast('Choose a class.', 'error'); return; }
+        payload.target = 'CLASS:' + classSelect.value;
+        where = 'class ' + classSelect.value;
+      } else if (reach === 'students') {
+        if (!chosen.size) { toast('Choose at least one student.', 'error'); return; }
+        payload.target = 'STUDENTS';
+        payload.student_ids = [...chosen.keys()];
+        where = chosen.size === 1 ? [...chosen.values()][0].student_name : chosen.size + ' students';
+      }
       const who = audienceSelect.options[audienceSelect.selectedIndex].text.toLowerCase();
-      if (!await confirmAction(`Post "${title}" for ${who}${targetSelect.value !== 'ALL' ? ' (' + targetSelect.value.replace('CLASS:', 'class ') + ')' : ''}? It stays pinned at the top of their portal for 7 days.`, { confirm: 'Post' })) return;
-      try { await api('notify-send', { title, message: text, audience: audienceSelect.value, target: targetSelect.value }); toast('Notice posted.'); route(); } catch (e) { report(e); }
+      if (!await confirmAction(`Send "${title}" to ${who} of ${where}? It stays at the top of their portal for 7 days.`, { confirm: 'Send' })) return;
+      try { await api('notify-send', payload); toast('Message sent.'); route(); } catch (e) { report(e); }
     });
+    const reachLabel = n => n.target === 'ALL' ? 'whole school' : n.target.startsWith('CLASS:') ? 'class ' + n.target.slice(6) : n.target.replace('STUDENTS:', '') + ' student(s)';
     view.append(
-      card('Post a notice', 'pinned at the top of the chosen portals for 7 days', [
-        h('p', { class: 'note', style: 'margin-bottom:12px' }, 'Notices appear on the student dashboard, the teacher overview and in the parent portal. Phone push alerts for new homework, attendance and marks keep working as before.'),
+      card('Send a message', 'shows at the top of their portal for 7 days', [
+        h('p', { class: 'note', style: 'margin-bottom:12px' }, 'Messages appear on the student dashboard, the parent portal and the teacher dashboard. Teachers also get an alert while their portal is open.'),
         form]),
-      card('History', null, table([
-        { label: 'Posted', render: n => fmtDateTime(n.created_at) },
-        { label: 'Notice', render: n => cellMain(n.title, n.message) },
-        { label: 'For', render: n => cellMain(n.audience, n.target !== 'ALL' ? n.target.replace('CLASS:', 'class ') : 'whole school') },
-        { label: 'By', render: n => n.sent_by || '—' },
-      ], data.history, { empty: 'Nothing posted yet.' })));
+      card('Sent messages', null, table([
+        { label: 'Sent', render: n => fmtDateTime(n.created_at) },
+        { label: 'Message', render: n => cellMain(n.title, n.message) },
+        { label: 'To', render: n => cellMain(n.audience, reachLabel(n)) },
+      ], data.history, { empty: 'Nothing sent yet.' })));
   }
 
   // ================================================================ reports

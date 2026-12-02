@@ -13,6 +13,7 @@
   <script src="portal-switcher.js" defer></script>
   <script src="nexora-api.js"></script>
   <script src="school-content.js" defer></script>
+  <script src="principal-alerts.js"></script>
   <script src="push-notifications.js" defer></script>
   <script src="attendance-utils.js"></script>
   <style>
@@ -298,6 +299,7 @@
             resources: Array.isArray(extras.resources) ? extras.resources : [],
             download: async id => (await nexoraClient.rpc('nexora_resource_file', { p_id: id, p_student_code: studentCode })).data,
           });
+          window.NexoraPrincipalAlerts?.check(Array.isArray(extras.announcements) ? extras.announcements : [], { key: 'parent:' + studentCode, onView: () => document.getElementById('pSchoolNewsSection')?.scrollIntoView({ behavior: 'smooth' }) });
         }
 
         rememberParentStudent(code);

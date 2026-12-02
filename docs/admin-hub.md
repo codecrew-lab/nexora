@@ -79,32 +79,64 @@ used a different hash.
 - Every sign-in, failure, lockout and confirmation is in
   `nexora_admin.security_events`; every change is in `nexora_admin.audit_log`.
 
-## Principal only
+## Principal and teachers
 
 The Admin Hub has one account: the principal, created by `admin:setup`. There
-are no other administrators, no roles and no individual teacher accounts;
-teachers sign in to the teacher portal with the shared teacher codes as before.
-Students and parents are not added here either. The principal can create new
-codes for themselves under **Security & activity → New codes for me**.
+are no other administrators and no roles. The principal can create new codes
+for themselves under **Settings → Security & sign-ins → New codes for me**.
 
-The database still contains the tables and functions for roles, administrators,
-individual teachers and parent records from the first version. Nothing in the
-Admin Hub uses them and, with none set up, they do not limit anyone.
+The principal adds **teachers** under **Teachers**, each with a login code and a
+secret code. Both codes stay visible to the principal on that page (with
+**Copy codes**), so they can be looked up again at any time. The secret code is
+kept readable in `nexora_admin.teachers.access_code` (a private schema the
+browser cannot read; it is not in the JSON backup) next to the bcrypt hash that
+sign-in checks. **New secret code** replaces it and signs the teacher out.
 
-## What each section does
+A teacher's account is `<login code>@teachers.nexora.local` with the `teacher`
+role, so they have full teacher-portal access, including adding students. The
+teacher portal first tries these codes with the server's ordinary password
+sign-in, then the shared `TEACHER_LOGIN_CODE` / `TEACHER_ACCESS_CODE`; this
+works on the deployed server without an update. Codes are not case-sensitive.
 
-| Section | Notes |
+## Layout
+
+The sidebar has eight links. Related pages are tabs inside them.
+
+| Link | Tabs / contents |
 | --- | --- |
-| Dashboard | Totals, today's attendance, the week, things that need attention, recent activity, RFID taps, announcements. |
-| Students | Every student with search and class filter, details and attendance history. Edit name, class, grade and division, set a portal password, assign an RFID card, CSV export. No adding, importing or deleting. |
-| Parent requests | Each time the parent portal was opened with a student code, newest first: student, class and whether the code was right. Totals for today and the week. |
-| Attendance & RFID | Overview by day and class, a day register where every change needs a reason (kept with the previous value), RFID entries, readers, unregistered cards, card registry. |
-| Announcements & resources | Announcements, notes, links and files (up to 700 KB each) for students, teachers and/or parents, optionally one class, scheduled and pinned. They appear on the student dashboard, the teacher overview and the parent portal. |
-| Notices | A pinned notice for everyone, students, parents or teachers (whole school or one class) for 7 days. |
-| Reports | Students, attendance, class-wise, monthly, admin activity; charts and CSV. |
-| Data explorer | Browse students, attendance, RFID taps, marks, homework, completion, exams, timetable, announcements and admin activity with search, class and date filters, paging and CSV export. |
-| Security & activity | Sign-in events, the activity log, portal sessions, and new codes for the principal. |
-| Settings | School details, academic year, classes (renaming moves students and content), parent portal switches, late-arrival time, session and lockout limits, school code, JSON backup. |
+| Home | Today's numbers, things that need attention, quick actions (send a message, add a teacher, today's attendance and its PDF) |
+| Students | Every student; **Open** shows attendance, marks by subject, assignments not completed and parent visits |
+| Teachers | Add, edit, deactivate or remove teachers; their codes |
+| Attendance | Overview · Day register (with **Download PDF**) · Absentee watchlist · RFID cards |
+| Assignments | Completion by class, students behind, each assignment's "who is missing" list and a reminder |
+| Messages | Send a message (whole school, one class or chosen students found by search) · Announcements & files |
+| Reports | Reports · Parent visits · All data |
+| Settings | School settings · Security & sign-ins |
+
+## Messages and alerts
+
+- A message to **chosen students** is stored as an announcement with
+  `student_codes`; only those students, and their parents, see it. Class and
+  whole-school messages work as before.
+- The student, parent and teacher portals show a banner, a count in the tab
+  title and the app badge when something new from the principal arrives, and a
+  system notification if the user tapped **Turn on alerts**. The student and
+  teacher portals check every two minutes while open. Phone pushes while the
+  app is closed still need the server update (the deployed server only pushes
+  assignments, attendance and marks to students and parents).
+
+## Daily attendance PDF
+
+`attendance-report.js` lays out one day's attendance (summary, per-class
+tables, signature lines) and opens the print dialog, where **Save as PDF**
+makes the file. The principal uses **Attendance → Day register → Download PDF**
+(or the Home quick action); teachers use **Download PDF** on their Attendance
+page (the chosen class, or all classes).
+
+## Admin app
+
+`admin.webmanifest` makes the Admin Hub installable as its own app,
+"NEXORA Admin" (browser menu → Install / Add to Home screen on `admin.html`).
 
 ## Limits of the database backend
 

@@ -15,6 +15,7 @@
   <script src="pwa-installer.js" defer></script>
   <script src="portal-switcher.js" defer></script>
   <script src="school-content.js" defer></script>
+  <script src="principal-alerts.js"></script>
   <style>
     .dash-student { display: flex; flex-direction: column; }
     .strip { display: flex; gap: var(--gap); flex: 0 0 auto; }
@@ -375,12 +376,14 @@
           download: async id => (await nexoraClient.rpc('nexora_resource_file', { p_id: id })).data,
         });
         document.getElementById('schoolContentSection').hidden = !shown;
+        window.NexoraPrincipalAlerts?.check(data.announcements || [], { key: 'student:' + (window.NEXORA_CURRENT_STUDENT?.student_code || window.NEXORA_CURRENT_STUDENT?.id || ''), onView: () => document.getElementById('schoolContentSection')?.scrollIntoView({ behavior: 'smooth' }) });
       } catch (error) {
         console.warn('School announcements could not be loaded.', error?.message || error);
       }
     }
     if (window.NEXORA_CURRENT_STUDENT) loadSchoolContent();
     else window.addEventListener('NEXORAStudentReady', loadSchoolContent, { once: true });
+    window.NexoraPrincipalAlerts?.watch(() => { if (window.NEXORA_CURRENT_STUDENT) loadSchoolContent(); });
 
     // Study streak from the days on which study tasks were completed
     function getStudyStreak() {

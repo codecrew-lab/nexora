@@ -180,3 +180,26 @@ dialog.wide { width: min(100% - 32px, 720px); }
   .admin-hub sidebar, .admin-hub .menu-toggle, .admin-hub .topbar-actions, .admin-hub .toolbar, .admin-hub td.actions { display: none !important; }
 }
 .pane-body.flush > .empty, .pane-body.flush > div > .empty { padding-left: var(--pad); padding-right: var(--pad); }
+
+/* ---- Teachers, watchlist, assignments, messages (2026-12-05) ---- */
+.page-tabs { margin-bottom: var(--gap); overflow-x: auto; }
+.page-tabs .segmented { flex-wrap: nowrap; }
+.meter { display: inline-block; width: 72px; height: 6px; border-radius: 999px; background: var(--bg-hover); overflow: hidden; vertical-align: middle; }
+.meter i { display: block; height: 100%; border-radius: inherit; background: var(--ok); }
+.meter i[data-tone="warn"] { background: var(--warn); }
+.meter i[data-tone="bad"] { background: var(--bad); }
+.meter-cell { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.code-cell { display: inline-block; padding: 2px 8px; border-radius: 6px; background: var(--bg-subtle); border: 1px dashed var(--line-strong); font-weight: 600; letter-spacing: .04em; user-select: all; white-space: nowrap; }
+.chip-muted { background: transparent; border: 1px solid var(--line); }
+.chip-removable { gap: 4px; padding-right: 2px; }
+.chip-removable button { border: 0; background: transparent; color: inherit; cursor: pointer; font-size: 15px; line-height: 1; padding: 0 6px; }
+.chips.picked { min-height: 28px; align-items: center; }
+.inline-input { display: flex; gap: 6px; align-items: center; }
+.inline-input input { flex: 1; min-width: 0; }
+.pick-results { display: grid; gap: 4px; max-height: 260px; overflow: auto; }
+.pick-results:empty { display: none; }
+.pick-row { display: flex; justify-content: space-between; gap: 10px; width: 100%; text-align: left; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg-subtle); color: inherit; font: inherit; cursor: pointer; }
+.pick-row:hover:not(:disabled) { border-color: var(--accent); }
+.pick-row:disabled { opacity: .55; cursor: default; }
+h3.step { margin: 6px 0 0; font-size: 14px; }
+.tone-text-bad { color: var(--bad); }
