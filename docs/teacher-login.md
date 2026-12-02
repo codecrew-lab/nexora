@@ -14,6 +14,12 @@ The teacher portal's sign-in form has two fields: **Login Code** and
    `teacher@auraway.app` and returns it. It never creates accounts, changes
    passwords or touches student data.
 
+If they do not match, the server checks the individual teacher accounts created
+in the Admin Hub (`nexora_admin.teachers`: a login code and a bcrypt-hashed
+access code). A match signs in that teacher's own account, so records they
+create carry their name. Deactivated teachers cannot sign in. See
+[admin-hub.md](admin-hub.md).
+
 The portal also accepts any account whose `raw_app_meta_data.role` is `teacher`
 or `school_admin`. Database policies use the same rule
 (`public.is_auraway_teacher()`).

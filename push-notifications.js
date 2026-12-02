@@ -103,7 +103,7 @@
   }
 
   // Renders a status line and an on/off button into `container`.
-  // getContext() must return { role: 'student' | 'parent', code } or null when not signed in.
+  // getContext() must return { role: 'student' | 'parent' | 'teacher', code } or null when not signed in.
   function mount(container, getContext) {
     if (!container) return;
     container.innerHTML = '<p data-push-status class="msg">Checking notifications…</p><button type="button" class="btn btn-sm" data-push-toggle hidden></button>';
@@ -120,7 +120,9 @@
         ? 'Notifications are on for this device.'
         : (ctx.role === 'parent'
             ? 'Get alerts for attendance, new homework and marks.'
-            : 'Get alerts for new assignments, marks and messages from your teacher.');
+            : ctx.role === 'teacher'
+              ? 'Get messages from the school office on this device.'
+              : 'Get alerts for new assignments, marks and messages from your teacher.');
       button.hidden = false;
       button.disabled = false;
       button.textContent = on ? 'Turn off' : 'Turn on notifications';

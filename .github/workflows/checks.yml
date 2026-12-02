@@ -45,6 +45,9 @@ jobs:
       - name: Portal API tests (sign-in, row-level security, RPC, server functions)
         working-directory: tests
         run: npm run test:api
+      - name: Admin Hub API tests (three-step sign-in, sessions, permissions, management)
+        working-directory: tests
+        run: npm run test:admin
       - name: Teacher portal RFID panel and register tests
         working-directory: tests
         run: npm run test:ui

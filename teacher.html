@@ -17,6 +17,8 @@
   <script src="teacher-rfid.js"></script>
   <script src="teacher-enroll.js"></script>
   <script src="report-card.js" defer></script>
+  <script src="push-notifications.js" defer></script>
+  <script src="school-content.js" defer></script>
   <style>
     /* Views: one screen per sidebar item. */
     .view > .kpis { flex: 0 0 auto; }
@@ -211,6 +213,10 @@
             </div>
           </section>
         </div>
+        <section class="pane" id="teacherSchoolContent" aria-labelledby="teacherSchoolContentTitle" hidden style="flex:0 0 auto;max-height:40vh;">
+          <div class="pane-head"><h2 id="teacherSchoolContentTitle">From the school office</h2></div>
+          <div class="pane-body" id="teacherSchoolContentList"></div>
+        </section>
       </section>
 
       <!-- Students -->
@@ -508,6 +514,11 @@
               </div>
               <div class="form-actions"><button type="submit" class="btn btn-primary" id="pushSendButton">Send notification</button><p id="pushSendStatus" role="status" class="msg"></p></div>
             </form>
+            <div class="section" style="max-width:560px;margin-top:18px;">
+              <h3>Notifications on this device</h3>
+              <p class="note">Messages from the school office reach teachers who turn this on.</p>
+              <div id="teacherPushControls" style="margin-top:6px;"></div>
+            </div>
           </div>
         </div>
       </section>
@@ -543,6 +554,34 @@
 
     let teacherSignedIn = false;
 
+    // What the school office published for teachers in the Admin Hub. Never
+    // blocks the portal: a failure only leaves the section hidden.
+    async function loadTeacherSchoolContent() {
+      try {
+        const box = document.getElementById('teacherSchoolContentList');
+        if (!box || !nexoraClient) return;
+        if (!window.NEXORASchoolContent) await new Promise(resolve => window.addEventListener('DOMContentLoaded', resolve, { once: true }));
+        const [{ data: announcements }, { data: resources }] = await Promise.all([
+          nexoraClient.from('announcements').select('id,title,body,pinned,publish_at')
+            .order('pinned', { ascending: false }).order('publish_at', { ascending: false }).limit(20),
+          nexoraClient.from('school_resources').select('id,title,description,kind,body,url,file_name,size_bytes,folder')
+            .order('folder', { ascending: true, nullsFirst: true }).order('title').limit(60),
+        ]);
+        document.getElementById('teacherSchoolContent').hidden = !NEXORASchoolContent.render(box, {
+          announcements: announcements || [],
+          resources: resources || [],
+          download: async id => (await nexoraClient.functions.invoke('resource-download', { body: { id } })).data,
+        });
+      } catch (error) {
+        console.warn('School announcements could not be loaded.', error?.message || error);
+      }
+    }
+    // Lets a teacher receive the office's notifications on this device.
+    function mountTeacherPush() {
+      const start = () => window.NEXORAPush && NEXORAPush.mount(document.getElementById('teacherPushControls'), () => (teacherSignedIn ? { role: 'teacher', code: 'STAFF' } : null));
+      if (window.NEXORAPush) start(); else window.addEventListener('DOMContentLoaded', start, { once: true });
+    }
+
     async function showTeacherPortal(session) {
       window.NEXORA_TEACHER_USER_ID = session?.user?.id;
       const email = session?.user?.email?.toLowerCase();
@@ -562,6 +601,8 @@
       document.getElementById('teacherPortalHeading').textContent = 'Signed in as ' + name;
       moveSwitcherSlot(true);
       showTeacherView(location.hash.slice(1));
+      loadTeacherSchoolContent();
+      mountTeacherPush();
       await loadStudentsRoster();
       await loadTeacherMarks();
       await loadTeacherAnalytics();
