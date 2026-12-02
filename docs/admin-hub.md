@@ -1,10 +1,10 @@
 # Admin Hub
 
-The Admin Hub (`admin.html`) is the school office's control panel inside the
-NEXORA website, for the principal only. It manages students, teachers, parent
-records, attendance and RFID cards, announcements and files, notices, reports,
-a data explorer and school settings. It is linked
-from the portal chooser (`portals.html`) as "School administration".
+The Admin Hub (`admin.html`) is the principal's control panel inside the
+NEXORA website. The principal can see every student and edit their details,
+follow attendance and RFID entries, see parent requests, publish announcements,
+files and notices, and use reports, the data explorer and settings. It is
+linked from the portal chooser (`portals.html`) as "Principal".
 
 ## Where the backend lives
 
@@ -74,8 +74,7 @@ used a different hash.
 - Sessions end after 30 minutes without activity or 8 hours in total
   (**Settings → Admin Hub security**). The page keeps the token in
   `sessionStorage` (this tab only).
-- **Step-up:** deleting records, resetting codes, managing administrators,
-  changing security settings, renaming classes and downloading a backup need
+- **Step-up:** deleting records, resetting codes, changing security settings, renaming classes and downloading a backup need
   the secret code again within the last 5 minutes.
 - Every sign-in, failure, lockout and confirmation is in
   `nexora_admin.security_events`; every change is in `nexora_admin.audit_log`.
@@ -83,36 +82,28 @@ used a different hash.
 ## Principal only
 
 The Admin Hub has one account: the principal, created by `admin:setup`. There
-are no other administrators and no roles. Every teacher with an individual
-account has full access in the teacher portal, like the shared teacher login.
-The principal can create new codes for themselves under **Security & activity →
-New codes for me**.
+are no other administrators, no roles and no individual teacher accounts;
+teachers sign in to the teacher portal with the shared teacher codes as before.
+Students and parents are not added here either. The principal can create new
+codes for themselves under **Security & activity → New codes for me**.
 
-The database still contains the role tables and policies from the first
-version; with no roles assigned they do not limit anyone.
-
-## Teachers' sign-in
-
-An individual teacher's login code and access code are created in the Admin
-Hub and shown once. The access code is bcrypt-hashed in the administrator's
-browser (`vendor/bcrypt.js`) and stored as the password of the teacher's
-account `<login code>@teachers.nexora.local`. The teacher portal first tries
-the shared codes, then signs in with that account through the server's normal
-password sign-in. Student portal passwords set in the Admin Hub work the same way.
+The database still contains the tables and functions for roles, administrators,
+individual teachers and parent records from the first version. Nothing in the
+Admin Hub uses them and, with none set up, they do not limit anyone.
 
 ## What each section does
 
 | Section | Notes |
 | --- | --- |
 | Dashboard | Totals, today's attendance, the week, things that need attention, recent activity, RFID taps, announcements. |
-| Students | Add, edit, delete, CSV import/export, portal passwords, RFID cards, guardian details, attendance history. |
-| Teachers | Individual accounts with codes, classes and subjects, activate/deactivate, new access code, activity counts. |
-| Parents | Contact records linked to children, and when the parent portal was opened for them. Parents still sign in with the student code. |
-| Attendance & RFID | Overview by day and class, a day register where every change needs a reason (kept with the previous value), readers, unregistered cards, card registry, students with several cards. |
+| Students | Every student with search and class filter, details and attendance history. Edit name, class, grade and division, set a portal password, assign an RFID card, CSV export. No adding, importing or deleting. |
+| Parent requests | Each time the parent portal was opened with a student code, newest first: student, class and whether the code was right. Totals for today and the week. |
+| Attendance & RFID | Overview by day and class, a day register where every change needs a reason (kept with the previous value), RFID entries, readers, unregistered cards, card registry. |
 | Announcements & resources | Announcements, notes, links and files (up to 700 KB each) for students, teachers and/or parents, optionally one class, scheduled and pinned. They appear on the student dashboard, the teacher overview and the parent portal. |
 | Notices | A pinned notice for everyone, students, parents or teachers (whole school or one class) for 7 days. |
-| Reports | Students, teachers, parent records, attendance, class-wise, monthly, admin activity; charts and CSV. |
-| Data explorer | Browse every record type (students, attendance, RFID taps, marks, homework, completion, exams, timetable, teachers, parents, announcements, admin activity) with search, class and date filters, paging and CSV export. |
+| Reports | Students, attendance, class-wise, monthly, admin activity; charts and CSV. |
+| Data explorer | Browse students, attendance, RFID taps, marks, homework, completion, exams, timetable, announcements and admin activity with search, class and date filters, paging and CSV export. |
+| Security & activity | Sign-in events, the activity log, portal sessions, and new codes for the principal. |
 | Settings | School details, academic year, classes (renaming moves students and content), parent portal switches, late-arrival time, session and lockout limits, school code, JSON backup. |
 
 ## Limits of the database backend
@@ -124,6 +115,6 @@ password sign-in. Student portal passwords set in the Admin Hub work the same wa
 - **Parent switches are applied by the parent portal page.** The server's
   older parent report still answers anyone with a valid student code; the
   switches stop the page showing it.
-- **Parents** have no passwords; *portal activity* shows use of a child's code.
+- **Parents** have no passwords; *parent requests* show use of a child's code.
 - If the server is later updated, nothing here changes: the Admin Hub keeps
   using the database functions.

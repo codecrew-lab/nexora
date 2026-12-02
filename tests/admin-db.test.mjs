@@ -217,6 +217,14 @@ try {
   check('find parent by child name, with last visit', r.parents?.length === 1 && r.parents[0].children.length === 2 && r.parents[0].last_portal_visit, r);
   r = await admin('parent-activity', { id: parentId }, token);
   check('parent portal activity', r.activity?.length === 1, r);
+  await post('/api/rpc/nexora_school_content', { p_student_code: 'NOPE-404' });
+  r = await admin('parent-requests', {}, token);
+  check('parent requests list, newest first, with student', r.requests?.length >= 2 && r.requests[0].student_code === 'NOPE-404' && !r.requests[0].success
+    && r.requests.some(x => x.success && x.student_name) && r.today >= 2 && r.failed_today >= 1 && r.children_today >= 1, r);
+  r = await admin('parent-requests', { search: 'C8-001' }, token);
+  check('parent requests search', r.requests?.length >= 1 && r.requests.every(x => x.student_code === 'C8-001'), r);
+  r = await admin('parent-requests', {}, 'not-a-session');
+  check('parent requests need a session', !!r.error || code(r), r);
 
   console.log('attendance and RFID');
   const today = (await q(`select (now() at time zone 'Asia/Kolkata')::date::text as d`))[0].d;

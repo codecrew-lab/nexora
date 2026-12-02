@@ -265,7 +265,7 @@
   const val = (form, name) => form.elements[name]?.value?.trim() ?? '';
   const checked = (form, name) => Boolean(form.elements[name]?.checked);
   const checkedValues = (form, name) => [...form.querySelectorAll(`input[name="${name}"]:checked`)].map(i => i.value);
-  const AUDIENCES = [['students', 'Students'], ['teachers', 'Teachers'], ['parents', 'Parents']];
+  const AUDIENCES = [['students', 'Student portal'], ['teachers', 'Teacher portal'], ['parents', 'Parent portal']];
   const audienceBoxes = (current = ['students']) => h('div', { class: 'check-grid' },
     AUDIENCES.map(([v, l]) => h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'audience', value: v, checked: current.includes(v) }), l)));
 
@@ -523,7 +523,6 @@
   const VIEWS = {
     dashboard: { title: 'Dashboard', render: viewDashboard },
     students: { title: 'Students', perm: 'students', render: viewStudents },
-    teachers: { title: 'Teachers', perm: 'teachers', render: viewTeachers },
     parents: { title: 'Parents', perm: 'parents', render: viewParents },
     attendance: { title: 'Attendance & RFID', perm: 'attendance', render: viewAttendance },
     content: { title: 'Announcements & resources', perm: 'content', render: viewContent },
@@ -596,8 +595,6 @@
     view.append(
       h('div', { class: 'kpis' },
         kpi('Students', data.counts.students, data.counts.classes + ' classes', { onclick: can('students') ? () => go('students') : null }),
-        kpi('Teachers', data.counts.teachers, data.counts.teachers_inactive ? data.counts.teachers_inactive + ' inactive' : 'individual accounts', { onclick: can('teachers') ? () => go('teachers') : null }),
-        kpi('Parents', data.counts.parents, 'contact records', { onclick: can('parents') ? () => go('parents') : null }),
         kpi('Present today', t.present, marked ? pct(t.present, marked) + ' of marked' : 'nothing marked yet', { tone: 'ok', onclick: can('attendance') ? () => go('attendance') : null }),
         kpi('Absent / leave', t.absent + t.leave, t.late + ' late · ' + t.unmarked + ' not marked', { tone: t.absent ? 'bad' : null }),
         kpi('Live announcements', data.counts.live_announcements, 'visible in portals', { onclick: can('content') ? () => go('content') : null })),
@@ -613,8 +610,6 @@
         card('Latest RFID taps', null, data.scans.length ? h('ul', { class: 'feed' }, data.scans.map(s => h('li', null, h('span', null, s.student_name || 'Unknown card', s.class_name ? ' · ' + s.class_name : ''), h('span', { class: 'when' }, fmtDateTime(s.scanned_at))))) : h('p', { class: 'empty' }, 'No taps yet.')),
         card('Announcements', null, data.announcements.length ? h('ul', { class: 'feed' }, data.announcements.map(a => h('li', null, h('span', null, a.title), a.published ? badge('Published', 'ok') : badge('Draft')))) : h('p', { class: 'empty' }, 'Nothing published yet.'))),
       card('Quick actions', null, h('div', { class: 'quick' },
-        can('students') ? actionButton('Add a student', () => { go('students'); setTimeout(() => editStudent(), 50); }) : null,
-        can('teachers') ? actionButton('Add a teacher', () => { go('teachers'); setTimeout(() => editTeacher(), 50); }) : null,
         can('content') ? actionButton('New announcement', () => { go('content'); setTimeout(() => editAnnouncement(), 50); }) : null,
         can('notifications') ? actionButton('Post a notice', () => go('notifications')) : null,
         can('data') ? actionButton('Explore all data', () => go('explorer')) : null,
@@ -626,12 +621,10 @@
   let studentFilter = { search: '', class_name: '' };
   async function viewStudents(view, { actions, sub, isCurrent }) {
     actions.append(
-      actionButton('Import CSV', importStudents),
       actionButton('Export CSV', async () => {
         try { const data = await api('report', { kind: 'students' }); csvDownload('nexora-students.csv', data.rows); } catch (e) { report(e); }
-      }),
-      actionButton('Add student', () => editStudent(), true));
-    const search = input('search', studentFilter.search, { type: 'search', placeholder: 'Search name, ID or guardian', 'aria-label': 'Search students' });
+      }));
+    const search = input('search', studentFilter.search, { type: 'search', placeholder: 'Search name or ID', 'aria-label': 'Search students' });
     const classSelect = h('select', { 'aria-label': 'Class' });
     const count = h('span', { class: 'count' });
     const results = h('div', { class: 'pane-body flush' });
@@ -650,12 +643,10 @@
         clear(results).append(table([
           { label: 'Student', render: s => cellMain(s.student_name, s.student_code) },
           { label: 'Class', render: s => cellMain(s.class_name, [s.grade && 'Grade ' + s.grade, s.division && 'Div ' + s.division].filter(Boolean).join(' · ')) },
-          { label: 'Guardian', render: s => s.guardian_name ? cellMain(s.guardian_name, s.guardian_phone) : '—' },
           { label: 'RFID card', render: s => s.card_uid ? h('span', { class: 'mono' }, s.card_uid) : badge('No card') },
           { label: 'Portal login', render: s => s.has_login ? badge('Set', 'ok') : badge('Not set', 'warn') },
-          { label: 'Parents', render: s => String(s.parents) },
           { label: '', cls: 'actions', render: s => h('button', { class: 'btn btn-sm', type: 'button', onclick: () => studentDetail(s.id) }, 'Open') },
-        ], data.students, { empty: studentFilter.search || studentFilter.class_name ? 'No students match.' : 'No students yet. Add one or import a CSV file.', onRow: s => studentDetail(s.id) }));
+        ], data.students, { empty: studentFilter.search || studentFilter.class_name ? 'No students match.' : 'No students yet.', onRow: s => studentDetail(s.id) }));
       } catch (e) { report(e); } finally { results.classList.remove('loading'); }
     };
     search.addEventListener('input', debounce(() => { studentFilter.search = search.value.trim(); load(); }));
@@ -669,25 +660,22 @@
     const classes = await classNames().catch(() => []);
     const list = h('datalist', { id: 'classOptions' }, classes.map(c => h('option', { value: c })));
     formDialog({
-      title: existing ? 'Edit ' + existing.student_name : 'Add a student',
+      title: 'Edit ' + existing.student_name,
       wide: true,
       build: body => body.append(
         h('div', { class: 'form-grid' },
           h('div', { class: 'full' }, field('Full name', input('student_name', existing?.student_name, { required: true, maxlength: 120 }))),
           field('Class', input('class_name', existing?.class_name, { required: true, maxlength: 60, list: 'classOptions' }), 'e.g. 8A'), list,
-          existing ? field('Student ID', input('code_display', existing.student_code, { disabled: true }), 'The ID is the login name and the parents\' code; it does not change.')
+          existing ? field('Student ID', input('code_display', existing.student_code, { disabled: true }), 'The ID is the student login name; it does not change.')
             : field('Student ID (optional)', input('student_code', '', { maxlength: 40, class: 'code-input', placeholder: 'Generated if empty' })),
           field('Grade', input('grade', existing?.grade, { maxlength: 20 })),
           field('Division', input('division', existing?.division, { maxlength: 20 })),
-          field('Guardian name', input('guardian_name', existing?.guardian_name, { maxlength: 120 })),
-          field('Guardian phone', input('guardian_phone', existing?.guardian_phone, { type: 'tel', maxlength: 40 })),
-          h('div', { class: 'full' }, field('Guardian e-mail', input('guardian_email', existing?.guardian_email, { type: 'email', maxlength: 200 }))),
           existing ? null : field('Portal password (optional)', input('password', '', { type: 'password', autocomplete: 'new-password', minlength: 10, maxlength: 72 }), '10 to 72 characters. Can be set later.'),
           existing ? null : field('RFID card UID (optional)', input('card_uid', '', { class: 'code-input', maxlength: 30, placeholder: 'e.g. 39C38E02' })))),
       submit: async form => {
         const payload = {
           id: existing?.id, student_name: val(form, 'student_name'), class_name: val(form, 'class_name'), grade: val(form, 'grade'), division: val(form, 'division'),
-          guardian_name: val(form, 'guardian_name'), guardian_phone: val(form, 'guardian_phone'), guardian_email: val(form, 'guardian_email'),
+          guardian_name: existing?.guardian_name ?? null, guardian_phone: existing?.guardian_phone ?? null, guardian_email: existing?.guardian_email ?? null,
           student_code: existing ? undefined : val(form, 'student_code'), card_uid: existing ? undefined : val(form, 'card_uid'),
         };
         const password = existing ? '' : form.elements.password?.value || '';
@@ -715,17 +703,15 @@
         h('div', { class: 'kpis' }, kpi('Class', s.class_name, [s.grade && 'Grade ' + s.grade, s.division && 'Div ' + s.division].filter(Boolean).join(' · ') || s.student_code),
           kpi('Attendance', pct(sum.present, sum.days), `${sum.present} of ${sum.days} days · ${sum.late} late`), kpi('Absent / leave', sum.absent + sum.leave, sum.leave + ' leave')),
         h('div', { class: 'section' }, h('h3', null, 'Details'), h('dl', { class: 'facts', style: 'display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:0' },
-          [['Student ID', s.student_code], ['Portal login', s.has_login ? 'Password set' : 'No password yet'], ['Guardian', s.guardian_name || '—'], ['Guardian phone', s.guardian_phone || '—'], ['Guardian e-mail', s.guardian_email || '—'], ['Added', fmtDate(s.created_at)]]
+          [['Student ID', s.student_code], ['Portal login', s.has_login ? 'Password set' : 'No password yet'], ['Added', fmtDate(s.created_at)]]
             .map(([k, v]) => [h('dt', { class: 'muted' }, k), h('dd', { style: 'margin:0;overflow-wrap:anywhere' }, v)]))),
         h('div', { class: 'section' }, h('h3', null, 'RFID cards'), data.cards.length ? h('ul', { class: 'feed' }, data.cards.map(c => h('li', null, h('span', { class: 'mono' }, c.card_uid), c.active ? badge('Active', 'ok') : badge('Inactive')))) : h('p', { class: 'empty' }, 'No card.')),
-        h('div', { class: 'section' }, h('h3', null, 'Parents'), data.parents.length ? h('ul', { class: 'feed' }, data.parents.map(p => h('li', null, h('span', null, p.full_name, p.relationship ? ' · ' + p.relationship : ''), h('span', { class: 'when' }, p.phone || p.email || '')))) : h('p', { class: 'empty' }, 'No parent records linked.')),
         h('div', { class: 'section' }, h('h3', null, 'Attendance history'), table([
           { label: 'Date', render: r => fmtDate(r.attendance_date) },
           { label: 'Status', render: r => badge(r.status + (r.is_late ? ' · late' : ''), r.status === 'Present' ? (r.is_late ? 'warn' : 'ok') : r.status === 'Leave' ? 'muted' : 'bad') },
           { label: 'How', render: r => r.source === 'rfid' ? 'RFID ' + fmtTime(r.scanned_at) : 'Marked' },
         ], data.attendance.slice(0, 60), { empty: 'No attendance recorded yet.' }))),
       extraButtons: [
-        h('button', { class: 'btn btn-danger', type: 'button', onclick: () => deleteStudent(s) }, 'Delete'),
         h('button', { class: 'btn', type: 'button', onclick: () => assignCardDialog(s) }, 'Assign card'),
         h('button', { class: 'btn', type: 'button', onclick: () => setPasswordDialog(s) }, 'Set password'),
         h('button', { class: 'btn', type: 'button', onclick: () => editStudent(s) }, 'Edit'),
@@ -757,207 +743,34 @@
     });
   }
 
-  async function deleteStudent(s) {
-    if (!await confirmAction(`Delete ${s.student_name} (${s.student_code})? Their attendance, homework updates, RFID cards and portal login are removed too. This cannot be undone.`, { title: 'Delete student', confirm: 'Delete permanently', danger: true })) return;
-    try { await api('student-delete', { id: s.id }); $('formDialog').close(); toast('Student deleted.'); invalidateClasses(); reloadCurrent(); } catch (e) { report(e); }
-  }
-
-  function importStudents() {
-    let parsed = [];
-    const info = h('p', { class: 'note' }, 'Columns: student_name, class_name, and optionally grade, division, guardian_name, guardian_phone, guardian_email, student_code, card_uid. Passwords are set afterwards.');
-    const preview = h('div');
-    formDialog({
-      title: 'Import students from CSV',
-      wide: true,
-      build: body => body.append(info,
-        h('p', null, h('button', { class: 'btn btn-sm', type: 'button', onclick: () => csvDownload('nexora-student-template.csv', [{ student_name: 'Asha Rao', class_name: '8A', grade: '8', division: 'A', guardian_name: 'Kiran Rao', guardian_phone: '+91 90000 00000', guardian_email: '', student_code: '', card_uid: '' }]) }, 'Download a template')),
-        field('CSV file', h('input', { type: 'file', name: 'file', accept: '.csv,text/csv', onchange: async event => {
-          const file = event.target.files[0];
-          clear(preview);
-          parsed = [];
-          if (!file) return;
-          if (file.size > 900000) { preview.append(h('p', { class: 'error-box' }, 'The file is too large. Import at most 2000 students at a time.')); return; }
-          parsed = parseCsv(await file.text()).filter(r => r.student_name || r.class_name);
-          preview.append(h('p', null, `${parsed.length} student row${parsed.length === 1 ? '' : 's'} found.`), table([
-            { label: 'Name', key: 'student_name' }, { label: 'Class', key: 'class_name' }, { label: 'Guardian', key: 'guardian_name' }, { label: 'Card', key: 'card_uid' },
-          ], parsed.slice(0, 8)));
-        } })), preview),
-      submitLabel: 'Import',
-      submit: async () => {
-        if (!parsed.length) throw new Error('Choose a CSV file with at least one student.');
-        const result = await api('students-import', { rows: parsed });
-        invalidateClasses();
-        reloadCurrent();
-        const failed = result.results.filter(r => !r.ok);
-        formDialog({
-          title: `Imported ${result.created} of ${result.created + result.failed}`,
-          build: body => body.append(failed.length ? table([{ label: 'Row', key: 'row' }, { label: 'Problem', key: 'error' }], failed) : h('p', null, 'Every row was imported.')),
-        });
-        return false;
-      },
-    });
-  }
-
-  // ================================================================ teachers
-  async function viewTeachers(view, { actions }) {
-    actions.append(actionButton('Add teacher', () => editTeacher(), true));
-    const data = await api('teachers-list');
-    view.append(h('p', { class: 'note' }, 'Each teacher signs in at the teacher portal with their own login code and access code.'));
-    view.append(h('section', { class: 'card pane' }, h('div', { class: 'pane-body flush' }, table([
-      { label: 'Teacher', render: t => cellMain(t.full_name, [t.email, t.phone].filter(Boolean).join(' · ')) },
-      { label: 'Login code', render: t => h('span', { class: 'mono' }, t.login_code) },
-      { label: 'Classes', render: t => t.classes.length ? h('div', { class: 'chips' }, t.classes.map(x => h('span', { class: 'chip' }, x))) : '—' },
-      { label: 'Subjects', render: t => t.subjects.length ? h('div', { class: 'chips' }, t.subjects.map(x => h('span', { class: 'chip' }, x))) : '—' },
-      { label: 'Last sign-in', render: t => ago(t.last_sign_in_at) },
-      { label: 'Activity', render: t => `${t.attendance_marked} attendance · ${t.assignments} homework · ${t.marks} marks` },
-      { label: 'Status', render: t => t.active ? badge('Active', 'ok') : badge('Deactivated', 'bad') },
-      { label: '', cls: 'actions', render: t => [
-        h('button', { class: 'btn btn-sm', type: 'button', onclick: () => editTeacher(t) }, 'Edit'),
-        h('button', { class: 'btn btn-sm', type: 'button', onclick: () => resetTeacherCode(t) }, 'New access code'),
-        h('button', { class: 'btn btn-sm', type: 'button', onclick: () => toggleTeacher(t) }, t.active ? 'Deactivate' : 'Activate'),
-        h('button', { class: 'btn btn-sm btn-danger', type: 'button', onclick: () => deleteTeacher(t) }, 'Remove'),
-      ] },
-    ], data.teachers, { empty: 'No individual teacher accounts yet.', rowClass: t => t.active ? '' : 'inactive' }))));
-    reloadCurrent = route;
-  }
-
-  async function editTeacher(existing) {
-    const classes = await classNames().catch(() => []);
-    formDialog({
-      title: existing ? 'Edit ' + existing.full_name : 'Add a teacher',
-      wide: true,
-      build: body => body.append(
-        existing ? null : h('p', { class: 'note' }, 'The teacher signs in at the teacher portal with a login code and an access code. Both are created now and shown once after saving.'),
-        h('div', { class: 'form-grid' },
-          h('div', { class: 'full' }, field('Full name', input('full_name', existing?.full_name, { required: true, maxlength: 120 }))),
-          field('E-mail', input('email', existing?.email, { type: 'email', maxlength: 200 })),
-          field('Phone', input('phone', existing?.phone, { type: 'tel', maxlength: 40 })),
-          h('div', { class: 'full' }, field('Classes', input('classes', existing?.classes?.join(', '), { maxlength: 1200, placeholder: classes.slice(0, 3).join(', ') || '8A, 8B' }), 'Separate with commas.')),
-          h('div', { class: 'full' }, field('Subjects', input('subjects', existing?.subjects?.join(', '), { maxlength: 600, placeholder: 'Maths, Physics' }), 'Separate with commas.')),
-          existing ? null : h('div', { class: 'full' }, field('Login code (optional)', input('login_code', '', { class: 'code-input', maxlength: 40, placeholder: 'Created if empty' }))))),
-      submit: async form => {
-        const payload = { id: existing?.id, full_name: val(form, 'full_name'), email: val(form, 'email'), phone: val(form, 'phone'),
-          subjects: val(form, 'subjects'), classes: val(form, 'classes'), role_id: null };
-        let accessCode = null;
-        if (!existing) {
-          payload.login_code = (val(form, 'login_code') || randomCode('TCH', 2, 4)).toUpperCase();
-          if (!/^[A-Z0-9-]{6,40}$/.test(payload.login_code)) throw new Error('A login code is 6 to 40 letters, digits or hyphens.');
-          accessCode = randomCode('', 3, 4);
-          payload.access_code_hash = await bcryptHash(accessCode);
-        }
-        const result = await api('teacher-save', payload);
-        reloadCurrent();
-        if (!existing) setTimeout(() => showCodes('Teacher sign-in codes for ' + payload.full_name, [['Login code', result.login_code], ['Access code', accessCode]]), 50);
-        else toast('Teacher updated.');
-        return true;
-      },
-    });
-  }
-  async function resetTeacherCode(t) {
-    if (!await confirmAction(`Give ${t.full_name} a new access code? The old one stops working and they are signed out.`, { confirm: 'Create new code' })) return;
-    try {
-      const accessCode = randomCode('', 3, 4);
-      const r = await api('teacher-reset-code', { id: t.id, access_code_hash: await bcryptHash(accessCode) });
-      showCodes('New access code for ' + t.full_name, [['Login code', r.login_code], ['Access code', accessCode]]);
-    } catch (e) { report(e); }
-  }
-  async function toggleTeacher(t) {
-    if (t.active && !await confirmAction(`Deactivate ${t.full_name}? They are signed out and cannot sign in until reactivated.`, { confirm: 'Deactivate', danger: true })) return;
-    try { await api('teacher-active', { id: t.id, active: !t.active }); toast(t.active ? 'Teacher deactivated.' : 'Teacher activated.'); reloadCurrent(); } catch (e) { report(e); }
-  }
-  async function deleteTeacher(t) {
-    if (!await confirmAction(`Remove ${t.full_name}'s account? Records they created stay. This cannot be undone.`, { title: 'Remove teacher', confirm: 'Remove', danger: true })) return;
-    try { await api('teacher-delete', { id: t.id }); toast('Teacher removed.'); reloadCurrent(); } catch (e) { report(e); }
-  }
-
   // ================================================================ parents
+  // Parent requests: each time the parent portal was opened with a student
+  // code. Read-only; parents have no accounts to add or edit.
   let parentSearch = '';
-  async function viewParents(view, { actions, isCurrent }) {
-    actions.append(actionButton('Add parent', () => editParent(), true));
-    view.append(h('p', { class: 'note' }, 'Parents open the parent portal with their child\'s student code. These records keep the school\'s contact details and which children each parent is linked to. Portal switches are under Settings.'));
-    const search = input('search', parentSearch, { type: 'search', placeholder: 'Search parent, phone, e-mail or child', 'aria-label': 'Search parents' });
+  async function viewParents(view, { isCurrent }) {
+    view.append(h('p', { class: 'note' }, "Parents open the parent portal with their child's student code. Each request is listed here, newest first. Portal switches are under Settings."));
+    const stats = h('div', { class: 'kpis' });
+    const search = input('search', parentSearch, { type: 'search', placeholder: 'Search student, code or class', 'aria-label': 'Search parent requests' });
     const results = h('div', { class: 'pane-body flush' });
-    view.append(h('section', { class: 'card pane' }, h('div', { class: 'toolbar', style: 'padding-top:14px' }, search), results));
+    view.append(stats, h('section', { class: 'card pane' }, h('div', { class: 'toolbar', style: 'padding-top:14px' }, search), results));
     const load = async () => {
       results.classList.add('loading');
       try {
-        const data = await api('parents-list', { search: parentSearch });
+        const data = await api('parent-requests', { search: parentSearch });
         if (!isCurrent()) return;
+        clear(stats).append(kpi('Requests today', data.today, data.children_today + ' children'), kpi('Last 7 days', data.week),
+          kpi('Wrong codes today', data.failed_today, null, { tone: data.failed_today ? 'bad' : null }));
         clear(results).append(table([
-          { label: 'Parent', render: p => cellMain(p.full_name, p.address) },
-          { label: 'Contact', render: p => cellMain(p.phone || '—', p.email) },
-          { label: 'Children', render: p => p.children.length ? h('div', { class: 'chips' }, p.children.map(c => h('span', { class: 'chip' }, `${c.student_name} · ${c.class_name}${c.relationship ? ' · ' + c.relationship : ''}`))) : badge('None linked', 'warn') },
-          { label: 'Last portal visit', render: p => ago(p.last_portal_visit) },
-          { label: 'Status', render: p => p.active ? badge('Active', 'ok') : badge('Inactive') },
-          { label: '', cls: 'actions', render: p => [
-            h('button', { class: 'btn btn-sm', type: 'button', onclick: () => editParent(p) }, 'Edit'),
-            h('button', { class: 'btn btn-sm', type: 'button', onclick: () => parentActivity(p) }, 'Activity'),
-            h('button', { class: 'btn btn-sm btn-danger', type: 'button', onclick: () => deleteParent(p) }, 'Delete'),
-          ] },
-        ], data.parents, { empty: parentSearch ? 'No parents match.' : 'No parent records yet.', rowClass: p => p.active ? '' : 'inactive' }));
+          { label: 'When', render: r => fmtDateTime(r.created_at) },
+          { label: 'Student', render: r => r.student_name ? cellMain(r.student_name, r.student_code) : h('span', { class: 'mono' }, r.student_code) },
+          { label: 'Class', render: r => r.class_name || '—' },
+          { label: 'Result', render: r => r.success ? badge('Opened', 'ok') : badge('Wrong code', 'bad') },
+        ], data.requests, { empty: parentSearch ? 'No requests match.' : 'No parent requests yet.' }));
       } catch (e) { report(e); } finally { results.classList.remove('loading'); }
     };
     search.addEventListener('input', debounce(() => { parentSearch = search.value.trim(); load(); }));
     reloadCurrent = load;
     await load();
-  }
-
-  async function editParent(existing) {
-    const linked = (existing?.children || []).map(c => ({ ...c }));
-    const linkedList = h('div', { class: 'linked' });
-    const renderLinked = () => clear(linkedList).append(linked.length ? linked.map((c, i) => h('div', { class: 'row' },
-      h('div', { class: 'row-main' }, h('div', { class: 'row-title' }, c.student_name), h('span', { class: 'row-meta' }, `${c.student_code} · ${c.class_name}`)),
-      h('div', { class: 'row-side' }, h('input', { value: c.relationship || '', placeholder: 'Relationship', 'aria-label': 'Relationship to ' + c.student_name, maxlength: 40, style: 'width:140px', oninput: e => { c.relationship = e.target.value; } }),
-        h('button', { class: 'btn btn-sm', type: 'button', onclick: () => { linked.splice(i, 1); renderLinked(); } }, 'Unlink')))) : h('p', { class: 'empty' }, 'No children linked yet.'));
-    renderLinked();
-    const results = h('div', { class: 'picker-results', hidden: true });
-    const find = h('input', { type: 'search', placeholder: 'Find a student to link', 'aria-label': 'Find a student to link', oninput: debounce(async e => {
-      const term = e.target.value.trim();
-      clear(results);
-      results.hidden = !term;
-      if (!term) return;
-      try {
-        const data = await api('students-list', { search: term });
-        results.append(...data.students.slice(0, 12).filter(s => !linked.some(c => c.student_id === s.id)).map(s => h('button', { type: 'button', onclick: () => {
-          linked.push({ student_id: s.id, student_name: s.student_name, student_code: s.student_code, class_name: s.class_name, relationship: '' });
-          renderLinked(); find.value = ''; clear(results); results.hidden = true;
-        } }, `${s.student_name} · ${s.class_name} · ${s.student_code}`)));
-        if (!results.children.length) results.append(h('p', { class: 'empty', style: 'padding:8px 12px' }, 'No match.'));
-      } catch (err) { report(err); }
-    }) });
-    formDialog({
-      title: existing ? 'Edit ' + existing.full_name : 'Add a parent',
-      wide: true,
-      build: body => body.append(
-        h('div', { class: 'form-grid' },
-          h('div', { class: 'full' }, field('Full name', input('full_name', existing?.full_name, { required: true, maxlength: 120 }))),
-          field('Phone', input('phone', existing?.phone, { type: 'tel', maxlength: 40 })),
-          field('E-mail', input('email', existing?.email, { type: 'email', maxlength: 200 })),
-          h('div', { class: 'full' }, field('Address', input('address', existing?.address, { maxlength: 300 }))),
-          h('div', { class: 'full' }, field('Notes', textarea('notes', existing?.notes, { maxlength: 1000, rows: 2 }))),
-          h('div', { class: 'full' }, checkbox('active', 'Active record', existing ? existing.active : true))),
-        h('div', { class: 'section' }, h('h3', null, 'Children'), linkedList, h('div', { style: 'margin-top:10px;display:grid;gap:6px' }, find, results))),
-      submit: async form => {
-        await api('parent-save', { id: existing?.id, full_name: val(form, 'full_name'), phone: val(form, 'phone'), email: val(form, 'email'), address: val(form, 'address'), notes: val(form, 'notes'), active: checked(form, 'active'),
-          children: linked.map(c => ({ student_id: c.student_id, relationship: c.relationship })) });
-        toast(existing ? 'Parent updated.' : 'Parent added.');
-        reloadCurrent();
-        return true;
-      },
-    });
-  }
-  async function parentActivity(p) {
-    try {
-      const data = await api('parent-activity', { id: p.id });
-      formDialog({ title: 'Parent portal visits · ' + p.full_name, build: body => body.append(
-        h('p', { class: 'note' }, 'When the parent portal was opened with the student code of a linked child. Anyone with the code can open it, so this shows use of the code, not of this person.'),
-        table([{ label: 'When', render: a => fmtDateTime(a.created_at) }, { label: 'Child', render: a => `${a.student_name} (${a.student_code})` }, { label: 'Result', render: a => a.success ? badge('Opened', 'ok') : badge('Wrong code', 'bad') }],
-          data.activity, { empty: 'The parent portal has not been opened for these children yet.' })) });
-    } catch (e) { report(e); }
-  }
-  async function deleteParent(p) {
-    if (!await confirmAction(`Delete the parent record of ${p.full_name}? Their children are not affected.`, { title: 'Delete parent record', confirm: 'Delete', danger: true })) return;
-    try { await api('parent-delete', { id: p.id }); toast('Parent record deleted.'); reloadCurrent(); } catch (e) { report(e); }
   }
 
   // ================================================================ attendance and RFID
@@ -1151,7 +964,7 @@
       build: body => body.append(
         field('Title', input('title', existing?.title, { required: true, maxlength: 160 })),
         field('Message', textarea('body', existing?.body, { required: true, maxlength: 5000, rows: 6 })),
-        h('div', { class: 'field' }, h('span', { class: 'field-label' }, 'Show to'), audienceBoxes(existing?.audience || ['students', 'parents'])),
+        h('div', { class: 'field' }, h('span', { class: 'field-label' }, 'Show in portals'), audienceBoxes(existing?.audience || ['students', 'parents'])),
         h('div', { class: 'form-grid' },
           field('Only for class', select('class_name', [['', 'Every class'], ...classes], existing?.class_name || '')),
           field('Publish from', input('publish_at', localInput(existing?.publish_at), { type: 'datetime-local' }), 'Empty: straight away.'),
@@ -1223,7 +1036,7 @@
           h('div', { class: 'full' }, field('Title', input('title', existing?.title, { required: true, maxlength: 160 }))),
           h('div', { class: 'full' }, field('Description', input('description', existing?.description, { maxlength: 2000 })))),
           kindParts.note, kindParts.link, kindParts.file,
-          h('div', { class: 'field' }, h('span', { class: 'field-label' }, 'Show to'), audienceBoxes(existing?.audience || ['students'])),
+          h('div', { class: 'field' }, h('span', { class: 'field-label' }, 'Show in portals'), audienceBoxes(existing?.audience || ['students'])),
           field('Only for class', select('class_name', [['', 'Every class'], ...classes], existing?.class_name || '')),
           checkbox('published', 'Published (visible in the portals)', existing ? existing.published : true));
         showKind();
@@ -1250,7 +1063,7 @@
   async function viewNotifications(view) {
     const [data, classes] = await Promise.all([api('notify-history'), classNames().catch(() => [])]);
     const form = h('form', { class: 'form-stack', novalidate: true });
-    const audienceSelect = select('audience', [['all', 'Everyone'], ['students', 'Students'], ['parents', 'Parents'], ['teachers', 'Teachers']], 'all');
+    const audienceSelect = select('audience', [['all', 'All portals'], ['students', 'Student portal'], ['parents', 'Parent portal'], ['teachers', 'Teacher portal']], 'all');
     const targetSelect = select('target', [['ALL', 'The whole school'], ...classes.map(c => ['CLASS:' + c, 'Class ' + c])], 'ALL');
     const counter = h('span', { class: 'field-hint' }, '0 / 300');
     const message = textarea('message', '', { maxlength: 300, rows: 3, required: true, oninput: e => { counter.textContent = e.target.value.length + ' / 300'; } });
@@ -1282,7 +1095,7 @@
   // ================================================================ reports
   const REPORTS = [
     ['class_attendance', 'Class-wise attendance'], ['monthly', 'Monthly attendance summary'], ['attendance', 'Attendance records'],
-    ['students', 'Students'], ['teachers', 'Teachers'], ['parents', 'Parent records'], ['activity', 'Administrative activity'],
+    ['students', 'Students'], ['activity', 'Administrative activity'],
   ];
   let reportState = { kind: 'class_attendance', from: daysAgo(29), to: today() };
   async function viewReports(view) {
@@ -1325,7 +1138,7 @@
   // ================================================================ data explorer
   const DATASETS = [
     ['students', 'Students'], ['attendance', 'Attendance records'], ['rfid_taps', 'RFID taps'], ['marks', 'Marks'], ['homework', 'Homework'],
-    ['homework_status', 'Homework completion'], ['exams', 'Exams'], ['timetable', 'Timetable'], ['teachers', 'Teachers'], ['parents', 'Parents'],
+    ['homework_status', 'Homework completion'], ['exams', 'Exams'], ['timetable', 'Timetable'],
     ['announcements', 'Announcements'], ['audit', 'Admin activity'],
   ];
   let explore = { dataset: 'students', search: '', class_name: '', from: '', to: '', offset: 0, limit: 100 };
