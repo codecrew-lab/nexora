@@ -82,29 +82,51 @@ used a different hash.
 ## Principal only
 
 The Admin Hub has one account: the principal, created by `admin:setup`. There
-are no other administrators, no roles and no individual teacher accounts;
-teachers sign in to the teacher portal with the shared teacher codes as before.
-Students and parents are not added here either. The principal can create new
-codes for themselves under **Security & activity → New codes for me**.
+are no other administrators and no roles. It installs as its own app,
+**NEXORA Admin** (`admin.webmanifest`, Install admin app in the sidebar).
 
-The database still contains the tables and functions for roles, administrators,
-individual teachers and parent records from the first version. Nothing in the
-Admin Hub uses them and, with none set up, they do not limit anyone.
+### Teachers
+
+The principal adds teachers with a login code and a password (typed or
+generated). The teacher signs in at the teacher portal with them; the shared
+teacher codes keep working too. The principal can see each teacher's login
+code and password again with **Show login** (every view is in the activity log).
+To make that possible the password is also stored readable in the private
+`nexora_admin` schema, which browser roles cannot reach; it is never in backups
+or reports. The sign-in itself uses only the bcrypt hash.
+
+A teacher adds students in the teacher portal (`nexora_teacher_add_student`):
+those students, their attendance, marks, cards and homework status are visible
+only to that teacher and the principal. The shared teacher login sees the
+school's own students (those no individual teacher added). Row-level security
+in the database enforces this (`public.nexora_teacher_sees`).
+
+### Announcements
+
+- **Announcements & resources** reach the teacher and/or parent portals, for every
+  class or the ticked classes (a class announcement reaches teachers who have that
+  class on their record).
+- **Assignments → Open → Send announcement to students** reaches students only:
+  everyone in the ticked classes, or only those who have not submitted.
+- The portals show them under **From the Principal**. In the teacher portal a
+  teacher can turn on notifications: while the teacher portal is open (or the
+  installed app is running) new announcements pop up as notifications. The
+  live server cannot push to teachers' phones when the app is closed.
 
 ## What each section does
 
 | Section | Notes |
 | --- | --- |
 | Dashboard | Totals, today's attendance, the week, things that need attention, recent activity, RFID taps, announcements. |
-| Students | Every student with search and class filter, details and attendance history. Edit name, class, grade and division, set a portal password, assign an RFID card, CSV export. No adding, importing or deleting. |
-| Parent requests | Each time the parent portal was opened with a student code, newest first: student, class and whether the code was right. Totals for today and the week. |
-| Attendance & RFID | Overview by day and class, a day register where every change needs a reason (kept with the previous value), RFID entries, readers, unregistered cards, card registry. |
-| Announcements & resources | Announcements, notes, links and files (up to 700 KB each) for students, teachers and/or parents, optionally one class, scheduled and pinned. They appear on the student dashboard, the teacher overview and the parent portal. |
-| Notices | A pinned notice for everyone, students, parents or teachers (whole school or one class) for 7 days. |
-| Reports | Students, attendance, class-wise, monthly, admin activity; charts and CSV. |
-| Data explorer | Browse students, attendance, RFID taps, marks, homework, completion, exams, timetable, announcements and admin activity with search, class and date filters, paging and CSV export. |
+| Students | Every student (including those teachers added) with details and attendance history. Edit name, class, grade and division, set a portal password, assign an RFID card, CSV export. |
+| Teachers | Add teachers with a login code and password, Show login, new password, classes and subjects, deactivate, remove. |
+| Parents | Parent requests: each time the parent portal was opened with a student code. |
+| RFID attendance | Students who tapped their card on a day (previous/next day or any date), by class, on time or late, with CSV. |
+| Assignments | Every assignment with submitted / total; open one for each student's submission and send students an announcement. |
+| Announcements & resources | For the teacher and parent portals, every class or chosen classes; files up to 700 KB. |
+| Reports, Data explorer | Read-only reports and every record type with CSV. |
 | Security & activity | Sign-in events, the activity log, portal sessions, and new codes for the principal. |
-| Settings | School details, academic year, classes (renaming moves students and content), parent portal switches, late-arrival time, session and lockout limits, school code, JSON backup. |
+| Settings | School details, classes, parent portal switches, late-arrival time, session limits, school code, backup. |
 
 ## Limits of the database backend
 

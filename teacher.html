@@ -15,6 +15,7 @@
   <script src="attendance-utils.js"></script>
   <script src="leaderboard.js"></script>
   <script src="teacher-rfid.js"></script>
+  <script src="vendor/bcrypt.js"></script>
   <script src="teacher-enroll.js"></script>
   <script src="report-card.js" defer></script>
   <script src="school-content.js" defer></script>
@@ -121,8 +122,8 @@
         <p class="lede">Enter your login code and secret access code.</p>
       </div>
       <form id="teacherLoginForm">
-        <label class="field"><span>Login code</span><input id="teacherLoginCode" type="password" inputmode="numeric" autocomplete="off" required></label>
-        <label class="field"><span>Secret access code</span><input id="teacherAccessCode" type="password" autocomplete="current-password" required></label>
+        <label class="field"><span>Login code</span><input id="teacherLoginCode" type="password" autocapitalize="characters" autocomplete="off" spellcheck="false" required></label>
+        <label class="field"><span>Password / access code</span><input id="teacherAccessCode" type="password" autocomplete="current-password" required></label>
         <p id="teacherLoginError" role="alert" aria-live="polite" data-tone="error"></p>
         <button class="btn btn-primary" id="teacherLoginButton" type="submit">Sign in</button>
       </form>
@@ -213,7 +214,7 @@
           </section>
         </div>
         <section class="pane" id="teacherSchoolContent" aria-labelledby="teacherSchoolContentTitle" hidden style="flex:0 0 auto;max-height:40vh;">
-          <div class="pane-head"><h2 id="teacherSchoolContentTitle">From the Principal</h2></div>
+          <div class="pane-head"><h2 id="teacherSchoolContentTitle">From the Principal</h2><button class="btn btn-sm" type="button" id="teacherAlertsButton" hidden>Notify me about new announcements</button></div>
           <div class="pane-body" id="teacherSchoolContentList"></div>
         </section>
       </section>
@@ -557,6 +558,7 @@
         if (!window.NEXORASchoolContent) await new Promise(resolve => window.addEventListener('DOMContentLoaded', resolve, { once: true }));
         const { data } = await nexoraClient.rpc('nexora_school_content');
         if (!data) return;
+        notifyNewAnnouncements(data.announcements || []);
         document.getElementById('teacherSchoolContent').hidden = !NEXORASchoolContent.render(box, {
           announcements: data.announcements || [],
           resources: data.resources || [],
@@ -566,6 +568,46 @@
         console.warn('School announcements could not be loaded.', error?.message || error);
       }
     }
+    // Notifications for the principal's announcements. The teacher turns them on
+    // once; while the teacher portal is open (or the installed app is running)
+    // it checks every minute and shows a notification for each new one.
+    const SEEN_KEY = 'nexora_teacher_seen_announcements';
+    let announcementTimer = null;
+    function readSeen() { try { return JSON.parse(localStorage.getItem(SEEN_KEY) || 'null'); } catch (_) { return null; } }
+    function writeSeen(ids) { try { localStorage.setItem(SEEN_KEY, JSON.stringify(ids.slice(-200))); } catch (_) {} }
+    async function showSystemNotification(title, body, tag) {
+      try {
+        const registration = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
+        if (registration) return registration.showNotification(title, { body, tag, icon: 'pwa-icon.png', badge: 'pwa-icon.png', data: { url: 'teacher.html' } });
+        new Notification(title, { body, tag });
+      } catch (_) {}
+    }
+    function notifyNewAnnouncements(list) {
+      const seen = readSeen();
+      const ids = list.map(a => a.id);
+      if (seen === null) { writeSeen(ids); return; } // first visit: nothing is "new"
+      const fresh = list.filter(a => !seen.includes(a.id));
+      if (!fresh.length) return;
+      writeSeen([...seen, ...fresh.map(a => a.id)]);
+      if (!('Notification' in window) || Notification.permission !== 'granted') return;
+      fresh.slice(0, 3).forEach(a => showSystemNotification('📢 From the Principal: ' + a.title.replace(/^🔔 /, ''), (a.body || '').slice(0, 180), 'announcement-' + a.id));
+    }
+    function setupAnnouncementAlerts() {
+      const button = document.getElementById('teacherAlertsButton');
+      if (button) {
+        const supported = 'Notification' in window;
+        const refresh = () => {
+          button.hidden = !supported || Notification.permission === 'granted';
+          button.disabled = supported && Notification.permission === 'denied';
+          button.textContent = button.disabled ? 'Notifications blocked in browser settings' : 'Notify me about new announcements';
+        };
+        refresh();
+        button.onclick = async () => { try { await Notification.requestPermission(); } catch (_) {} refresh(); };
+      }
+      clearInterval(announcementTimer);
+      announcementTimer = setInterval(() => { if (teacherSignedIn) loadTeacherSchoolContent(); }, 60000);
+    }
+
     async function showTeacherPortal(session) {
       window.NEXORA_TEACHER_USER_ID = session?.user?.id;
       const email = session?.user?.email?.toLowerCase();
@@ -586,6 +628,7 @@
       moveSwitcherSlot(true);
       showTeacherView(location.hash.slice(1));
       loadTeacherSchoolContent();
+      setupAnnouncementAlerts();
       await loadStudentsRoster();
       await loadTeacherMarks();
       await loadTeacherAnalytics();
@@ -609,7 +652,16 @@
       button.textContent = 'Signing in…';
       errorBox.textContent = '';
       try {
-        const { data, error } = await nexoraClient.auth.signInWithTeacherCodes({ loginCode, accessCode: secretCode });
+        let { data, error } = await nexoraClient.auth.signInWithTeacherCodes({ loginCode, accessCode: secretCode });
+        // A teacher the principal added: their login code and password.
+        if ((error || !data.session) && error?.status !== 0 && error?.status !== 429 && /^[A-Za-z0-9-]{6,40}$/.test(loginCode)) {
+          const personal = await nexoraClient.auth.signInWithPassword({
+            email: loginCode.toLowerCase() + '@teachers.nexora.local',
+            password: secretCode.trim().toUpperCase(),
+          });
+          if (!personal.error && personal.data.session) ({ data, error } = personal);
+          else if (personal.error?.status === 429) error = personal.error;
+        }
         if (error || !data.session) {
           throw new Error(error?.status === 0
             ? 'Could not reach the sign-in service. Check your internet connection and try again.'

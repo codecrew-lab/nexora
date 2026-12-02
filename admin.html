@@ -8,13 +8,19 @@
   <meta name="referrer" content="no-referrer">
   <meta name="robots" content="noindex, nofollow">
   <meta name="theme-color" content="#0d0b16">
+  <link rel="manifest" href="admin.webmanifest">
+  <link rel="icon" href="admin-icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="admin-icon.svg">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="NEXORA Admin">
+  <script src="admin-pwa.js"></script>
   <title>Admin Hub · NEXORA</title>
   <script src="admin-theme.js"></script>
   <link rel="stylesheet" href="style.css?v=20261202">
   <link rel="stylesheet" href="admin.css?v=20261202">
   <script src="nexora-api.js"></script>
   <script src="vendor/bcrypt.js" defer></script>
-  <script src="admin-hub.js?v=20261202c" defer></script>
+  <script src="admin-hub.js?v=20261205" defer></script>
   <script src="navigation.js" defer></script>
 </head>
 <body class="admin-hub">
@@ -56,13 +62,14 @@
         <p class="nav-label" data-group="people">People</p>
         <ul class="nav-links">
           <li data-perm="students"><a href="#students">Students</a></li>
+          <li data-perm="teachers"><a href="#teachers">Teachers</a></li>
           <li data-perm="parents"><a href="#parents">Parents</a></li>
         </ul>
         <p class="nav-label">School</p>
         <ul class="nav-links">
-          <li data-perm="attendance"><a href="#attendance">Attendance &amp; RFID</a></li>
+          <li data-perm="attendance"><a href="#attendance">RFID attendance</a></li>
+          <li data-perm="students"><a href="#assignments">Assignments</a></li>
           <li data-perm="content"><a href="#content">Announcements &amp; resources</a></li>
-          <li data-perm="notifications"><a href="#notifications">Notices</a></li>
           <li data-perm="reports"><a href="#reports">Reports</a></li>
           <li data-perm="data"><a href="#explorer">Data explorer</a></li>
         </ul>
@@ -79,6 +86,7 @@
           <button type="button" data-theme-mode="dark" aria-pressed="false">Dark</button>
           <button type="button" data-theme-mode="auto" aria-pressed="false">Auto</button>
         </div>
+        <button type="button" class="btn btn-ghost" id="installAdminApp" hidden>Install admin app</button>
         <a class="nav-foot-link" href="portals.html">Back to portals</a>
         <button type="button" class="btn btn-ghost" id="signOut">Sign out</button>
       </div>
@@ -136,7 +144,7 @@
   <dialog id="codesDialog" aria-labelledby="codesTitle">
     <div class="dialog-head"><h2 id="codesTitle">New codes</h2></div>
     <div class="dialog-body">
-      <p class="warning-note">Write these down or hand them over privately now. They are stored only in scrambled form and cannot be shown again.</p>
+      <p class="warning-note" id="codesNote">Write these down or hand them over privately now. They are stored only in scrambled form and cannot be shown again.</p>
       <div class="codes" id="codesList"></div>
     </div>
     <div class="dialog-foot"><button class="btn" type="button" id="codesCopy">Copy</button><button class="btn btn-primary" type="button" id="codesDone">I have saved them</button></div>

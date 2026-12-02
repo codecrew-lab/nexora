@@ -153,10 +153,16 @@
     setMessage('');
     $('enrollResult').hidden = true;
     try {
-      const { data, error } = await nexoraClient.functions.invoke('student-enroll', {
-        body: { student_name: name, class_name: className, password, card_uid: rawUid ? cardUid : '' }
+      // The database saves the student (owned by the signed-in teacher, so
+      // other teachers do not see them), the login and the card together.
+      // The password is bcrypt-hashed here; it never leaves this device.
+      if (!window.dcodeIO?.bcrypt && !window.bcrypt) return setMessage('The page did not load completely. Reload it and try again.', 'error');
+      const bcrypt = window.dcodeIO?.bcrypt || window.bcrypt;
+      const passwordHash = await bcrypt.hash(password, 10);
+      const { data, error } = await nexoraClient.rpc('nexora_teacher_add_student', {
+        p_student_name: name, p_class_name: className, p_password_hash: passwordHash, p_card_uid: rawUid ? cardUid : null
       });
-      if (error || !data?.success) {
+      if (error || !data || data.error) {
         return setMessage('Could not add the user: ' + (data?.error || error?.message || 'unknown error'), 'error');
       }
       showResult(data.student, password, data.card_uid);

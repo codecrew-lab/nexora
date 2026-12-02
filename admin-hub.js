@@ -211,8 +211,10 @@
     return stepUpWaiter;
   }
 
-  function showCodes(title, pairs) {
+  const CODES_NOTE = 'Write these down or hand them over privately now. They are stored only in scrambled form and cannot be shown again.';
+  function showCodes(title, pairs, note = CODES_NOTE) {
     $('codesTitle').textContent = title;
+    $('codesNote').textContent = note;
     clear($('codesList')).append(...pairs.map(([label, value]) => h('div', { class: 'code-row' }, h('span', null, label), h('code', null, value))));
     $('codesCopy').onclick = async () => {
       try { await navigator.clipboard.writeText(pairs.map(([l, v]) => `${l}: ${v}`).join('\n')); toast('Copied.'); } catch (_) { toast('Select the codes and copy them by hand.', 'error'); }
@@ -265,8 +267,10 @@
   const val = (form, name) => form.elements[name]?.value?.trim() ?? '';
   const checked = (form, name) => Boolean(form.elements[name]?.checked);
   const checkedValues = (form, name) => [...form.querySelectorAll(`input[name="${name}"]:checked`)].map(i => i.value);
-  const AUDIENCES = [['students', 'Student portal'], ['teachers', 'Teacher portal'], ['parents', 'Parent portal']];
-  const audienceBoxes = (current = ['students']) => h('div', { class: 'check-grid' },
+  // The principal's announcements and resources go to the teacher and parent portals.
+  // Students get announcements from the Assignments page.
+  const AUDIENCES = [['teachers', 'Teacher portal'], ['parents', 'Parent portal']];
+  const audienceBoxes = (current = ['teachers']) => h('div', { class: 'check-grid' },
     AUDIENCES.map(([v, l]) => h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'audience', value: v, checked: current.includes(v) }), l)));
 
   // ================================================================ tables and CSV
@@ -523,10 +527,11 @@
   const VIEWS = {
     dashboard: { title: 'Dashboard', render: viewDashboard },
     students: { title: 'Students', perm: 'students', render: viewStudents },
+    teachers: { title: 'Teachers', perm: 'teachers', render: viewTeachers },
     parents: { title: 'Parents', perm: 'parents', render: viewParents },
-    attendance: { title: 'Attendance & RFID', perm: 'attendance', render: viewAttendance },
+    attendance: { title: 'RFID attendance', perm: 'attendance', render: viewAttendance },
+    assignments: { title: 'Assignments', perm: 'students', render: viewAssignments },
     content: { title: 'Announcements & resources', perm: 'content', render: viewContent },
-    notifications: { title: 'Notices', perm: 'notifications', render: viewNotifications },
     reports: { title: 'Reports', perm: 'reports', render: viewReports },
     explorer: { title: 'Data explorer', perm: 'data', render: viewExplorer },
     security: { title: 'Security & activity', perm: 'security', render: viewSecurity },
@@ -595,6 +600,7 @@
     view.append(
       h('div', { class: 'kpis' },
         kpi('Students', data.counts.students, data.counts.classes + ' classes', { onclick: can('students') ? () => go('students') : null }),
+        kpi('Teachers', data.counts.teachers, data.counts.teachers_inactive ? data.counts.teachers_inactive + ' deactivated' : 'with their own login', { onclick: can('teachers') ? () => go('teachers') : null }),
         kpi('Present today', t.present, marked ? pct(t.present, marked) + ' of marked' : 'nothing marked yet', { tone: 'ok', onclick: can('attendance') ? () => go('attendance') : null }),
         kpi('Absent / leave', t.absent + t.leave, t.late + ' late · ' + t.unmarked + ' not marked', { tone: t.absent ? 'bad' : null }),
         kpi('Live announcements', data.counts.live_announcements, 'visible in portals', { onclick: can('content') ? () => go('content') : null })),
@@ -611,9 +617,10 @@
         card('Announcements', null, data.announcements.length ? h('ul', { class: 'feed' }, data.announcements.map(a => h('li', null, h('span', null, a.title), a.published ? badge('Published', 'ok') : badge('Draft')))) : h('p', { class: 'empty' }, 'Nothing published yet.'))),
       card('Quick actions', null, h('div', { class: 'quick' },
         can('content') ? actionButton('New announcement', () => { go('content'); setTimeout(() => editAnnouncement(), 50); }) : null,
-        can('notifications') ? actionButton('Post a notice', () => go('notifications')) : null,
+        can('teachers') ? actionButton('Add a teacher', () => { go('teachers'); setTimeout(() => editTeacher(), 50); }) : null,
+        can('students') ? actionButton('Assignment submissions', () => go('assignments')) : null,
         can('data') ? actionButton('Explore all data', () => go('explorer')) : null,
-        can('attendance') ? actionButton("Today's register", () => { attendanceTab = 'register'; go('attendance'); }) : null,
+        can('attendance') ? actionButton("Today's RFID list", () => go('attendance')) : null,
         can('reports') ? actionButton('Download a report', () => go('reports')) : null)));
   }
 
@@ -743,6 +750,90 @@
     });
   }
 
+  // ================================================================ teachers
+  // Teachers the principal adds sign in to the teacher portal with their own
+  // login code and password. The principal can look both up again at any time.
+  async function viewTeachers(view, { actions }) {
+    actions.append(actionButton('Add teacher', () => editTeacher(), true));
+    const data = await api('teachers-list');
+    view.append(h('p', { class: 'note' }, 'Each teacher signs in at the teacher portal with their login code and password (Show login). The students a teacher adds are visible only to that teacher and to you.'));
+    view.append(h('section', { class: 'card pane' }, h('div', { class: 'pane-body flush' }, table([
+      { label: 'Teacher', render: t => cellMain(t.full_name, [t.email, t.phone].filter(Boolean).join(' · ')) },
+      { label: 'Login code', render: t => h('span', { class: 'mono' }, t.login_code) },
+      { label: 'Classes', render: t => t.classes.length ? h('div', { class: 'chips' }, t.classes.map(x => h('span', { class: 'chip' }, x))) : '—' },
+      { label: 'Subjects', render: t => t.subjects.length ? h('div', { class: 'chips' }, t.subjects.map(x => h('span', { class: 'chip' }, x))) : '—' },
+      { label: 'Last sign-in', render: t => ago(t.last_sign_in_at) },
+      { label: 'Status', render: t => t.active ? badge('Active', 'ok') : badge('Deactivated', 'bad') },
+      { label: '', cls: 'actions', render: t => [
+        h('button', { class: 'btn btn-sm btn-primary', type: 'button', onclick: () => showTeacherLogin(t) }, 'Show login'),
+        h('button', { class: 'btn btn-sm', type: 'button', onclick: () => editTeacher(t) }, 'Edit'),
+        h('button', { class: 'btn btn-sm', type: 'button', onclick: () => resetTeacherPassword(t) }, 'New password'),
+        h('button', { class: 'btn btn-sm', type: 'button', onclick: () => toggleTeacher(t) }, t.active ? 'Deactivate' : 'Activate'),
+        h('button', { class: 'btn btn-sm btn-danger', type: 'button', onclick: () => deleteTeacher(t) }, 'Remove'),
+      ] },
+    ], data.teachers, { empty: 'No teachers yet. Add a teacher to give them a login.', rowClass: t => t.active ? '' : 'inactive' }))));
+    reloadCurrent = route;
+  }
+
+  const TEACHER_PASSWORD = /^[A-Z0-9-]{8,40}$/;
+  const LOGIN_NOTE = 'The teacher signs in at the teacher portal with these. You can see them again any time with Show login.';
+
+  async function showTeacherLogin(t) {
+    try {
+      const r = await api('teacher-codes', { id: t.id });
+      showCodes('Teacher login · ' + r.full_name, [['Login code', r.login_code], ['Password', r.password || 'Not stored. Use New password to set one.']], LOGIN_NOTE);
+    } catch (e) { report(e); }
+  }
+
+  async function editTeacher(existing) {
+    const classes = await classNames().catch(() => []);
+    formDialog({
+      title: existing ? 'Edit ' + existing.full_name : 'Add a teacher',
+      wide: true,
+      build: body => body.append(
+        h('div', { class: 'form-grid' },
+          h('div', { class: 'full' }, field('Full name', input('full_name', existing?.full_name, { required: true, maxlength: 120 }))),
+          field('E-mail', input('email', existing?.email, { type: 'email', maxlength: 200 })),
+          field('Phone', input('phone', existing?.phone, { type: 'tel', maxlength: 40 })),
+          h('div', { class: 'full' }, field('Classes', input('classes', existing?.classes?.join(', '), { maxlength: 1200, placeholder: classes.slice(0, 3).join(', ') || '8A, 8B' }), 'Separate with commas. Announcements for a class reach its teachers.')),
+          h('div', { class: 'full' }, field('Subjects', input('subjects', existing?.subjects?.join(', '), { maxlength: 600, placeholder: 'Maths, Physics' }), 'Separate with commas.')),
+          existing ? null : field('Login code', input('login_code', '', { class: 'code-input', maxlength: 40, placeholder: 'Created if empty' }), '6 to 40 letters, digits or hyphens.'),
+          existing ? null : field('Password', input('access_code', '', { class: 'code-input', maxlength: 40, placeholder: 'Created if empty' }), '8 to 40 letters, digits or hyphens. Not case-sensitive.'))),
+      submit: async form => {
+        const payload = { id: existing?.id, full_name: val(form, 'full_name'), email: val(form, 'email'), phone: val(form, 'phone'),
+          subjects: val(form, 'subjects'), classes: val(form, 'classes'), role_id: null };
+        if (!existing) {
+          payload.login_code = (val(form, 'login_code') || randomCode('TCH', 2, 4)).toUpperCase();
+          if (!/^[A-Z0-9-]{6,40}$/.test(payload.login_code)) throw new Error('A login code is 6 to 40 letters, digits or hyphens.');
+          payload.access_code = (val(form, 'access_code') || randomCode('', 3, 4)).toUpperCase();
+          if (!TEACHER_PASSWORD.test(payload.access_code)) throw new Error('A password is 8 to 40 letters, digits or hyphens.');
+          payload.access_code_hash = await bcryptHash(payload.access_code);
+        }
+        const result = await api('teacher-save', payload);
+        reloadCurrent();
+        if (!existing) setTimeout(() => showCodes('Teacher login · ' + payload.full_name, [['Login code', result.login_code], ['Password', payload.access_code]], LOGIN_NOTE), 50);
+        else toast('Teacher updated.');
+        return true;
+      },
+    });
+  }
+  async function resetTeacherPassword(t) {
+    if (!await confirmAction(`Give ${t.full_name} a new password? The old one stops working and they are signed out.`, { confirm: 'New password' })) return;
+    try {
+      const password = randomCode('', 3, 4).toUpperCase();
+      const r = await api('teacher-reset-code', { id: t.id, access_code: password, access_code_hash: await bcryptHash(password) });
+      showCodes('New password · ' + t.full_name, [['Login code', r.login_code], ['Password', password]], LOGIN_NOTE);
+    } catch (e) { report(e); }
+  }
+  async function toggleTeacher(t) {
+    if (t.active && !await confirmAction(`Deactivate ${t.full_name}? They are signed out and cannot sign in until reactivated.`, { confirm: 'Deactivate', danger: true })) return;
+    try { await api('teacher-active', { id: t.id, active: !t.active }); toast(t.active ? 'Teacher deactivated.' : 'Teacher activated.'); reloadCurrent(); } catch (e) { report(e); }
+  }
+  async function deleteTeacher(t) {
+    if (!await confirmAction(`Remove ${t.full_name}'s account? Records and students they added stay. This cannot be undone.`, { title: 'Remove teacher', confirm: 'Remove', danger: true })) return;
+    try { await api('teacher-delete', { id: t.id }); toast('Teacher removed.'); reloadCurrent(); } catch (e) { report(e); }
+  }
+
   // ================================================================ parents
   // Parent requests: each time the parent portal was opened with a student
   // code. Read-only; parents have no accounts to add or edit.
@@ -773,150 +864,149 @@
     await load();
   }
 
-  // ================================================================ attendance and RFID
-  let attendanceTab = 'overview';
-  let attendanceRange = { from: daysAgo(29), to: today(), class_name: '' };
-  let registerFilter = { date: today(), class_name: '', search: '' };
+  // ================================================================ RFID attendance
+  // Students who tapped their RFID card on a day, by class.
+  let rfidFilter = { date: today(), class_name: '' };
+  const shiftDay = (date, n) => { const d = new Date(date + 'T12:00:00'); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 
-  async function viewAttendance(view, ctx) {
-    const tabs = segmented([['overview', 'Overview'], ['register', 'Day register'], ['rfid', 'RFID cards & readers']], attendanceTab, value => { attendanceTab = value; route(); });
-    view.append(h('div', null, tabs));
-    if (attendanceTab === 'register') return attendanceRegister(view, ctx);
-    if (attendanceTab === 'rfid') return rfidPanel(view, ctx);
-    return attendanceOverview(view, ctx);
-  }
-
-  async function attendanceOverview(view, { actions }) {
-    const classes = await classNames().catch(() => []);
-    const from = input('from', attendanceRange.from, { type: 'date', 'aria-label': 'From' });
-    const to = input('to', attendanceRange.to, { type: 'date', 'aria-label': 'To' });
-    const cls = select('class', [['', 'All classes'], ...classes], attendanceRange.class_name, { 'aria-label': 'Class' });
-    const apply = actionButton('Show', () => { attendanceRange = { from: from.value, to: to.value, class_name: cls.value }; route(); });
-    actions.append(actionButton('Export CSV', async () => {
-      try { const d = await api('report', { kind: 'attendance', from: attendanceRange.from, to: attendanceRange.to }); csvDownload(`nexora-attendance-${attendanceRange.from}-to-${attendanceRange.to}.csv`, d.rows); } catch (e) { report(e); }
-    }));
-    view.append(h('div', { class: 'card toolbar', style: 'padding:12px var(--pad)' }, field('From', from), field('To', to), field('Class', cls), h('div', { style: 'align-self:end' }, apply)));
-    const data = await api('attendance-overview', attendanceRange);
-    const t = data.totals;
-    const marked = t.present + t.absent + t.leave;
-    view.append(
-      h('div', { class: 'kpis' }, kpi('Attendance rate', pct(t.present, marked), marked + ' records', { tone: 'ok' }), kpi('Present', t.present, t.late + ' late'),
-        kpi('Absent', t.absent, null, { tone: t.absent ? 'bad' : null }), kpi('Leave', t.leave)),
-      card('By day', null, barChart(data.by_day.map(d => d.date.slice(5)), [
-        { values: data.by_day.map(d => d.present), color: '--chart-2', label: 'Present' },
-        { values: data.by_day.map(d => d.absent + d.leave), color: '--chart-4', label: 'Absent or leave' }])),
-      card('By class', null, table([
-        { label: 'Class', key: 'class_name' }, { label: 'Students', key: 'students' }, { label: 'Present', key: 'present' }, { label: 'Late', key: 'late' },
-        { label: 'Absent', key: 'absent' }, { label: 'Leave', key: 'leave' }, { label: 'Rate', render: c => pct(c.present, c.present + c.absent + c.leave) },
-      ], data.by_class)));
-  }
-
-  async function attendanceRegister(view, { isCurrent }) {
-    const classes = await classNames().catch(() => []);
-    const day = input('date', registerFilter.date, { type: 'date', 'aria-label': 'Date', max: today() });
-    const cls = select('class', [['', 'All classes'], ...classes], registerFilter.class_name, { 'aria-label': 'Class' });
-    const search = input('search', registerFilter.search, { type: 'search', placeholder: 'Search student', 'aria-label': 'Search student' });
+  async function viewAttendance(view, { actions, isCurrent }) {
+    const date = input('date', rfidFilter.date, { type: 'date', max: today(), 'aria-label': 'Day' });
+    const cls = h('select', { 'aria-label': 'Class' });
+    const prev = h('button', { class: 'btn btn-sm', type: 'button' }, '‹ Previous day');
+    const next = h('button', { class: 'btn btn-sm', type: 'button' }, 'Next day ›');
+    const stats = h('div', { class: 'kpis' });
+    const head = h('div', { class: 'pane-head' });
     const results = h('div', { class: 'pane-body flush' });
-    view.append(h('p', { class: 'note' }, 'Every change asks for a reason and is kept in the audit trail with the previous value. RFID taps are recorded automatically by the readers.'),
-      h('section', { class: 'card pane' }, h('div', { class: 'toolbar', style: 'padding-top:14px' }, day, cls, search), results));
+    let rows = [];
+    actions.append(actionButton('Download CSV', () => csvDownload(`nexora-rfid-present-${rfidFilter.date}.csv`,
+      rows.map(r => ({ time: r.scanned_at ? fmtTime(r.scanned_at) : '', student: r.student_name, student_code: r.student_code, class: r.class_name, status: r.is_late ? 'Late' : 'On time' })))));
+    view.append(h('div', { class: 'card toolbar', style: 'padding:12px var(--pad)' }, field('Day', date), field('Class', cls), h('div', { class: 'quick', style: 'align-self:end' }, prev, next)),
+      stats, h('section', { class: 'card pane' }, head, results));
     const load = async () => {
+      date.value = rfidFilter.date;
+      next.disabled = rfidFilter.date >= today();
       results.classList.add('loading');
       try {
-        const data = await api('attendance-records', registerFilter);
+        const data = await api('rfid-present', rfidFilter);
         if (!isCurrent()) return;
-        const counts = data.records.reduce((c, r) => { c[r.status || 'Not marked'] = (c[r.status || 'Not marked'] || 0) + 1; return c; }, {});
-        clear(results).append(h('p', { class: 'note', style: 'padding:0 var(--pad) 8px' }, fmtDate(data.date) + ': ' + Object.entries(counts).map(([k, v]) => `${v} ${k.toLowerCase()}`).join(' · ')),
-          table([
-            { label: 'Student', render: r => cellMain(r.student_name, `${r.student_code} · ${r.class_name}`) },
-            { label: 'Status', render: r => {
-              const statusSelect = select('status', [['', 'Not marked'], 'Present', 'Absent', 'Leave'], r.status || '', { class: 'status-select', 'aria-label': 'Status of ' + r.student_name });
-              statusSelect.addEventListener('change', () => correct(r, statusSelect.value, r.is_late, statusSelect));
-              return statusSelect;
-            } },
-            { label: 'Late', render: r => h('input', { type: 'checkbox', checked: r.is_late, disabled: r.status !== 'Present', 'aria-label': r.student_name + ' was late', onchange: e => correct(r, r.status, e.target.checked, e.target) }) },
-            { label: 'Recorded', render: r => !r.id ? '—' : r.source === 'rfid' ? `RFID ${fmtTime(r.scanned_at)}${r.device_id ? ' · ' + r.device_id : ''}` : 'Manual' },
-            { label: '', cls: 'actions', render: r => r.id ? h('button', { class: 'btn btn-sm btn-ghost', type: 'button', onclick: () => deleteRecord(r) }, 'Delete record') : null },
-          ], data.records, { empty: 'No students match.' }));
+        rows = data.present;
+        clear(cls).append(h('option', { value: '' }, 'All classes'), ...data.classes.map(c => h('option', { value: c, selected: c === rfidFilter.class_name }, c)));
+        const late = rows.filter(r => r.is_late).length;
+        clear(stats).append(kpi('Present by RFID', rows.length, `of ${data.total} student${data.total === 1 ? '' : 's'}`, { tone: 'ok' }),
+          kpi('Late', late, null, { tone: late ? 'warn' : null }), kpi('Not tapped', Math.max(0, data.total - rows.length)));
+        clear(head).append(h('h2', null, (rfidFilter.date === today() ? 'Today' : fmtDate(rfidFilter.date)) + (rfidFilter.class_name ? ' · ' + rfidFilter.class_name : ''),
+          h('span', { class: 'sub' }, rows.length + ' present')));
+        clear(results).append(table([
+          { label: 'Time', render: r => r.scanned_at ? fmtTime(r.scanned_at) : '—' },
+          { label: 'Student', render: r => cellMain(r.student_name, r.student_code) },
+          { label: 'Class', render: r => r.class_name },
+          { label: 'Status', render: r => r.is_late ? badge('Late', 'warn') : badge('On time', 'ok') },
+        ], rows, { empty: 'Nobody tapped an RFID card on this day.' }));
       } catch (e) { report(e); } finally { results.classList.remove('loading'); }
     };
-    const correct = (r, status, late, control) => {
-      if (!status) { control.value = r.status || ''; toast('To clear a record, use Delete record.', 'error'); return; }
-      formDialog({
-        title: `${r.student_name}: ${status}${status === 'Present' && late ? ' (late)' : ''}`,
-        build: body => body.append(h('p', { class: 'note' }, `Was: ${r.status ? r.status + (r.is_late ? ' (late)' : '') : 'not marked'}. Date: ${fmtDate(registerFilter.date)}.`),
-          field('Reason for the change', input('reason', '', { required: true, maxlength: 300, placeholder: 'e.g. Medical certificate received' }))),
-        submit: async form => {
-          const reason = val(form, 'reason');
-          if (!reason) throw new Error('Enter a reason.');
-          await api('attendance-correct', { student_code: r.student_code, date: registerFilter.date, status, is_late: status === 'Present' && late, reason });
-          toast('Attendance saved.');
-          load();
-          return true;
-        },
-      });
-      $('formDialog').addEventListener('close', () => load(), { once: true });
-    };
-    const deleteRecord = r => formDialog({
-      title: `Delete ${r.student_name}'s record`,
-      build: body => body.append(h('p', { class: 'note' }, 'The student is not affected. The deleted record is kept in the audit trail.'), field('Reason', input('reason', '', { required: true, maxlength: 300 }))),
-      submitLabel: 'Delete record',
-      submit: async form => { if (!val(form, 'reason')) throw new Error('Enter a reason.'); await api('attendance-delete', { id: r.id, reason: val(form, 'reason') }); toast('Record deleted.'); load(); return true; },
-    });
-    day.addEventListener('change', () => { registerFilter.date = day.value || today(); load(); });
-    cls.addEventListener('change', () => { registerFilter.class_name = cls.value; load(); });
-    search.addEventListener('input', debounce(() => { registerFilter.search = search.value.trim(); load(); }));
+    date.addEventListener('change', () => { if (date.value) { rfidFilter.date = date.value > today() ? today() : date.value; load(); } });
+    cls.addEventListener('change', () => { rfidFilter.class_name = cls.value; load(); });
+    prev.addEventListener('click', () => { rfidFilter.date = shiftDay(rfidFilter.date, -1); load(); });
+    next.addEventListener('click', () => { if (rfidFilter.date < today()) { rfidFilter.date = shiftDay(rfidFilter.date, 1); load(); } });
     reloadCurrent = load;
     await load();
   }
 
-  async function rfidPanel(view) {
-    const data = await api('rfid-overview');
-    let cardSearch = '';
-    const cardsBody = h('div', { class: 'pane-body flush' });
-    const renderCards = () => clear(cardsBody).append(table([
-      { label: 'Student', render: c => cellMain(c.student_name, `${c.student_code} · ${c.class_name}`) },
-      { label: 'Card UID', render: c => h('span', { class: 'mono' }, c.card_uid) },
-      { label: 'Since', render: c => fmtDate(c.created_at) },
-      { label: 'Status', render: c => c.active ? badge('Active', 'ok') : badge('Inactive') },
-      { label: '', cls: 'actions', render: c => h('button', { class: 'btn btn-sm', type: 'button', onclick: async () => {
-        try { await api('card-active', { id: c.id, active: !c.active }); toast(c.active ? 'Card deactivated.' : 'Card activated.'); route(); } catch (e) { report(e); }
-      } }, c.active ? 'Deactivate' : 'Activate') },
-    ], data.cards.filter(c => !cardSearch || `${c.student_name} ${c.student_code} ${c.card_uid} ${c.class_name}`.toLowerCase().includes(cardSearch)), { empty: 'No cards match.', rowClass: c => c.active ? '' : 'inactive' }));
-    renderCards();
-    const assignUnknown = async uid => {
-      const results = h('div', { class: 'picker-results' });
-      formDialog({
-        title: 'Assign card ' + uid,
-        build: body => body.append(field('Find the student', h('input', { type: 'search', placeholder: 'Name or student ID', oninput: debounce(async e => {
-          const term = e.target.value.trim();
-          clear(results);
-          if (!term) return;
-          const found = await api('students-list', { search: term }).catch(err => { report(err); return { students: [] }; });
-          results.append(...found.students.slice(0, 12).map(s => h('button', { type: 'button', onclick: async () => {
-            try { await api('card-assign', { student_id: s.id, card_uid: uid }); $('formDialog').close(); toast(`Card assigned to ${s.student_name}.`); route(); } catch (err) { report(err); }
-          } }, `${s.student_name} · ${s.class_name} · ${s.student_code}${s.card_uid ? ' (has ' + s.card_uid + ')' : ''}`)));
-        }) })), results),
-      });
+  // ================================================================ assignments
+  // Every assignment teachers set, with each student's submission. The
+  // principal can send an announcement to students from here.
+  let assignmentFilter = { search: '', class_name: '' };
+  const targetLabel = t => t === 'ALL' ? 'Every class' : t.startsWith('CLASS:') ? 'Class ' + t.slice(6) : 'Student ' + t;
+  const SUBMISSION = { Completed: ['Submitted', 'ok'], 'Not Completed': ['Not done', 'bad'], 'Student Note': ['Note only', 'warn'], 'Not submitted': ['Not submitted', 'bad'] };
+
+  async function viewAssignments(view, { isCurrent }) {
+    const classes = await classNames().catch(() => []);
+    const search = input('search', assignmentFilter.search, { type: 'search', placeholder: 'Search title or subject', 'aria-label': 'Search assignments' });
+    const cls = select('class', [['', 'All classes'], ...classes], assignmentFilter.class_name, { 'aria-label': 'Class' });
+    const results = h('div', { class: 'pane-body flush' });
+    view.append(h('section', { class: 'card pane' }, h('div', { class: 'toolbar', style: 'padding-top:14px' }, search, cls), results));
+    const load = async () => {
+      results.classList.add('loading');
+      try {
+        const data = await api('assignments-list', assignmentFilter);
+        if (!isCurrent()) return;
+        clear(results).append(table([
+          { label: 'Assignment', render: a => cellMain(a.title, a.subject) },
+          { label: 'For', render: a => targetLabel(a.target_code) },
+          { label: 'Teacher', render: a => a.teacher },
+          { label: 'Due', render: a => a.due_date ? fmtDate(a.due_date) : '—' },
+          { label: 'Submitted', render: a => badge(`${a.submitted} / ${a.students}`, a.students && a.submitted >= a.students ? 'ok' : a.submitted ? 'warn' : 'bad') },
+          { label: '', cls: 'actions', render: a => h('button', { class: 'btn btn-sm', type: 'button', onclick: () => assignmentDetail(a.id) }, 'Open') },
+        ], data.assignments, { empty: assignmentFilter.search || assignmentFilter.class_name ? 'No assignments match.' : 'No assignments yet.', onRow: a => assignmentDetail(a.id) }));
+      } catch (e) { report(e); } finally { results.classList.remove('loading'); }
     };
-    view.append(
-      h('div', { class: 'grid-2' },
-        card('Readers', data.devices.length + ' registered', data.devices.length ? h('ul', { class: 'feed' }, data.devices.map(d => h('li', null,
-          h('span', null, h('strong', null, d.device_id), h('span', { class: 'cell-sub' }, `Last seen ${ago(d.last_seen_at)} · v${d.firmware_version || '?'} · Wi-Fi ${d.wifi_rssi ?? '?'} dBm${d.queued_scans ? ' · ' + d.queued_scans + ' taps waiting' : ''}`)),
-          d.online ? badge('Online', 'ok') : badge('Offline', 'bad')))) : h('p', { class: 'empty' }, 'No reader has connected yet.')),
-        card('Unregistered cards', 'tapped in the last 14 days', data.unknown.length ? table([
-          { label: 'Card UID', render: u => h('span', { class: 'mono' }, u.card_uid) }, { label: 'Taps', key: 'taps' }, { label: 'Last tap', render: u => fmtDateTime(u.last_tap) },
-          { label: '', cls: 'actions', render: u => h('button', { class: 'btn btn-sm btn-primary', type: 'button', onclick: () => assignUnknown(u.card_uid) }, 'Assign') },
-        ], data.unknown) : h('p', { class: 'empty' }, 'None. New cards appear here after their first tap.'))),
-      data.duplicates.length ? h('div', { class: 'notice', style: 'border-left-color:var(--warn)' }, h('span', null, h('strong', null, 'Students with more than one active card: '),
-        data.duplicates.map(d => `${d.student_name} (${d.cards.join(', ')})`).join('; '))) : null,
-      h('section', { class: 'card pane' }, h('div', { class: 'pane-head' }, h('h2', null, 'Card registry', h('span', { class: 'sub' }, data.cards.filter(c => c.active).length + ' active')),
-        h('div', { class: 'pane-actions' }, h('input', { type: 'search', placeholder: 'Search cards', 'aria-label': 'Search cards', style: 'width:220px', oninput: debounce(e => { cardSearch = e.target.value.trim().toLowerCase(); renderCards(); }, 150) }))), cardsBody),
-      card("Today's taps", data.scans.length + ' taps', table([
-        { label: 'Time', render: s => fmtTime(s.scanned_at) }, { label: 'Student', render: s => s.student_name ? cellMain(s.student_name, s.class_name) : h('span', { class: 'mono' }, s.card_uid) },
-        { label: 'Reader', key: 'device_id' },
-        { label: 'Result', render: s => ({ present_marked: badge(s.is_late ? 'Present · late' : 'Present', s.is_late ? 'warn' : 'ok'), already_marked: badge('Already marked'), unregistered_card: badge('Unknown card', 'bad'), student_unavailable: badge('Student missing', 'bad') }[s.result] || badge(s.result)) },
-      ], data.scans, { empty: 'No taps today.' })));
-    reloadCurrent = route;
+    search.addEventListener('input', debounce(() => { assignmentFilter.search = search.value.trim(); load(); }));
+    cls.addEventListener('change', () => { assignmentFilter.class_name = cls.value; load(); });
+    reloadCurrent = load;
+    await load();
+  }
+
+  async function assignmentDetail(id) {
+    try {
+      const data = await api('assignment-detail', { id });
+      const a = data.assignment;
+      const done = data.students.filter(s => s.status === 'Completed').length;
+      formDialog({
+        title: a.title,
+        wide: true,
+        build: body => body.append(
+          h('p', { class: 'note' }, [a.subject, targetLabel(a.target_code), a.due_date ? 'Due ' + fmtDate(a.due_date) : null].filter(Boolean).join(' · ')),
+          h('div', { class: 'kpis' }, kpi('Submitted', done, null, { tone: 'ok' }), kpi('Not submitted', data.students.length - done, null, { tone: data.students.length - done ? 'bad' : null })),
+          h('div', { class: 'section' }, table([
+            { label: 'Student', render: s => cellMain(s.student_name, s.student_code) },
+            { label: 'Class', render: s => s.class_name },
+            { label: 'Submission', render: s => badge(...(SUBMISSION[s.status] || [s.status])) },
+            { label: 'Note', render: s => s.student_note || '—' },
+            { label: 'When', render: s => s.updated_at ? fmtDateTime(s.updated_at) : '—' },
+          ], data.students, { empty: 'No students are in this assignment\'s class.' }))),
+        extraButtons: [h('button', { class: 'btn btn-primary', type: 'button', onclick: () => { $('formDialog').close(); studentAnnouncement(data); } }, 'Send announcement to students')],
+      });
+    } catch (e) { report(e); }
+  }
+
+  const classChecks = (classes, chosen) => h('div', { class: 'check-grid' },
+    classes.map(c => h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'class_names', value: c, checked: chosen.includes(c) }), c)));
+
+  // An announcement only for students: everyone in the chosen classes, or only
+  // those who have not submitted this assignment.
+  async function studentAnnouncement(detail) {
+    const classes = await classNames().catch(() => []);
+    const a = detail.assignment;
+    const own = [...new Set(detail.students.map(s => s.class_name))];
+    const pending = detail.students.filter(s => s.status !== 'Completed');
+    const until = new Date(Date.now() + 7 * 864e5).toISOString();
+    const radio = (value, text, on) => h('label', { class: 'check' }, h('input', { type: 'radio', name: 'who', value, checked: on }), text);
+    formDialog({
+      title: 'Announcement to students',
+      wide: true,
+      submitLabel: 'Send',
+      build: body => body.append(
+        h('p', { class: 'note' }, 'Students see it on their dashboard under "From the Principal".'),
+        field('Title', input('title', 'Reminder: ' + a.title, { required: true, maxlength: 160 })),
+        field('Message', textarea('body', `Please complete "${a.title}"${a.due_date ? ' by ' + fmtDate(a.due_date) : ''}.`, { required: true, maxlength: 5000, rows: 4 })),
+        h('div', { class: 'field' }, h('span', { class: 'field-label' }, 'Send to'), h('div', { class: 'check-grid' },
+          radio('pending', `Only students who have not submitted (${pending.length})`, pending.length > 0),
+          radio('all', 'All students in the chosen classes', pending.length === 0))),
+        h('div', { class: 'field' }, h('span', { class: 'field-label' }, 'Classes'), classChecks([...new Set([...own, ...classes])], own)),
+        field('Show until', input('expires_at', localInput(until), { type: 'datetime-local' }), 'Empty: no end.')),
+      submit: async form => {
+        const who = form.querySelector('input[name="who"]:checked')?.value || 'all';
+        const chosen = checkedValues(form, 'class_names');
+        if (!chosen.length) throw new Error('Choose at least one class.');
+        const codes = who === 'pending' ? pending.filter(s => chosen.includes(s.class_name)).map(s => s.student_code) : [];
+        if (who === 'pending' && !codes.length) throw new Error('Everyone in those classes has submitted. Choose "All students" or other classes.');
+        const expires = val(form, 'expires_at');
+        await api('announcement-save', { title: val(form, 'title'), body: form.elements.body.value, audience: ['students'], class_names: chosen, student_codes: codes,
+          published: true, pinned: false, expires_at: expires ? new Date(expires).toISOString() : null });
+        toast(codes.length ? `Sent to ${codes.length} student${codes.length === 1 ? '' : 's'}.` : 'Sent to ' + chosen.join(', ') + '.');
+        return true;
+      },
+    });
   }
 
   // ================================================================ content
@@ -934,14 +1024,15 @@
     if (a.publish_at && new Date(a.publish_at).getTime() > now) return badge('Scheduled ' + fmtDateTime(a.publish_at), 'accent');
     return badge('Published', 'ok');
   };
-  const audienceChips = (aud, cls) => h('div', { class: 'chips' }, aud.map(x => h('span', { class: 'chip' }, x[0].toUpperCase() + x.slice(1))), cls ? h('span', { class: 'chip' }, 'Class ' + cls) : null);
+  const audienceChips = (aud, cls, classes = [], codes = []) => h('div', { class: 'chips' }, aud.map(x => h('span', { class: 'chip' }, x[0].toUpperCase() + x.slice(1))),
+    (classes?.length ? classes : cls ? [cls] : []).map(c => h('span', { class: 'chip' }, 'Class ' + c)), codes?.length ? h('span', { class: 'chip' }, codes.length + ' student' + (codes.length === 1 ? '' : 's')) : null);
 
   async function announcementsPanel(view, { actions }) {
     actions.append(actionButton('New announcement', () => editAnnouncement(), true));
     const data = await api('announcements-list');
     view.append(h('section', { class: 'card pane' }, h('div', { class: 'pane-body flush' }, table([
       { label: 'Announcement', render: a => cellMain((a.pinned ? '📌 ' : '') + a.title, a.body.length > 110 ? a.body.slice(0, 110) + '…' : a.body) },
-      { label: 'For', render: a => audienceChips(a.audience, a.class_name) },
+      { label: 'For', render: a => audienceChips(a.audience, a.class_name, a.class_names, a.student_codes) },
       { label: 'Status', render: contentState },
       { label: 'Updated', render: a => ago(a.updated_at) },
       { label: '', cls: 'actions', render: a => [
@@ -964,16 +1055,19 @@
       build: body => body.append(
         field('Title', input('title', existing?.title, { required: true, maxlength: 160 })),
         field('Message', textarea('body', existing?.body, { required: true, maxlength: 5000, rows: 6 })),
-        h('div', { class: 'field' }, h('span', { class: 'field-label' }, 'Show in portals'), audienceBoxes(existing?.audience || ['students', 'parents'])),
+        existing?.audience?.includes('students')
+          ? h('p', { class: 'note' }, 'For students' + (existing.student_codes?.length ? ` (${existing.student_codes.length} chosen)` : '') + '. Sent from the Assignments page.')
+          : h('div', { class: 'field' }, h('span', { class: 'field-label' }, 'Show in portals'), audienceBoxes(existing?.audience || ['teachers'])),
+        h('div', { class: 'field' }, h('span', { class: 'field-label' }, 'Only for classes (none ticked: every class)'),
+          classChecks(classes, existing?.class_names?.length ? existing.class_names : existing?.class_name ? [existing.class_name] : [])),
         h('div', { class: 'form-grid' },
-          field('Only for class', select('class_name', [['', 'Every class'], ...classes], existing?.class_name || '')),
           field('Publish from', input('publish_at', localInput(existing?.publish_at), { type: 'datetime-local' }), 'Empty: straight away.'),
           field('Show until', input('expires_at', localInput(existing?.expires_at), { type: 'datetime-local' }), 'Empty: no end.'),
           h('div', { class: 'field', style: 'align-content:end' }, checkbox('pinned', 'Pin to the top', existing?.pinned))),
         checkbox('published', 'Published (visible in the portals)', existing ? existing.published : true)),
       submit: async form => {
         const toIso = v => (v ? new Date(v).toISOString() : null);
-        await api('announcement-save', { id: existing?.id, title: val(form, 'title'), body: form.elements.body.value, audience: checkedValues(form, 'audience'), class_name: val(form, 'class_name') || null,
+        await api('announcement-save', { id: existing?.id, title: val(form, 'title'), body: form.elements.body.value, audience: existing?.audience?.includes('students') ? existing.audience : checkedValues(form, 'audience'), class_name: null, class_names: checkedValues(form, 'class_names'), student_codes: existing?.student_codes || [],
           pinned: checked(form, 'pinned'), published: checked(form, 'published'), publish_at: toIso(val(form, 'publish_at')), expires_at: toIso(val(form, 'expires_at')) });
         toast('Announcement saved.');
         if (location.hash === '#content') route();
@@ -1057,39 +1151,6 @@
         return true;
       },
     });
-  }
-
-  // ================================================================ notices
-  async function viewNotifications(view) {
-    const [data, classes] = await Promise.all([api('notify-history'), classNames().catch(() => [])]);
-    const form = h('form', { class: 'form-stack', novalidate: true });
-    const audienceSelect = select('audience', [['all', 'All portals'], ['students', 'Student portal'], ['parents', 'Parent portal'], ['teachers', 'Teacher portal']], 'all');
-    const targetSelect = select('target', [['ALL', 'The whole school'], ...classes.map(c => ['CLASS:' + c, 'Class ' + c])], 'ALL');
-    const counter = h('span', { class: 'field-hint' }, '0 / 300');
-    const message = textarea('message', '', { maxlength: 300, rows: 3, required: true, oninput: e => { counter.textContent = e.target.value.length + ' / 300'; } });
-    audienceSelect.addEventListener('change', () => { targetSelect.disabled = audienceSelect.value === 'teachers'; if (targetSelect.disabled) targetSelect.value = 'ALL'; });
-    form.append(field('Title', input('title', '', { maxlength: 80, required: true })), h('label', { class: 'field' }, h('span', null, 'Message'), message, counter),
-      h('div', { class: 'form-grid' }, field('For', audienceSelect), field('Reach', targetSelect)),
-      h('div', { class: 'form-actions' }, h('button', { class: 'btn btn-primary', type: 'submit' }, 'Post notice')));
-    form.addEventListener('submit', async event => {
-      event.preventDefault();
-      const title = form.elements.title.value.trim();
-      const text = message.value.trim();
-      if (!title || !text) { toast('Enter a title and a message.', 'error'); return; }
-      const who = audienceSelect.options[audienceSelect.selectedIndex].text.toLowerCase();
-      if (!await confirmAction(`Post "${title}" for ${who}${targetSelect.value !== 'ALL' ? ' (' + targetSelect.value.replace('CLASS:', 'class ') + ')' : ''}? It stays pinned at the top of their portal for 7 days.`, { confirm: 'Post' })) return;
-      try { await api('notify-send', { title, message: text, audience: audienceSelect.value, target: targetSelect.value }); toast('Notice posted.'); route(); } catch (e) { report(e); }
-    });
-    view.append(
-      card('Post a notice', 'pinned at the top of the chosen portals for 7 days', [
-        h('p', { class: 'note', style: 'margin-bottom:12px' }, 'Notices appear on the student dashboard, the teacher overview and in the parent portal. Phone push alerts for new homework, attendance and marks keep working as before.'),
-        form]),
-      card('History', null, table([
-        { label: 'Posted', render: n => fmtDateTime(n.created_at) },
-        { label: 'Notice', render: n => cellMain(n.title, n.message) },
-        { label: 'For', render: n => cellMain(n.audience, n.target !== 'ALL' ? n.target.replace('CLASS:', 'class ') : 'whole school') },
-        { label: 'By', render: n => n.sent_by || '—' },
-      ], data.history, { empty: 'Nothing posted yet.' })));
   }
 
   // ================================================================ reports

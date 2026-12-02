@@ -1,0 +1,16 @@
+{
+  "id": "./admin.html",
+  "name": "NEXORA Admin — Principal",
+  "short_name": "NEXORA Admin",
+  "description": "The principal's Admin Hub: students, teachers, RFID attendance, assignments and announcements.",
+  "start_url": "./admin.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0d0b16",
+  "theme_color": "#0d0b16",
+  "icons": [
+    { "src": "admin-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "admin-icon.svg", "sizes": "512x512", "type": "image/svg+xml", "purpose": "maskable" }
+  ]
+}

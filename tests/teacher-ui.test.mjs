@@ -275,16 +275,16 @@ console.log('Add user form');
 {
   const { window, doc, tables } = setup();
   const calls = [];
-  // Stand-in for the server's student-enroll function.
-  window.nexoraClient.functions = {
-    invoke: async (name, { body }) => {
-      calls.push({ name, body });
-      if (body.card_uid === '39C38E02') return { data: { error: 'Card 39C38E02 already belongs to Asha Rao.' }, error: { status: 409, message: 'The request failed (409).' } };
-      const student = { id: 4, student_name: body.student_name, class_name: body.class_name, student_code: 'CLASS8-4321' };
-      tables.students.push(student);
-      if (body.card_uid) tables.student_rfid_cards.push({ id: 9, student_id: 4, card_uid: body.card_uid, active: true, created_at: new Date().toISOString() });
-      return { data: { success: true, student, card_uid: body.card_uid || null }, error: null };
-    },
+  // Stand-ins for the database function nexora_teacher_add_student and the
+  // browser-side bcrypt (vendor/bcrypt.js).
+  window.bcrypt = { hash: async password => 'HASHED:' + password };
+  window.nexoraClient.rpc = async (name, body) => {
+    calls.push({ name, body });
+    if (body.p_card_uid === '39C38E02') return { data: { error: 'Card 39C38E02 already belongs to Asha Rao. Deactivate it first, or use another card.' }, error: null };
+    const student = { id: 4, student_name: body.p_student_name, class_name: body.p_class_name, student_code: 'CLASS8-4321' };
+    tables.students.push(student);
+    if (body.p_card_uid) tables.student_rfid_cards.push({ id: 9, student_id: 4, card_uid: body.p_card_uid, active: true, created_at: new Date().toISOString() });
+    return { data: { student, card_uid: body.p_card_uid || null }, error: null };
   };
   // Roster rows carry the same hooks teacher.html renders.
   window.loadStudentsRoster = async () => {
@@ -333,7 +333,7 @@ console.log('Add user form');
   doc.getElementById('enrollCardUid').value = 'de:ad:be:ef';
   await submit();
   const sent = calls[1]?.body;
-  check('one request carries name, class, password and the normalised UID', calls[1]?.name === 'student-enroll' && sent.student_name === 'Nila Menon' && sent.class_name === 'Class 8' && sent.password === password && sent.card_uid === 'DEADBEEF', sent);
+  check('one request carries name, class, the hashed password (never the password) and the normalised UID', calls[1]?.name === 'nexora_teacher_add_student' && sent.p_student_name === 'Nila Menon' && sent.p_class_name === 'Class 8' && sent.p_password_hash === 'HASHED:' + password && !JSON.stringify(sent).includes('"' + password) && sent.p_card_uid === 'DEADBEEF', sent);
   const result = text(doc.getElementById('enrollResult'));
   check('result shows code, password and card once', !doc.getElementById('enrollResult').hidden && result.includes('CLASS8-4321') && result.includes(password) && result.includes('DEADBEEF (mapped'), result);
   check('form is cleared for the next user', doc.getElementById('enrollName').value === '' && doc.getElementById('enrollPassword').value === '' && message() === '');
@@ -345,7 +345,7 @@ console.log('Add user form');
   doc.getElementById('enrollGeneratePassword').click();
   tables.students = tables.students.filter(st => st.id !== 4);
   await submit();
-  check('the card is optional', calls[2]?.body.card_uid === '' && /not mapped yet/.test(text(doc.getElementById('enrollResult'))), calls[2]?.body);
+  check('the card is optional', calls[2]?.body.p_card_uid === null && /not mapped yet/.test(text(doc.getElementById('enrollResult'))), calls[2]?.body);
 
   // "Map card" on a roster row opens the card form for that student.
   window.NexoraRfidAdmin.startAssign(3);
