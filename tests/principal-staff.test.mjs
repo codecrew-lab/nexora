@@ -78,14 +78,14 @@ try {
   console.log('every section loads');
   for (const key of ['dashboard', 'students', 'attendance', 'rfid', 'academics', 'exams', 'timetable', 'notifications', 'reports', 'settings']) {
     await window.PH.go(key);
-    await sleep(250);
+    await sleep(50); await until(() => !$('#view .loading'), 15000); // slow machines (CI): wait until the section has loaded
     const text = $('#view').textContent;
     check(`${key} renders`, !/could not be loaded|Could not load/.test(text) && !$('#view .loading'), text.slice(0, 240));
   }
   await window.PH.go('dashboard');
   // The dashboard numbers count up to their value.
   const studentsMetric = () => $('#view .metric[data-go="students"] .metric-value');
-  check('dashboard numbers are live', await until(() => studentsMetric()?.textContent.trim() === '2', 5000) && /Current-server mode/.test($('#view').textContent), studentsMetric()?.textContent);
+  check('dashboard numbers are live', await until(() => studentsMetric()?.textContent.trim() === '2', 15000) && /Current-server mode/.test($('#view').textContent), studentsMetric()?.textContent);
 
   console.log('students');
   await window.PH.go('students');

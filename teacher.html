@@ -581,13 +581,15 @@
       const isAuthorisedTeacher = email === 'teacher@auraway.app' || ['teacher', 'school_admin'].includes(appRole);
       window.NEXORA_CAN_DELETE_STUDENT_ACTIVITY = email === 'teacher@auraway.app' || appRole === 'school_admin';
       if (!isAuthorisedTeacher) {
+        window.NexoraWelcome?.cancel();
         await nexoraClient.auth.signOut();
         document.getElementById('teacherLoginError').textContent = 'This account is not authorized for the teacher portal.';
         return;
       }
       const name = session.user.user_metadata?.display_name || 'Teacher';
       teacherSignedIn = true;
-      if (welcome) window.NexoraWelcome?.play({ role: 'teacher', name: session.user.user_metadata?.display_name });
+      // Welcome on every visit, and always straight after signing in (welcome.js).
+      window.NexoraWelcome?.opened({ role: 'teacher', name: session.user.user_metadata?.display_name, force: welcome });
       document.getElementById('teacherLoginPanel').style.display = 'none';
       document.getElementById('teacherAppContainer').style.display = 'flex';
       document.getElementById('teacherPortalContent').style.display = 'flex';
@@ -686,7 +688,11 @@
       }
       const { data } = await nexoraClient.auth.getSession();
       if (data.session?.user?.email?.toLowerCase() === 'teacher@auraway.app' || ['teacher', 'school_admin'].includes(data.session?.user?.app_metadata?.role)) await showTeacherPortal(data.session);
-      else if (data.session) await nexoraClient.auth.signOut();
+      else {
+        // No valid saved sign-in: no welcome, show the sign-in form (welcome.js).
+        window.NexoraWelcome?.cancel();
+        if (data.session) await nexoraClient.auth.signOut();
+      }
     })();
 
     // ---------------------------------------------------------------- views

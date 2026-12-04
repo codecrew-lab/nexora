@@ -192,6 +192,8 @@
     }
 
     function showReport(show) {
+      // The code entry form instead of a report: no welcome (welcome.js).
+      if (!show) window.NexoraWelcome?.cancel();
       $('parentAccessCard').hidden = show;
       $('parentReportCard').hidden = !show;
       $('parentSwitchStudent').hidden = !show;
@@ -426,9 +428,11 @@
         showReport(true);
         startParentBriefing(student, rows, report);
         // Entered just now (not restored on a later visit): a short welcome.
-        if (!codeOverride) window.NexoraWelcome?.play({ role: 'parent', child: student.student_name });
+        // Welcome on every visit, and always when the code was just entered (welcome.js).
+        window.NexoraWelcome?.opened({ role: 'parent', child: student.student_name, force: !codeOverride });
       } catch (error) {
         console.error('Parent report lookup failed:', error);
+        window.NexoraWelcome?.cancel();
         errorBox.textContent = 'Could not reach the school server. Check your connection and try again.';
       } finally {
         button.disabled = false;

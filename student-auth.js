@@ -143,8 +143,8 @@ async function NEXORAInitializeStudentAuth() {
   NEXORAAddStudentAccountControls();
   NEXORAInitSiblingLinkForm();
   NEXORALoadSiblingAccounts();
-  // Just signed in (not a refresh): welcome them by name.
-  if (window.NexoraWelcome?.pending("student")) NexoraWelcome.play({ role: "student", name: profile.student_name });
+  // Welcome by name on every visit, and always straight after signing in (welcome.js).
+  window.NexoraWelcome?.opened({ role: "student", name: profile.student_name, force: !!window.NexoraWelcome?.pending("student") });
   window.dispatchEvent(new CustomEvent("NEXORAStudentReady", { detail: { profile } }));
   window.dispatchEvent(new CustomEvent("pulseStudentReady", { detail: { profile } }));
 }
