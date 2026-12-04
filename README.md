@@ -24,9 +24,7 @@ records in their portals.
 ```
 /                       Web portal. GitHub Pages serves the repository root, so pages stay here.
   *.html                  One page per feature (teacher.html, parent.html, attendance.html, …)
-  admin.html, admin-hub.js, admin.css   Admin Hub (school office); its backend is in the database
-  vendor/bcrypt.js        bcrypt for the Admin Hub (passwords are hashed in the browser)
-  school-content.js       Shows Admin Hub announcements and files in the portals
+  school-content.js       Shows school announcements and files in the portals
   nexora-api.js           API client and per-portal session handling
   student-auth.js         Student sign-in gate
   attendance-utils.js     Shared attendance display rules (RFID vs manual, late)
@@ -45,8 +43,6 @@ server/                 NEXORA server: sign-in, data access, parent report, stud
   src/auth.js             Passwords, tokens, sessions
   src/push.js             Web push notifications
   scripts/db.js           npm run db:setup | db:migrate | db:check
-  scripts/admin.js        npm run admin:setup (school code and primary administrator)
-db/migrations/2026120312*   Admin Hub backend: public.nexora_admin_api(), roles, teacher-role policies
 db/
   platform.sql            Roles, auth schema and auth.uid()/auth.jwt(). Applied first
   migrations/             The whole schema, applied in filename order
@@ -61,7 +57,6 @@ tests/                  Database, server API and UI tests
 - [RFID attendance: how it works and how to deploy](docs/rfid-attendance.md)
 - [RFID reader: wiring, flashing, troubleshooting](hardware/nexora_rfid_reader/README.md)
 - [Teacher sign-in setup](docs/teacher-login.md)
-- [Admin Hub: setup, security and sections](docs/admin-hub.md)
 
 ## Developing
 
@@ -90,7 +85,7 @@ database is needed):
 (cd server && npm install)
 cd tests
 npm install
-npm test        # database migration, server API, Admin Hub, teacher UI, and reader endpoint tests
+npm test        # database migration, server API, teacher UI, and reader endpoint tests
 ```
 
 CI runs these, compiles the firmware, and builds all three Android apps.
@@ -108,5 +103,5 @@ git-ignored):
 | `JWT_SECRET` | Signing session tokens |
 | `PULSE_RFID_DEVICE_SECRET` | RFID readers → `/api/rfid/attendance` |
 | `VAPID_PRIVATE_KEY` | Sending push notifications (the matching public key is in `push-notifications.js`) |
-| `TEACHER_LOGIN_CODE`, `TEACHER_ACCESS_CODE` | Shared teacher sign-in (individual teacher accounts are managed in the Admin Hub) |
+| `TEACHER_LOGIN_CODE`, `TEACHER_ACCESS_CODE` | Shared teacher sign-in |
 | `NEXORA_ALLOWED_ORIGINS` (optional) | Overrides the browser origin allowlist |

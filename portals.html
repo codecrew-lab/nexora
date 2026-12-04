@@ -20,10 +20,6 @@
     .portal-list strong { font-size: 15px; }
     .portal-list span { grid-column: 1; font-size: 13px; color: var(--text-2); }
     .portal-list .go { grid-column: 2; grid-row: 1 / span 2; align-self: center; color: var(--text-3); transition: transform .15s ease; }
-    .admin-entry { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border: 1px dashed var(--line-strong); border-radius: var(--radius-lg); color: var(--text-2); text-decoration: none; font-size: 13px; transition: border-color .15s ease, color .15s ease; }
-    .admin-entry strong { color: var(--text); font-size: 13.5px; }
-    .admin-entry b { margin-left: auto; color: var(--text-3); }
-    .admin-entry:hover { border-color: var(--accent); color: var(--text); }
     .chooser-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 12.5px; color: var(--text-3); }
   </style>
 </head>
@@ -40,7 +36,6 @@
         <a href="parent.html"><strong>Parent</strong><span>Your child's attendance, homework and teacher notes</span><b class="go" aria-hidden="true">→</b></a>
         <a href="teacher.html"><strong>Teacher</strong><span>Students, attendance, RFID cards, marks and assignments</span><b class="go" aria-hidden="true">→</b></a>
       </nav>
-      <a class="admin-entry" href="admin.html"><span>Principal</span><strong>Admin Hub</strong><b aria-hidden="true">→</b></a>
       <div class="chooser-foot header-bar"><span>NEXORA school portal</span><button type="button" class="btn btn-ghost btn-sm" id="themeToggle">Dark mode</button></div>
     </div>
   </main>
