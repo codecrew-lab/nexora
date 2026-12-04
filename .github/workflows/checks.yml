@@ -51,6 +51,9 @@ jobs:
       - name: RFID endpoint end-to-end test
         working-directory: tests
         run: npm run test:e2e
+      - name: Principal Hub (actions, permissions, audit, notifications and UI)
+        working-directory: tests
+        run: npm run test:principal
 
   firmware:
     name: RFID reader firmware

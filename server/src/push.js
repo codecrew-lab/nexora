@@ -101,6 +101,11 @@ export function createPushService({ db, config, log = console, send }) {
 
   // One change recorded by a database trigger -> who to tell, and what.
   async function notificationFor(query, table, record) {
+    // The principal's notification switches (Principal Hub → Settings).
+    const prefs = (await query("select value from nexora_admin.settings where key = 'notifications'").catch(() => ({ rows: [] }))).rows[0]?.value ?? {};
+    const kind = { assignments: 'homework', attendance_records: 'attendance', student_marks: 'marks' }[table];
+    if (kind && prefs[kind] === false) return null;
+
     if (table === 'assignments') {
       const codes = await codesForTarget(query, clean(record.target_code, 160) || 'ALL');
       const rows = await findSubscriptions(query, ['student', 'parent'], codes);
@@ -140,6 +145,11 @@ export function createPushService({ db, config, log = console, send }) {
     }
 
     if (table === 'student_marks') {
+      // Results of a principal-run exam stay private until they are published.
+      const held = (await query(
+        `select 1 from public.nexora_exams where results_status = 'pending' and lower(title) = lower($1) and lower(subject) = lower($2) limit 1`,
+        [clean(record.exam_name, 120), clean(record.subject, 80)]).catch(() => ({ rows: [] }))).rows.length;
+      if (held) return null;
       const student = (await query('select student_name, student_code from public.students where id = $1', [record.student_id])).rows[0];
       if (!student?.student_code) return null;
       const rows = await findSubscriptions(query, ['student', 'parent'], [student.student_code]);
@@ -190,5 +200,53 @@ export function createPushService({ db, config, log = console, send }) {
     }
   }
 
-  return { configured, codesForTarget, findSubscriptions, deliver, processOutbox };
+  // A plan made by the Principal Hub actions in the database:
+  //   { roles: [student|parent|teacher], codes: [...] | null, title, body, url_<role>, urgent?, notification_id? }
+  // Sends it and completes its delivery record. Returns { devices, sent }.
+  async function deliverPlan(plan, { respectAnnouncementSwitch = false } = {}) {
+    const record = (status, devices = 0, sent = 0) => (plan?.notification_id ? db.run(null, query => query(
+      `update nexora_admin.notifications set status = $2, devices = $3, sent = $4, completed_at = now() where id = $1`,
+      [plan.notification_id, status, devices, sent])).catch(error => log.error('Could not record a delivery:', error?.message || error)) : null);
+    if (!plan || !Array.isArray(plan.roles) || !plan.roles.length) { await record('portal_only'); return { devices: 0, sent: 0 }; }
+    if (respectAnnouncementSwitch) {
+      const prefs = (await db.run(null, query => query("select value from nexora_admin.settings where key = 'notifications'"))).rows[0]?.value ?? {};
+      if (prefs.announcements === false) { await record('skipped'); return { devices: 0, sent: 0, skipped: 'Announcement notifications are switched off in Settings.' }; }
+    }
+    if (!configured) { await record('portal_only'); return { devices: 0, sent: 0, skipped: 'Phone notifications are not configured on the server, so this appears in the portals only.' }; }
+    try {
+      const rows = await db.run(null, async query => {
+        const found = [];
+        const pupils = plan.roles.filter(role => role !== 'teacher');
+        if (pupils.length) found.push(...await findSubscriptions(query, pupils, Array.isArray(plan.codes) ? plan.codes : null));
+        if (plan.roles.includes('teacher')) found.push(...await findSubscriptions(query, ['teacher'], null));
+        return found;
+      });
+      const tag = 'principal-' + (plan.notification_id || Date.now());
+      const sent = await deliver(rows, role => ({
+        title: clean(plan.title, 80) || 'NEXORA',
+        body: clean(plan.body, 300),
+        url: plan['url_' + role] || 'index.html',
+        tag,
+        urgent: plan.urgent === true,
+      }));
+      await record(rows.length && !sent ? 'failed' : 'sent', rows.length, sent);
+      return { devices: rows.length, sent };
+    } catch (error) {
+      await record('failed');
+      throw error;
+    }
+  }
+
+  // Scheduled announcements whose time has come (run every few seconds by index.js).
+  async function processScheduled() {
+    const plans = await db.run(null, async query => JSON.parse((await query('select nexora_admin.claim_due_pushes()::text as plans')).rows[0].plans));
+    let sent = 0;
+    for (const plan of plans) {
+      try { sent += (await deliverPlan(plan, { respectAnnouncementSwitch: true })).sent; }
+      catch (error) { log.error('Scheduled announcement notification failed:', error?.message || error); }
+    }
+    return sent;
+  }
+
+  return { configured, codesForTarget, findSubscriptions, deliver, processOutbox, deliverPlan, processScheduled };
 }

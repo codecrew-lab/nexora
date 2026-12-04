@@ -130,6 +130,8 @@ function NEXORACreateClient(baseUrl) {
       session = await refreshSession(session);
       if (session) result = await post(path, body, session.access_token);
     }
+    // Signed out elsewhere, deactivated or archived by the principal.
+    if (result.status === 401 && session && result.error.code === 'session_revoked') writeSession(null);
     return result;
   }
 

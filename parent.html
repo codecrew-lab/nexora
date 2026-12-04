@@ -96,6 +96,19 @@
                 <h3>From the Principal</h3>
                 <div id="pSchoolNews"></div>
               </div>
+              <div class="section" id="pContactSection">
+                <h3>Contact the school</h3>
+                <p class="muted" style="font-size:13px;">Send a request to the principal (leave, a meeting, a question). The reply appears here.</p>
+                <form id="pContactForm" class="form-stack" style="display:grid;gap:8px;margin-top:8px;" autocomplete="off">
+                  <input id="pContactName" maxlength="120" placeholder="Your name" required>
+                  <input id="pContactWay" maxlength="200" placeholder="Phone or e-mail for a reply (optional)">
+                  <input id="pContactSubject" maxlength="160" placeholder="Subject" required>
+                  <textarea id="pContactMessage" maxlength="2000" rows="3" placeholder="Your message" required></textarea>
+                  <button class="btn btn-primary" type="submit" id="pContactSend">Send request</button>
+                  <p id="pContactStatus" class="note" role="status"></p>
+                </form>
+                <div id="pRequests" style="display:grid;gap:8px;margin-top:10px;"></div>
+              </div>
               <div class="section">
                 <h3>Teacher's request</h3>
                 <p id="pTeacherReq" class="teacher-note muted">—</p>
@@ -241,6 +254,55 @@
       });
     }
 
+    // Requests to the school and the principal's replies.
+    function renderRequests(requests) {
+      const box = $('pRequests');
+      box.replaceChildren();
+      const statusText = { open: 'Sent', in_progress: 'Being handled', resolved: 'Answered' };
+      requests.forEach(request => {
+        const item = document.createElement('div');
+        item.className = 'teacher-note';
+        const head = document.createElement('strong');
+        head.textContent = request.subject + ' · ' + (statusText[request.status] || request.status);
+        const when = document.createElement('small');
+        when.className = 'muted';
+        when.textContent = ' ' + new Date(request.created_at).toLocaleDateString();
+        const body = document.createElement('p');
+        body.className = 'muted';
+        body.textContent = request.message;
+        item.append(head, when, body);
+        if (request.response) {
+          const reply = document.createElement('p');
+          reply.textContent = 'School: ' + request.response;
+          item.append(reply);
+        }
+        box.append(item);
+      });
+    }
+
+    document.getElementById('pContactForm')?.addEventListener('submit', async event => {
+      event.preventDefault();
+      const status = $('pContactStatus');
+      const button = $('pContactSend');
+      if (!window.NEXORA_PARENT_CODE) { status.textContent = 'Open your child’s report first.'; return; }
+      button.disabled = true;
+      status.textContent = 'Sending…';
+      try {
+        const { data, error } = await nexoraClient.functions.invoke('parent-request', { body: {
+          student_code: window.NEXORA_PARENT_CODE, parent_name: $('pContactName').value, contact: $('pContactWay').value,
+          subject: $('pContactSubject').value, message: $('pContactMessage').value } });
+        if (error || !data?.ok) throw new Error(data?.error || error?.message || 'The request could not be sent.');
+        status.textContent = 'Sent. The school will reply here.';
+        $('pContactSubject').value = '';
+        $('pContactMessage').value = '';
+        loadParentView(window.NEXORA_PARENT_CODE);
+      } catch (err) {
+        status.textContent = err.message;
+      } finally {
+        button.disabled = false;
+      }
+    });
+
     async function loadParentView(codeOverride) {
       const input = $('parentCodeInput');
       const errorBox = $('parentCodeError');
@@ -274,6 +336,8 @@
         renderAttendance(rows);
         renderTimetable(Array.isArray(report.timetable) ? report.timetable : []);
         renderHomework(Array.isArray(report.assignments) ? report.assignments : [], Array.isArray(report.updates) ? report.updates : []);
+        window.NEXORA_PARENT_CODE = student.student_code || code;
+        renderRequests(Array.isArray(report.requests) ? report.requests : []);
 
         // What the school publishes for parents and which sections it shows
         // them (Admin Hub → Settings), from the database.
