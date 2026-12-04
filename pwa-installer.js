@@ -7,7 +7,7 @@
   if ('serviceWorker' in navigator && !insideAndroidApp) {
     window.addEventListener('load', async () => {
       try {
-        const registration = await navigator.serviceWorker.register('./sw.js?v=56', {
+        const registration = await navigator.serviceWorker.register('./sw.js?v=57', {
           updateViaCache: 'none'
         });
 
@@ -50,7 +50,47 @@
 
   let deferredPrompt = null;
 
+  async function install() {
+    if (!deferredPrompt) {
+      alert('To install, open your browser menu (⋮ or Share) and choose "Add to Home Screen" or "Install app".');
+      return false;
+    }
+    deferredPrompt.prompt();
+    const choiceResult = await deferredPrompt.userChoice;
+    deferredPrompt = null;
+    return choiceResult.outcome === 'accepted';
+  }
+
+  // Pages with their own install buttons ([data-pwa-install], e.g. the
+  // Principal Hub app) use those instead of the floating button.
+  function ownInstallButtons() {
+    const own = document.querySelectorAll('[data-pwa-install]');
+    own.forEach(button => {
+      button.hidden = false;
+      if (button.dataset.pwaWired) return;
+      button.dataset.pwaWired = '1';
+      button.addEventListener('click', async () => {
+        if (await install()) document.querySelectorAll('[data-pwa-install]').forEach(b => { b.hidden = true; });
+      });
+    });
+    return own.length > 0;
+  }
+
+  // iPhone and iPad never offer an install prompt: show the buttons with instructions.
+  const standalone = () => window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (ios && !standalone()) {
+    const showIos = () => document.querySelectorAll('[data-pwa-install]').forEach(button => {
+      button.hidden = false;
+      if (button.dataset.pwaWired) return;
+      button.dataset.pwaWired = '1';
+      button.addEventListener('click', () => alert('To install: tap the Share button, then "Add to Home Screen".'));
+    });
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', showIos, { once: true }); else showIos();
+  }
+
   function createInstallButton() {
+    if (ownInstallButtons()) return;
     if (document.getElementById('pwaInstallBtn')) return;
 
     const btn = document.createElement('button');
@@ -61,17 +101,7 @@
     btn.textContent = 'Install app';
 
     btn.addEventListener('click', async () => {
-      if (!deferredPrompt) {
-        alert('To install NEXORA, open your browser menu (⋮ or Share) and choose "Add to Home Screen" or "Install app".');
-        return;
-      }
-      deferredPrompt.prompt();
-      const choiceResult = await deferredPrompt.userChoice;
-      if (choiceResult.outcome === 'accepted') {
-        console.log('User accepted the PWA install prompt');
-        btn.style.display = 'none';
-      }
-      deferredPrompt = null;
+      if (await install()) btn.style.display = 'none';
     });
 
     const headerBar = document.querySelector('.topbar-actions') || document.querySelector('.header-bar');
@@ -95,6 +125,7 @@
     console.log('NEXORA PWA installed successfully!');
     const btn = document.getElementById('pwaInstallBtn');
     if (btn) btn.style.display = 'none';
+    document.querySelectorAll('[data-pwa-install]').forEach(b => { b.hidden = true; });
   });
 
   if (window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true) {

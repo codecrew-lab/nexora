@@ -1,4 +1,4 @@
-const CACHE_NAME = 'NEXORA-Pwa-v56';
+const CACHE_NAME = 'NEXORA-Pwa-v57';
 
 // Keep this list limited to files that should be available offline.
 // Each file is cached independently so one missing/renamed optional page
@@ -39,6 +39,12 @@ const ASSETS_TO_CACHE = [
   './principal-hub-views.js',
   './principal-legacy.js',
   './principal-staff.js',
+  './principal.webmanifest',
+  './principal-icon.svg',
+  './principal-icon-192.png',
+  './principal-icon-512.png',
+  './principal-icon-maskable-512.png',
+  './principal-icon-180.png',
   './vendor/bcrypt.js',
   './manifest.json',
   './pwa-icon.svg',

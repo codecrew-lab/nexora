@@ -1,0 +1,25 @@
+{
+  "id": "./principal.html",
+  "name": "NEXORA Principal Hub",
+  "short_name": "Principal",
+  "description": "The principal's command centre: students, attendance, RFID, academics, examinations, notifications and reports.",
+  "start_url": "./principal.html",
+  "scope": "./principal",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0a0c14",
+  "theme_color": "#0a0c14",
+  "categories": ["education", "productivity"],
+  "icons": [
+    { "src": "principal-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "principal-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "principal-icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "principal-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ],
+  "shortcuts": [
+    { "name": "Live attendance", "short_name": "Live", "url": "./principal.html#attendance", "icons": [{ "src": "principal-icon-192.png", "sizes": "192x192" }] },
+    { "name": "Students", "url": "./principal.html#students", "icons": [{ "src": "principal-icon-192.png", "sizes": "192x192" }] },
+    { "name": "Reports", "url": "./principal.html#reports", "icons": [{ "src": "principal-icon-192.png", "sizes": "192x192" }] },
+    { "name": "Send a notification", "short_name": "Notify", "url": "./principal.html#notifications", "icons": [{ "src": "principal-icon-192.png", "sizes": "192x192" }] }
+  ]
+}
