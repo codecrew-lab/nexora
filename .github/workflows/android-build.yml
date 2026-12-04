@@ -53,3 +53,11 @@ jobs:
 
       - name: Assemble student, parent, and teacher apps
         run: gradle --no-daemon :app:assembleStudentDebug :app:assembleParentDebug :app:assembleTeacherDebug
+
+      # The three apps as downloads (Actions run page, "Artifacts"), kept for 30 days.
+      - name: Keep the APKs for download
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexora-android-apps
+          path: app/build/outputs/apk/**/*.apk
+          retention-days: 30
