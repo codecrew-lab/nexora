@@ -42,6 +42,7 @@
     }
     #parentSwitchStudent { --ico: var(--i-family); }
     #parentSignOut { --ico: var(--i-logout); }
+    #parentLibrary { --ico: var(--i-library); }
     #pwaInstallBtn { --ico: var(--i-download); }
     .topbar-actions .switcher-trigger { --ico: var(--i-swap); width: auto; }
     [data-theme="dark"] #themeToggle { --ico: var(--i-sun); }
@@ -78,6 +79,7 @@
           <h1>Parent portal</h1>
         </div>
         <div class="topbar-actions">
+          <a class="btn" id="parentLibrary" href="library.html?from=parent.html">Digital library</a>
           <button class="btn" type="button" id="parentSwitchStudent" aria-controls="parentAccessCard" hidden>Switch child</button>
           <button class="btn" type="button" id="parentSignOut" hidden>Sign out</button>
           <button type="button" class="btn btn-ghost" id="themeToggle">Dark mode</button>

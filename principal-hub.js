@@ -602,7 +602,9 @@
   const hiddenView = key => LEGACY && (STAFF ? STAFF_HIDDEN : ADMIN_LEGACY_HIDDEN).has(key);
   function renderNav() {
     $('#nav').innerHTML = NAV.map(([group, items]) => `<div class="sb-group">${esc(group)}</div>` +
-      items.filter(([key]) => !hiddenView(key)).map(([key, icon, text]) => `<a href="#${key}" data-view="${key}"><span class="ico" data-i="${key}" aria-hidden="true"></span>${esc(text)}<span class="badge gold" data-nav-badge="${key}" hidden></span></a>`).join('')).join('');
+      items.filter(([key]) => !hiddenView(key)).map(([key, icon, text]) => `<a href="#${key}" data-view="${key}"><span class="ico" data-i="${key}" aria-hidden="true"></span>${esc(text)}<span class="badge gold" data-nav-badge="${key}" hidden></span></a>`).join('')).join('')
+      // The school's digital library (VELLORA), opened inside NEXORA (library.html).
+      + '<div class="sb-group">Library</div><a href="library.html?from=principal.html" data-library><span class="ico" data-i="library" aria-hidden="true"></span>Digital library</a>';
   }
 
   function setNavBadge(key, count) {

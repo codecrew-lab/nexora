@@ -62,6 +62,7 @@
       add(one('#hwTitle')?.closest('.pane'), 'Homework', 'Everything set by the teachers, pending first.');
       add(one('#attTitle')?.closest('.pane'), 'Attendance', 'Each school day, with the RFID entry time when your child tapped in.');
       add(one('#pContactSection'), 'Contact the school', 'Send a request to the principal; the reply appears here.');
+      add(one('#parentLibrary'), 'Digital library', 'VELLORA: books and stories to read with your child, right here in NEXORA.');
       add(one('.nxn-bell'), 'Notifications', 'Messages from the school, with unread ones marked.');
       add(one('#parentSwitchStudent'), 'Switch child', 'See another child’s report with their student code.');
       add(one('#themeToggle'), 'Light or dark', 'Choose Pearl Light or Obsidian Dark.');
@@ -73,6 +74,7 @@
       add(one('.metrics'), 'Live numbers', 'Tap any number to open the section behind it.');
       add(one('#searchBtn'), 'Search everything', 'Find a student or teacher, or jump anywhere. Ctrl K works too.');
       document.querySelectorAll('#nav a[data-view]').forEach(a => add(a, label(a), ABOUT['#' + a.dataset.view] || 'Open ' + label(a) + '.'));
+      add(one('#nav a[data-library]'), 'Digital library', 'VELLORA, the digital library: books and stories to read, right here in NEXORA.');
       add(one('.sb-actions [data-theme-toggle]'), 'Light or dark', 'Choose Pearl Light or Obsidian Dark.');
       add(one('#signOut'), 'Sign out', 'Ends your session on this device.');
       return steps;
@@ -80,7 +82,7 @@
     // Student and teacher: the Today card first, then every sidebar section.
     add(one('.nxb'), 'Today', role === 'teacher' ? 'Today’s periods and whether attendance has been recorded.' : 'Your periods, exams and work that needs attention today.');
     if (role === 'teacher') add(one('.action-list'), 'Quick actions', 'The jobs you do most, one tap away.');
-    document.querySelectorAll('#aurawaySidebar .nav-links a[href]').forEach(a => add(a, label(a), ABOUT[a.getAttribute('href')] || 'Open ' + label(a) + '.'));
+    document.querySelectorAll('#aurawaySidebar .nav-links a[href]').forEach(a => add(a, label(a), ABOUT[a.getAttribute('href')] || (a.hasAttribute('data-library') ? 'VELLORA, the digital library: books and stories to read, right here in NEXORA.' : 'Open ' + label(a) + '.')));
     add(one('.nxp-trigger'), 'Search', 'Jump to any section or action. On a keyboard, press Ctrl K.');
     add(one('.nxn-bell'), 'Notifications', 'Messages from the principal, with unread ones marked.');
     if (role === 'student') add(one('.topbar-actions details > summary'), 'Customize', 'Choose which sections your dashboard shows.');
