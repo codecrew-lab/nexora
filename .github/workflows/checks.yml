@@ -54,6 +54,9 @@ jobs:
       - name: Principal Hub (actions, permissions, audit, notifications and UI)
         working-directory: tests
         run: npm run test:principal
+      - name: Offline (saved data, queued changes, sync)
+        working-directory: tests
+        run: npm run test:offline
 
   firmware:
     name: RFID reader firmware

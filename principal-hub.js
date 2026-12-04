@@ -149,8 +149,37 @@
     constructor(message, code, status) { super(message); this.code = code; this.status = status; }
   }
 
+  // Current-server mode: until the NEXORA server is updated, the hub uses the
+  // Admin Hub backend already in the database (principal-legacy.js).
+  let LEGACY = null;
+  // Teacher sign-in mode (principal-staff.js): on the current server, signed in with the teacher codes.
+  let STAFF = (() => { try { return sessionStorage.getItem('nexora-principal-token') === 'staff'; } catch { return false; } })();
+  let signinKind = 'staff';
+  async function detectServer() {
+    if (LEGACY !== null || !API) return LEGACY;
+    try {
+      const response = await fetch(API + '/api/principal/session', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      const data = await response.json().catch(() => null);
+      LEGACY = response.status === 404 && data?.error?.code === 'not_found' && Boolean(window.PHLegacy);
+    } catch {
+      return null; // offline: decide on the next attempt
+    }
+    if (LEGACY) { window.PHLegacy.setBase(API); window.PHStaff?.setBase(API); }
+    document.documentElement.classList.toggle('legacy', LEGACY);
+    return LEGACY;
+  }
+
   async function request(path, body, token) {
     if (!API) throw new HubError('The NEXORA server address is not configured.', 'not_configured', 0);
+    if (await detectServer()) {
+      try {
+        if (path === '/api/principal/login') return signinKind === 'staff' ? await window.PHStaff.login(body) : await window.PHLegacy.login(body);
+        const action = path.replace('/api/principal/', '');
+        return STAFF ? await window.PHStaff.call(action, body) : await window.PHLegacy.call(action, body, token);
+      } catch (error) {
+        throw new HubError(error.message, error.code || '', error.status ?? 400);
+      }
+    }
     let response;
     try {
       response = await fetch(API + path, {
@@ -171,12 +200,30 @@
   }
 
   // Runs an action. A sensitive action asks for the secret code again first.
+  // Offline: reads are answered from the last data this device saved (only
+  // while signed in; cleared at sign-out). Changes need a connection.
+  const HUB_READS = /^(session|dashboard|lookups|report|academics|absentees|exam-results|rfid-overview|settings-get|audit-log|security-log|notifications-overview|parent-requests|parent-messages|marks-list|[a-z]+-list|[a-z]+-get|attendance-(records|live|student|corrections)|assignment-(completion|detail))$/;
+  const hubKey = (action, body) => 'hub:' + (STAFF ? 'staff' : 'principal') + ':' + action + ':' + JSON.stringify(body || {});
+  const offlineStore = () => window.NexoraOffline?.store;
+  let offlineNoticeShown = false;
+
   async function api(action, body = {}, { retried = false } = {}) {
     try {
       const data = await request('/api/principal/' + action, body, session.token);
       lastActivity = Date.now();
+      if (HUB_READS.test(action)) offlineStore()?.set(hubKey(action, body), { data, at: Date.now() }).catch(() => {});
+      if (window.NexoraOffline?.state.offline) { window.NexoraOffline.status({ offline: false, savedAt: null }); offlineNoticeShown = false; }
       return data;
     } catch (error) {
+      if (error.status === 0 && error.code === 'network') {
+        const saved = HUB_READS.test(action) ? await offlineStore()?.get(hubKey(action, body)) : null;
+        window.NexoraOffline?.status({ offline: true, savedAt: saved ? saved.at : null });
+        if (saved) {
+          if (!offlineNoticeShown) { offlineNoticeShown = true; toast('You are offline. Showing the data saved on this device.', 'warn', 6000); }
+          return saved.data;
+        }
+        throw new HubError(HUB_READS.test(action) ? 'You are offline, and this has not been opened on this device before.' : 'You are offline. This change needs an internet connection; nothing was changed.', 'offline', 0);
+      }
       if (['admin_session_required', 'admin_session_expired'].includes(error.code)) {
         endSession(error.code === 'admin_session_expired' ? 'Your session has ended. Please sign in again.' : 'Please sign in again.');
         throw error;
@@ -233,6 +280,7 @@
 
   function endSession(message, callServer = false) {
     const token = session.token;
+    offlineStore()?.removePrefix('hub:').catch(() => {});
     session.token = null;
     session.info = null;
     clearInterval(idleTimer);
@@ -455,6 +503,7 @@
 
   // One-time credential display, with copy and print.
   function showCredentials(title, person, items, note) {
+    items = items.filter(([, v]) => v);
     const text = `${person}\n` + items.map(([k, v]) => `${k}: ${v}`).join('\n');
     modal({
       title,
@@ -481,9 +530,12 @@
   let current = null;
   let refreshTimer = null;
 
+  const ADMIN_LEGACY_HIDDEN = new Set(['exams', 'timetable']);
+  const STAFF_HIDDEN = new Set(['teachers', 'parents', 'announcements', 'audit']);
+  const hiddenView = key => LEGACY && (STAFF ? STAFF_HIDDEN : ADMIN_LEGACY_HIDDEN).has(key);
   function renderNav() {
     $('#nav').innerHTML = NAV.map(([group, items]) => `<div class="sb-group">${esc(group)}</div>` +
-      items.map(([key, icon, text]) => `<a href="#${key}" data-view="${key}"><span class="ico" aria-hidden="true">${icon}</span>${esc(text)}<span class="badge gold" data-nav-badge="${key}" hidden></span></a>`).join('')).join('');
+      items.filter(([key]) => !hiddenView(key)).map(([key, icon, text]) => `<a href="#${key}" data-view="${key}"><span class="ico" aria-hidden="true">${icon}</span>${esc(text)}<span class="badge gold" data-nav-badge="${key}" hidden></span></a>`).join('')).join('');
   }
 
   function setNavBadge(key, count) {
@@ -494,7 +546,7 @@
   }
 
   async function go(key, params = {}) {
-    if (!views[key]) key = 'dashboard';
+    if (!views[key] || hiddenView(key)) key = 'dashboard';
     const changed = current !== key;
     current = key;
     clearInterval(refreshTimer);
@@ -534,7 +586,8 @@
       setNavBadge('parents', c.pending_requests);
       const stat = (labelText, value, hint, view, tone, params = '') =>
         `<button class="stat" data-go="${view}" data-params='${esc(params)}' style="--tone:${tone}"><span class="label">${esc(labelText)}</span><span class="value">${value}</span><span class="hint">${esc(hint)}</span></button>`;
-      root.innerHTML = `
+      root.innerHTML = `${!LEGACY ? '' : STAFF ? '<div class="note"><b>Teacher sign-in mode.</b> You are signed in with the school&#39;s teacher codes on the current server. Teacher accounts, parent records, announcements, school settings and the audit trail arrive with the NEXORA server update. Everything shown here is live.</div>'
+  : '<div class="note"><b>Current-server mode.</b> Examinations, timetable management, performance analytics, archiving, parent requests and phone notifications arrive with the NEXORA server update. Everything shown here is live.</div>'}
         <div class="stats">
           ${stat('Total students', num(c.students), `${num(c.archived_students)} archived`, 'students', 'var(--c1)')}
           ${stat('Total teachers', num(c.teachers), `${num(c.teachers_suspended)} suspended`, 'teachers', 'var(--c6)')}
@@ -570,11 +623,11 @@
           <div class="card"><div class="card-head"><h2>Class-wise attendance today</h2></div><div class="card-body">
             ${hbars(d.by_class.map(cl => ({ label: `${cl.class_name} (${cl.present}/${cl.students})`, value: pct(cl.present, cl.students) })))}</div></div>
           <div class="card"><div class="card-head"><h2>Quick actions</h2></div><div class="card-body"><div class="quick">
-            <button data-quick="teacher">Add teacher<small>with login codes</small></button>
+            ${STAFF && LEGACY ? '' : '<button data-quick="teacher">Add teacher<small>with login codes</small></button>'}
             <button data-quick="student">Add student<small>login and RFID card</small></button>
             <button data-go="attendance">Correct attendance<small>with a reason</small></button>
-            <button data-quick="announcement">New announcement<small>to classes or all</small></button>
-            <button data-quick="exam">Create exam<small>schedule and publish</small></button>
+            ${STAFF && LEGACY ? '<button data-go="notifications">Send notification<small>to classes or all</small></button>' : '<button data-quick="announcement">New announcement<small>to classes or all</small></button>'}
+            ${LEGACY && !STAFF ? '' : '<button data-quick="exam">Create exam<small>schedule and publish</small></button>'}
             <button data-go="reports">Run a report<small>PDF or CSV</small></button>
           </div></div></div>
         </div>
@@ -715,7 +768,7 @@
     body.innerHTML = `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${statusBadge(t.status)}<span class="badge muted mono">${esc(t.teacher_code)}</span>
         ${t.status_reason ? `<span class="muted">${esc(t.status_reason)}</span>` : ''}<span style="flex:1"></span>
         <button class="btn btn-sm" data-a="edit">Edit</button><button class="btn btn-sm" data-a="creds">Reset codes</button>
-        ${t.status !== 'active' ? '<button class="btn btn-sm" data-a="activate">Activate</button>' : '<button class="btn btn-sm" data-a="deactivate">Deactivate</button><button class="btn btn-sm btn-danger" data-a="suspend">Suspend</button>'}
+        ${t.status !== 'active' ? '<button class="btn btn-sm" data-a="activate">Activate</button>' : '<button class="btn btn-sm" data-a="deactivate">Deactivate</button>' + (LEGACY ? '' : '<button class="btn btn-sm btn-danger" data-a="suspend">Suspend</button>')}
         <button class="btn btn-sm btn-danger" data-a="delete">Delete</button></div>
       <div class="tabs" role="tablist">${tabs.map((x, i) => `<button type="button" role="tab" class="${i ? '' : 'on'}" data-tab="${i}">${x}</button>`).join('')}</div><div id="tpPane"></div>`;
     const panes = [
@@ -758,7 +811,7 @@
         if (a === 'creds') {
           const choice = await new Promise(resolve => {
             const cm = modal({ title: 'Reset login codes', body: `<p>Issue a new access code for <b>${esc(t.full_name)}</b>. Their open sessions end at once.</p>
-              <label class="check"><input type="checkbox" id="rcLogin"> Also issue a new login code</label>
+              ${LEGACY ? '<input type="checkbox" id="rcLogin" hidden>' : '<label class="check"><input type="checkbox" id="rcLogin"> Also issue a new login code</label>'}
               <label class="field"><span>New access code</span><input id="rcCode" maxlength="60" placeholder="Leave empty to generate a strong one" style="text-transform:uppercase"></label>`,
               actions: [{ label: 'Cancel', onClick: () => resolve(null) }, { label: 'Reset codes', kind: 'gold', onClick: () => resolve({ newLogin: $('#rcLogin', cm.root).checked, code: $('#rcCode', cm.root).value.trim() }) }] });
           });
@@ -834,7 +887,7 @@
           { key: 'parent_access', label: 'Parent access', value: r => (r.parent_access ? 1 : 0), render: r => (r.parent_access ? badge('Allowed', 'ok') : badge('Paused', 'bad')) },
           { key: 'archived_at', label: 'Status', render: r => (r.archived_at ? badge('Archived', 'muted') : badge('Current', 'ok')) },
         ], rows, { empty: 'No students found.', emptyHint: ' Add a student, or import a CSV file.', onRow: r => studentProfile(r.id),
-          selectable: { selected: selectedStudents, key: r => r.id, onChange: bulkBar } }));
+          selectable: LEGACY ? null : { selected: selectedStudents, key: r => r.id, onChange: bulkBar } }));
         bulkBar();
       };
       const reload = debounce(load, 250);
@@ -925,7 +978,7 @@
         ${s.archived_at ? badge('Archived', 'muted') : badge('Current', 'ok')} ${d.parent_access ? '' : badge('Parent access paused', 'bad')}<span style="flex:1"></span>
         <button class="btn btn-sm" data-a="edit">Edit</button><button class="btn btn-sm" data-a="password">${s.has_login ? 'Reset password' : 'Create login'}</button>
         <button class="btn btn-sm" data-a="card">Assign / replace card</button>
-        ${s.archived_at ? '<button class="btn btn-sm" data-a="restore">Restore</button>' : '<button class="btn btn-sm" data-a="archive">Archive</button>'}
+        ${LEGACY ? '' : s.archived_at ? '<button class="btn btn-sm" data-a="restore">Restore</button>' : '<button class="btn btn-sm" data-a="archive">Archive</button>'}
         <button class="btn btn-sm btn-danger" data-a="delete">Delete</button></div>
       <div class="tabs">${tabs.map((x, i) => `<button type="button" class="${i ? '' : 'on'}" data-tab="${i}">${x}</button>`).join('')}</div><div id="spPane"></div>`;
     const panes = [
@@ -1061,10 +1114,10 @@
     title: 'Parents',
     sub: 'Requests, parent records, portal access and visits',
     async render(root, params) {
-      let tab = params.tab || 'requests';
+      let tab = LEGACY ? (['records', 'visits'].includes(params.tab) ? params.tab : 'records') : params.tab || 'requests';
       actionsBar('<button class="btn btn-gold" id="pAdd">+ Add parent</button>');
       $('#pAdd').addEventListener('click', () => parentForm());
-      root.innerHTML = `<div class="tabs" id="pTabs">${[['requests', 'Requests'], ['records', 'Parent records'], ['access', 'Portal access'], ['visits', 'Portal visits']].map(([k, v]) => `<button data-t="${k}">${v}</button>`).join('')}</div><div id="pPane"></div>`;
+      root.innerHTML = `<div class="tabs" id="pTabs">${[['requests', 'Requests'], ['records', 'Parent records'], ['access', 'Portal access'], ['visits', 'Portal visits']].filter(([k]) => !LEGACY || ['records', 'visits'].includes(k)).map(([k, v]) => `<button data-t="${k}">${v}</button>`).join('')}</div><div id="pPane"></div>`;
       const pane = $('#pPane');
       const draw = async () => {
         $$('#pTabs button').forEach(b => b.classList.toggle('on', b.dataset.t === tab));
@@ -1094,7 +1147,7 @@
               { key: 'children', label: 'Children', sort: false, render: r => r.children.map(c => `<span class="badge ${c.access ? '' : 'bad'}">${esc(c.student_name)} · ${esc(c.class_name)}${c.access ? '' : ' · paused'}</span>`).join(' ') || '—' },
               { key: 'last_portal_visit', label: 'Last portal visit', render: r => ago(r.last_portal_visit) },
               { key: 'active', label: 'Record', render: r => (r.active ? badge('Active', 'ok') : badge('Inactive', 'muted')) },
-              { key: 'id', label: '', sort: false, render: r => `<div class="actions"><button class="btn btn-sm" data-pa="${r.id}" data-on="0">Pause access</button><button class="btn btn-sm" data-pa="${r.id}" data-on="1">Allow access</button></div>` },
+              { key: 'id', label: '', sort: false, render: r => (LEGACY ? '' : `<div class="actions"><button class="btn btn-sm" data-pa="${r.id}" data-on="0">Pause access</button><button class="btn btn-sm" data-pa="${r.id}" data-on="1">Allow access</button></div>`) },
             ], list, { empty: 'No parent records yet.', emptyHint: ' Parents open the portal with their child\'s student code; add a record to keep their contact details and link several children.', onRow: r => parentForm(r) }));
             drawList(data.parents);
             const search = debounce(async v => drawList((await api('parents-list', { search: v })).parents), 250);
@@ -1203,14 +1256,37 @@
     ['#schoolCode', '#loginCode', '#secretCode'].forEach(s => { $(s).value = ''; });
     document.title = 'Principal Hub · NEXORA';
     applyThemeLabels();
-    $('#schoolCode').focus();
+    setSigninKind(LEGACY ? signinKind : 'principal');
+  }
+
+  // Which codes the sign-in form asks for. On the current server: the
+  // teacher codes (default) or the Admin Hub codes.
+  function setSigninKind(kind) {
+    signinKind = kind;
+    const staff = kind === 'staff';
+    $('#schoolField').hidden = staff;
+    $('#loginLvl').textContent = staff ? '1' : '2';
+    $('#secretLvl').textContent = staff ? '2' : '3';
+    $('#loginLabel').textContent = staff ? 'Teacher login code' : LEGACY ? 'Admin login code' : 'Principal login code';
+    $('#secretLabel').textContent = staff ? 'Teacher access code' : LEGACY ? 'Admin secret code' : 'Principal secret code';
+    $('#signinIntro').textContent = staff ? 'Sign in with the school\'s teacher codes (the ones used in the Teacher portal).'
+      : 'Enter all three codes. For your security, the hub does not say which one is wrong.';
+    const note = $('#signinModeNote');
+    note.hidden = !LEGACY;
+    note.innerHTML = !LEGACY ? '' : staff
+      ? 'Teacher sign-in mode: the hub runs on the current server with teacher permissions. <button type="button" class="link" id="kindSwitch">Use Admin Hub codes instead</button>'
+      : 'Admin Hub codes from the earlier Admin Hub. <button type="button" class="link" id="kindSwitch">Use the teacher codes instead</button>';
+    $('#kindSwitch')?.addEventListener('click', () => { setSigninKind(staff ? 'admin' : 'staff'); $('#signinError').textContent = ''; });
+    (staff ? $('#loginCode') : $('#schoolCode')).focus();
   }
 
   $('#showCodes').addEventListener('change', e => ['#schoolCode', '#loginCode', '#secretCode'].forEach(s => { $(s).type = e.target.checked ? 'text' : 'password'; }));
   $('#signinForm').addEventListener('submit', async event => {
     event.preventDefault();
+    const staffKind = LEGACY && signinKind === 'staff';
     const codes = { school_code: $('#schoolCode').value.trim(), login_code: $('#loginCode').value.trim(), secret_code: $('#secretCode').value.trim() };
-    if (!codes.school_code || !codes.login_code || !codes.secret_code) { $('#signinError').textContent = 'Enter all three codes.'; return; }
+    if ((!staffKind && !codes.school_code) || !codes.login_code || !codes.secret_code) { $('#signinError').textContent = staffKind ? 'Enter both teacher codes.' : 'Enter all three codes.'; return; }
+    STAFF = staffKind;
     const button = $('#signinButton');
     button.disabled = true;
     button.textContent = 'Checking…';
@@ -1231,7 +1307,7 @@
   });
 
   async function startHub() {
-    const info = await request('/api/principal/session', {}, session.token);
+    const info = await api('session');
     session.info = { ...info, school_name: info.school_name };
     lastActivity = Date.now();
     $('#signin').hidden = true;
@@ -1259,12 +1335,18 @@
   window.PH = { $, $$, esc, num, pct, fmtPct, fmtDate, fmtDay, fmtTime, fmtDateTime, ago, isoDay, localInput, debounce, label, initials, toast, modal, confirmDialog, api, table,
     loading, emptyState, badge, statusBadge, attBadge, tapBadge, barChart, lineChart, hbars, download, toCSV, cellText, printDocument, printTable, copy, lookups,
     resetLookups: () => { lookupsCache = null; }, options, chipOptions, checkedValues, studentPicker, showCredentials, views, go, actionsBar, autoRefresh,
-    studentProfile, teacherProfile, get current() { return current; }, session };
+    studentProfile, teacherProfile, get current() { return current; }, get legacy() { return LEGACY === true; }, get staff() { return LEGACY === true && STAFF; }, session };
 
   // Resume a session in this tab, if any.
   document.addEventListener('DOMContentLoaded', async () => {
     applyThemeLabels();
+    await detectServer();
     if (!session.token) return showSignIn();
-    try { await startHub(); } catch { session.token = null; showSignIn('Please sign in again.'); }
+    try { await startHub(); } catch (error) {
+      // Offline without saved data: keep the session for when the connection returns.
+      if (error.code === 'offline') return showSignIn('You are offline. Connect to the internet to open the Principal Hub on this device for the first time.');
+      session.token = null;
+      showSignIn('Please sign in again.');
+    }
   });
 })();
