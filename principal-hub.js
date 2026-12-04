@@ -1354,6 +1354,8 @@
 
   // ---------------------------------------------------------- sign-in
   function showSignIn(message = '') {
+    // The sign-in form instead of the hub: no welcome (welcome.js).
+    window.NexoraWelcome?.cancel();
     $('#app').hidden = true;
     $('#signin').hidden = false;
     $('#signinError').textContent = message;
@@ -1402,7 +1404,7 @@
       ['#schoolCode', '#loginCode', '#secretCode'].forEach(s => { $(s).value = ''; });
       await startHub();
       // All three levels passed just now (not a restored session): a short welcome.
-      window.NexoraWelcome?.play({ role: 'principal', name: session.info?.admin?.display_name });
+      window.NexoraWelcome?.opened({ role: 'principal', name: session.info?.admin?.display_name, force: true });
     } catch (error) {
       $('#signinError').textContent = error.message;
       $('#secretCode').value = '';
@@ -1522,7 +1524,11 @@
     applyThemeLabels();
     await detectServer();
     if (!session.token) return showSignIn();
-    try { await startHub(); } catch (error) {
+    try {
+      await startHub();
+      // Opening the hub with a saved session: welcome once per visit (welcome.js).
+      window.NexoraWelcome?.opened({ role: 'principal', name: session.info?.admin?.display_name });
+    } catch (error) {
       // Offline without saved data: keep the session for when the connection returns.
       if (error.code === 'offline') return showSignIn('You are offline. Connect to the internet to open the Principal Hub on this device for the first time.');
       session.token = null;

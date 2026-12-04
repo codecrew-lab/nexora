@@ -1,14 +1,18 @@
-/* NEXORA welcome: one short, personal entrance after a fresh sign-in.
+/* NEXORA welcome: a short, personal entrance each time a portal is opened.
    Shared by the student, teacher and parent portals and the Principal Hub.
 
-   Each portal calls it once, at the point in its existing sign-in flow
-   where sign-in has just succeeded and the real name is known:
+   Each portal calls it when its dashboard appears for a signed-in person,
+   with the real name from that sign-in:
 
-     NexoraWelcome.play({ role: 'student', name: 'Asha Rao' })
+     NexoraWelcome.opened({ role: 'student', name: 'Asha Rao', force })
 
-   It never runs on a refresh, a restored session or a failed sign-in,
-   because only the sign-in success paths call it. The student portal reloads
-   the page after signing in, so it marks the welcome as pending first:
+   It plays once per visit (a new tab or launching the app), and always right
+   after signing in (force). Moving between sections or pages in the same
+   visit does not replay it, and it never runs for a failed sign-in. When a
+   saved sign-in is found, a theme-coloured curtain covers the page until the
+   portal has checked it, so the dashboard never flashes first. The student
+   portal reloads the page after signing in, so it marks the welcome as
+   pending first:
 
      NexoraWelcome.expect('student')   // just before the reload
 
@@ -115,6 +119,29 @@ html[data-theme="light"] { --nxw-bg: #f6f3ed; --nxw-text: #1c1913; --nxw-muted: 
     curtainTimer = setTimeout(() => { liftCurtain(); clearPending(); }, 6000);
   }
 
+  // ------------------------------------------------------------------ every visit
+  // The welcome also plays each time a portal is opened (a new tab or the
+  // app being launched) while already signed in; moving between sections in
+  // the same visit does not replay it. A visit is this tab's session.
+  const page = (location.pathname.split('/').pop() || 'index.html').toLowerCase();
+  const pageRole = page === 'teacher.html' ? 'teacher' : page === 'parent.html' ? 'parent' : page === 'principal.html' ? 'principal' : page === 'portals.html' ? '' : 'student';
+  const shownKey = role => 'nexora-welcome-shown:' + role;
+  const shownThisVisit = role => { try { return sessionStorage.getItem(shownKey(role)) === '1'; } catch (_) { return true; } };
+  // Only a hint that a saved sign-in exists (nothing secret is read): the
+  // portal itself still checks it with the server before anything is shown.
+  const savedSignIn = () => {
+    try {
+      if (pageRole === 'principal') return !!sessionStorage.getItem('nexora-principal-token');
+      if (pageRole === 'parent') return !!localStorage.getItem('NEXORA_parent_remembered_student_v1');
+      return !!localStorage.getItem('nexora-' + pageRole + '-session');
+    } catch (_) { return false; }
+  };
+  if (!root.classList.contains('nxw-pending') && pageRole && !shownThisVisit(pageRole) && savedSignIn()) {
+    injectStyle();
+    root.classList.add('nxw-pending');
+    curtainTimer = setTimeout(liftCurtain, 6000);
+  }
+
   // ------------------------------------------------------------------ the dashboard emerging
   function revealPage() {
     if (reduced() || typeof Element.prototype.animate !== 'function') return;
@@ -134,6 +161,7 @@ html[data-theme="light"] { --nxw-bg: #f6f3ed; --nxw-text: #1c1913; --nxw-muted: 
   let active = null;
   function play({ role, name, child } = {}) {
     const config = ROLES[role];
+    try { if (config) sessionStorage.setItem(shownKey(role), '1'); } catch (_) {}
     const fromCurtain = root.classList.contains('nxw-pending');
     clearPending();
     if (!config || active) { liftCurtain(); return; }
@@ -211,6 +239,12 @@ html[data-theme="light"] { --nxw-bg: #f6f3ed; --nxw-text: #1c1913; --nxw-muted: 
     // Is a welcome waiting for this page (after expect + reload)?
     pending: role => pendingRole === role && root.classList.contains('nxw-pending'),
     play,
+    // The portal's dashboard is on screen for a signed-in person: welcome
+    // them if this visit has not had it yet (force: they just signed in).
+    opened({ role, name, child, force = false } = {}) {
+      if (!force && shownThisVisit(role)) { liftCurtain(); clearPending(); return; }
+      play({ role, name, child });
+    },
     // Sign-in turned out not to be valid: no welcome, show the page.
     cancel() { clearPending(); liftCurtain(); },
     skip() { active?.finish(); },

@@ -69,14 +69,14 @@ try {
   check('sidebar lists every section', keys.every(k => $(`#nav a[data-view="${k}"]`)), [...window.document.querySelectorAll('#nav a')].map(a => a.dataset.view));
   for (const key of keys) {
     await window.PH.go(key);
-    await sleep(150);
+    await sleep(50); await until(() => !$('#view .loading'), 15000); // slow machines (CI): wait until the section has loaded
     const text = $('#view').textContent;
     check(`${key} renders`, !/could not be loaded|Could not load/i.test(text) && !$('#view .loading') && $('#viewTitle').textContent.length > 0, text.slice(0, 200));
   }
   await window.PH.go('dashboard');
   // The dashboard numbers count up to their value.
   const studentsMetric = () => $('#view .metric[data-go="students"] .metric-value');
-  check('dashboard shows live numbers', await until(() => studentsMetric()?.textContent.trim() === '2', 5000), studentsMetric()?.textContent);
+  check('dashboard shows live numbers', await until(() => studentsMetric()?.textContent.trim() === '2', 15000), studentsMetric()?.textContent);
   click($('#view .metric[data-go="students"]'));
   check('a statistic opens its section', await until(() => window.PH.current === 'students'));
 
@@ -97,7 +97,7 @@ try {
   check('the new teacher can sign in to the teacher portal', r.status === 200);
   click(modalButton('Done'));
   await window.PH.go('teachers');
-  await sleep(200);
+  await until(() => /Anita Desai/.test($('#tTable')?.textContent || ''), 15000);
   check('teacher listed', /Anita Desai/.test($('#tTable').textContent));
   check('access code hidden until asked', !$('#tTable').textContent.includes(teacher.access_code));
   $('#tShowCodes').checked = true;
@@ -123,7 +123,7 @@ try {
   await until(() => modalButton('Sign out'));
   click(modalButton('Sign out'));
   check('signed out', await until(() => !$('#signin').hidden) && !window.sessionStorage.getItem('nexora-principal-token'));
-  await sleep(100);
+  let sessionsLeft = 1; for (let i = 0; i < 100 && sessionsLeft; i++) { sessionsLeft = (await q('select count(*)::int as n from nexora_admin.sessions'))[0].n; if (sessionsLeft) await sleep(100); } // sign-out may still be on its way
   check('server session ended', (await q('select count(*)::int as n from nexora_admin.sessions'))[0].n === 0);
   check('no script errors', errors.length === 0, errors);
   check('no server errors', server.errors.length === 0, server.errors);

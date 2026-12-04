@@ -81,7 +81,7 @@ try {
   console.log('every section loads');
   for (const key of ['dashboard', 'teachers', 'students', 'parents', 'attendance', 'rfid', 'academics', 'announcements', 'notifications', 'reports', 'settings', 'audit']) {
     await window.PH.go(key);
-    await sleep(200);
+    await sleep(50); await until(() => !$('#view .loading'), 15000); // slow machines (CI): wait until the section has loaded
     const text = $('#view').textContent;
     check(`${key} renders`, !/could not be loaded|Could not load|arrives with the NEXORA server update\. Everything/.test(text) && !$('#view .loading'), text.slice(0, 240));
   }
@@ -102,7 +102,7 @@ try {
   let r = await fetch(`${url}/api/auth/teacher-login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ login_code: shown[0], access_code: shown[1] }) });
   check('the teacher signs in to the Teacher portal with those codes', r.status === 200, await r.text());
   await window.PH.go('teachers');
-  await sleep(200);
+  await until(() => $('#tShowCodes'), 15000);
   $('#tShowCodes').checked = true;
   $('#tShowCodes').dispatchEvent(new window.Event('change'));
   check('principal can see the access code', $('#tTable').textContent.includes(shown[1]));
@@ -137,7 +137,7 @@ try {
   await until(() => modalButton('Sign out'));
   click(modalButton('Sign out'));
   check('signed out', await until(() => !$('#signin').hidden));
-  await sleep(150);
+  let sessionsLeft = 1; for (let i = 0; i < 100 && sessionsLeft; i++) { sessionsLeft = (await q('select count(*)::int as n from nexora_admin.sessions'))[0].n; if (sessionsLeft) await sleep(100); } // sign-out may still be on its way
   check('server session ended', (await q('select count(*)::int as n from nexora_admin.sessions'))[0].n === 0);
   check('no page errors', pageErrors.length === 0, pageErrors);
   check('no server errors', errors.length === 0, errors);
