@@ -32,6 +32,88 @@ const NEXORA_AUTH_STORAGE_KEY = 'nexora-' + NEXORA_PORTAL_ROLE + '-session';
 // Sessions issued by the previous backend cannot be used any more.
 try { window.localStorage.removeItem('sb-iazlemocpuhzwtrkyfgw-' + NEXORA_PORTAL_ROLE + '-auth-token'); } catch (_) {}
 
+// --------------------------------------------------------------- offline
+// Works without internet: the last data each page loaded is kept on this
+// device (IndexedDB) and shown when the server cannot be reached, and table
+// changes made offline wait in a queue that is sent, in order, when the
+// connection returns. Sign-in and server functions (adding a student, setting
+// a password, sending a notification) still need a connection.
+const NexoraOffline = (() => {
+  const memory = new Map(); // when IndexedDB is unavailable (private windows, tests)
+  let opening = null;
+  function open() {
+    if (!opening) {
+      opening = new Promise(resolve => {
+        try {
+          if (!window.indexedDB) return resolve(null);
+          const request = window.indexedDB.open('nexora-offline', 1);
+          request.onupgradeneeded = () => request.result.createObjectStore('kv');
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => resolve(null);
+        } catch (_) { resolve(null); }
+      });
+    }
+    return opening;
+  }
+  async function run(mode, work) {
+    const db = await open();
+    if (!db) return undefined;
+    return new Promise(resolve => {
+      try {
+        const tx = db.transaction('kv', mode);
+        const request = work(tx.objectStore('kv'));
+        tx.oncomplete = () => resolve(request ? request.result : undefined);
+        tx.onerror = tx.onabort = () => resolve(undefined);
+      } catch (_) { resolve(undefined); }
+    });
+  }
+  const store = {
+    async get(key) { const value = await run('readonly', s => s.get(key)); return value === undefined ? memory.get(key) : value; },
+    async set(key, value) { memory.set(key, value); await run('readwrite', s => s.put(value, key)); },
+    async remove(key) { memory.delete(key); await run('readwrite', s => s.delete(key)); },
+    async removePrefix(prefix) {
+      [...memory.keys()].filter(k => k.startsWith(prefix)).forEach(k => memory.delete(k));
+      const keys = (await run('readonly', s => s.getAllKeys())) || [];
+      await Promise.all(keys.filter(k => String(k).startsWith(prefix)).map(k => run('readwrite', s => s.delete(k))));
+    },
+  };
+
+  // A small status pill: offline with saved data, or changes waiting to sync.
+  let state = { offline: false, savedAt: null, pending: 0, failed: 0 };
+  function render() {
+    if (!document.body) return;
+    let pill = document.getElementById('nexoraOfflinePill');
+    const show = state.offline || state.pending > 0 || state.failed > 0;
+    if (!show) { pill?.remove(); return; }
+    if (!pill) {
+      pill = document.createElement('div');
+      pill.id = 'nexoraOfflinePill';
+      pill.setAttribute('role', 'status');
+      pill.style.cssText = 'position:fixed;left:12px;bottom:12px;z-index:9999;max-width:calc(100vw - 24px);padding:8px 12px;border-radius:999px;'
+        + 'font:600 12.5px/1.3 system-ui,sans-serif;box-shadow:0 6px 18px rgba(0,0,0,.25);pointer-events:none';
+      document.body.appendChild(pill);
+    }
+    const time = state.savedAt ? new Date(state.savedAt).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+    const parts = [];
+    if (state.offline) parts.push('Offline' + (time ? ' · showing data saved ' + time : ''));
+    if (state.pending) parts.push(state.pending + ' change' + (state.pending === 1 ? '' : 's') + (state.offline ? ' will sync when online' : ' syncing…'));
+    if (state.failed) parts.push(state.failed + ' offline change' + (state.failed === 1 ? ' was' : 's were') + ' refused by the server');
+    pill.textContent = parts.join(' · ');
+    pill.style.background = state.failed ? '#7f1d1d' : state.offline ? '#3b3200' : '#0f2557';
+    pill.style.color = '#fff';
+  }
+  return {
+    store,
+    status(next) { state = { ...state, ...next }; if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', render, { once: true }); else render(); },
+    get state() { return state; },
+  };
+})();
+window.NexoraOffline = NexoraOffline;
+
+// Reads that are safe to answer from saved data when offline.
+const NEXORA_OFFLINE_READ_RPC = new Set(['nexora_school_content', 'nexora_resource_file', 'attendance_leaderboard', 'pulse_get_my_siblings', 'pulse_is_linked_sibling_code']);
+const NEXORA_OFFLINE_READ_FUNCTIONS = new Set(['parent-report']);
+
 function NEXORACreateClient(baseUrl) {
   const base = baseUrl.replace(/\/+$/, '');
   let refreshing = null;
@@ -122,8 +204,98 @@ function NEXORACreateClient(baseUrl) {
     return refreshSession(session);
   }
 
-  // A request on behalf of whoever is signed in (or nobody).
+  // ----------------------------------------------------- offline support
+  const offlineUser = () => { const s = readSession(); return s && s.user ? s.user.id : 'anon'; };
+  const cacheKey = (path, body) => 'cache:' + NEXORA_PORTAL_ROLE + ':' + offlineUser() + ':' + path + ':' + JSON.stringify(body === undefined ? {} : body);
+  const queueKey = () => 'queue:' + NEXORA_PORTAL_ROLE + ':' + offlineUser();
+  const failedKey = () => 'failed:' + NEXORA_PORTAL_ROLE + ':' + offlineUser();
+  function readable(path, body) {
+    if (path === '/api/db/query') return body && body.action === 'select';
+    if (path.startsWith('/api/rpc/')) return NEXORA_OFFLINE_READ_RPC.has(decodeURIComponent(path.slice(9)));
+    if (path.startsWith('/api/functions/')) return NEXORA_OFFLINE_READ_FUNCTIONS.has(decodeURIComponent(path.slice(15)));
+    return false;
+  }
+  // Table changes can wait; a signed-out visitor's cannot.
+  const queueable = (path, body) => path === '/api/db/query' && body && ['insert', 'update', 'upsert', 'delete'].includes(body.action) && offlineUser() !== 'anon';
+
+  async function refreshPending() {
+    const [queue, failed] = await Promise.all([NexoraOffline.store.get(queueKey()), NexoraOffline.store.get(failedKey())]);
+    NexoraOffline.status({ pending: (queue || []).length, failed: (failed || []).length });
+    return queue || [];
+  }
+
+  let syncing = null;
+  // Sends queued changes in the order they were made. A change the server
+  // refuses is set aside (and counted) so it cannot block the rest.
+  function syncQueue() {
+    if (!syncing) {
+      syncing = (async () => {
+        try {
+          if (!readSession()) return;
+          const key = queueKey();
+          let queue = (await NexoraOffline.store.get(key)) || [];
+          while (queue.length) {
+            const item = queue[0];
+            const result = await send(item.path, item.body);
+            if (result.status === 0 || result.status === 503) { NexoraOffline.status({ offline: true }); break; }
+            if (result.status === 401) break; // signed out: keep them for this user's next sign-in
+            if (!result.ok) {
+              const failed = (await NexoraOffline.store.get(failedKey())) || [];
+              failed.push({ ...item, error: result.error && result.error.message, at: Date.now() });
+              await NexoraOffline.store.set(failedKey(), failed.slice(-50));
+              window.dispatchEvent(new CustomEvent('nexora-sync-refused', { detail: { item, error: result.error } }));
+            }
+            queue = queue.slice(1);
+            await NexoraOffline.store.set(key, queue);
+          }
+          if (!queue.length) window.dispatchEvent(new CustomEvent('nexora-synced'));
+          await refreshPending();
+        } finally {
+          syncing = null;
+        }
+      })();
+    }
+    return syncing;
+  }
+  window.addEventListener('online', () => { NexoraOffline.status({ offline: false }); syncQueue(); });
+  setInterval(() => { if (NexoraOffline.state.pending && navigator.onLine !== false) syncQueue(); }, 20000);
+  setTimeout(() => refreshPending().then(queue => { if (queue.length) syncQueue(); }), 0);
+
+  // A request, answered from saved data or queued when the server cannot be reached.
   async function call(path, body) {
+    const result = await send(path, body);
+    // No network, or the server cannot reach its database right now.
+    const unreachable = result.status === 0 || (result.status === 503 && result.error && result.error.code === 'database_unavailable');
+    if (!unreachable) {
+      if (result.ok) {
+        if (NexoraOffline.state.offline) NexoraOffline.status({ offline: false, savedAt: null });
+        if (readable(path, body)) NexoraOffline.store.set(cacheKey(path, body), { payload: result.payload, at: Date.now() }).catch(() => {});
+        if (NexoraOffline.state.pending) syncQueue();
+      }
+      return result;
+    }
+    if (readable(path, body)) {
+      const saved = await NexoraOffline.store.get(cacheKey(path, body));
+      if (saved) {
+        NexoraOffline.status({ offline: true, savedAt: saved.at });
+        return { ok: true, status: 200, payload: saved.payload, error: null, offline: true };
+      }
+    }
+    if (queueable(path, body)) {
+      const key = queueKey();
+      const queue = (await NexoraOffline.store.get(key)) || [];
+      queue.push({ path, body, at: Date.now() });
+      await NexoraOffline.store.set(key, queue);
+      NexoraOffline.status({ offline: true, pending: queue.length });
+      const rows = [].concat(body.values === undefined ? [] : body.values);
+      return { ok: true, status: 200, payload: { data: body.returning ? rows : null }, error: null, queued: true };
+    }
+    NexoraOffline.status({ offline: true });
+    return result;
+  }
+
+  // A request on behalf of whoever is signed in (or nobody).
+  async function send(path, body) {
     let session = await currentSession();
     let result = await post(path, body, session && session.access_token);
     if (result.status === 401 && session && result.error.code === 'token_expired') {
@@ -222,6 +394,9 @@ function NEXORACreateClient(baseUrl) {
     },
     async signOut() {
       const session = readSession();
+      // Saved data stays on a device only while someone is signed in. Changes
+      // still waiting to sync are kept for this person's next sign-in.
+      if (session && session.user) await NexoraOffline.store.removePrefix('cache:' + NEXORA_PORTAL_ROLE + ':' + session.user.id + ':').catch(() => {});
       writeSession(null);
       if (session && session.refresh_token) await post('/api/auth/logout', { refresh_token: session.refresh_token });
       return { error: null };

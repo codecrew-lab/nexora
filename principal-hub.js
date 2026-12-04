@@ -200,12 +200,30 @@
   }
 
   // Runs an action. A sensitive action asks for the secret code again first.
+  // Offline: reads are answered from the last data this device saved (only
+  // while signed in; cleared at sign-out). Changes need a connection.
+  const HUB_READS = /^(session|dashboard|lookups|report|academics|absentees|exam-results|rfid-overview|settings-get|audit-log|security-log|notifications-overview|parent-requests|parent-messages|marks-list|[a-z]+-list|[a-z]+-get|attendance-(records|live|student|corrections)|assignment-(completion|detail))$/;
+  const hubKey = (action, body) => 'hub:' + (STAFF ? 'staff' : 'principal') + ':' + action + ':' + JSON.stringify(body || {});
+  const offlineStore = () => window.NexoraOffline?.store;
+  let offlineNoticeShown = false;
+
   async function api(action, body = {}, { retried = false } = {}) {
     try {
       const data = await request('/api/principal/' + action, body, session.token);
       lastActivity = Date.now();
+      if (HUB_READS.test(action)) offlineStore()?.set(hubKey(action, body), { data, at: Date.now() }).catch(() => {});
+      if (window.NexoraOffline?.state.offline) { window.NexoraOffline.status({ offline: false, savedAt: null }); offlineNoticeShown = false; }
       return data;
     } catch (error) {
+      if (error.status === 0 && error.code === 'network') {
+        const saved = HUB_READS.test(action) ? await offlineStore()?.get(hubKey(action, body)) : null;
+        window.NexoraOffline?.status({ offline: true, savedAt: saved ? saved.at : null });
+        if (saved) {
+          if (!offlineNoticeShown) { offlineNoticeShown = true; toast('You are offline. Showing the data saved on this device.', 'warn', 6000); }
+          return saved.data;
+        }
+        throw new HubError(HUB_READS.test(action) ? 'You are offline, and this has not been opened on this device before.' : 'You are offline. This change needs an internet connection; nothing was changed.', 'offline', 0);
+      }
       if (['admin_session_required', 'admin_session_expired'].includes(error.code)) {
         endSession(error.code === 'admin_session_expired' ? 'Your session has ended. Please sign in again.' : 'Please sign in again.');
         throw error;
@@ -262,6 +280,7 @@
 
   function endSession(message, callServer = false) {
     const token = session.token;
+    offlineStore()?.removePrefix('hub:').catch(() => {});
     session.token = null;
     session.info = null;
     clearInterval(idleTimer);
@@ -1288,7 +1307,7 @@
   });
 
   async function startHub() {
-    const info = await request('/api/principal/session', {}, session.token);
+    const info = await api('session');
     session.info = { ...info, school_name: info.school_name };
     lastActivity = Date.now();
     $('#signin').hidden = true;
@@ -1323,6 +1342,11 @@
     applyThemeLabels();
     await detectServer();
     if (!session.token) return showSignIn();
-    try { await startHub(); } catch { session.token = null; showSignIn('Please sign in again.'); }
+    try { await startHub(); } catch (error) {
+      // Offline without saved data: keep the session for when the connection returns.
+      if (error.code === 'offline') return showSignIn('You are offline. Connect to the internet to open the Principal Hub on this device for the first time.');
+      session.token = null;
+      showSignIn('Please sign in again.');
+    }
   });
 })();
