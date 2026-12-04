@@ -21,7 +21,7 @@
     async render(root, params) {
       let tab = params.tab || 'register';
       const lk = await lookups();
-      root.innerHTML = tabsHtml('aTabs', [['register', 'Daily register'], ['live', 'Live monitor'], ['trends', 'Trends'], ['corrections', 'Corrections log']], tab) + '<div id="aPane" style="display:grid;gap:18px"></div>';
+      root.innerHTML = tabsHtml('aTabs', [['register', 'Daily register'], ['live', 'Live monitor'], ['trends', 'Trends'], ['corrections', 'Corrections log']].filter(([k]) => !PH.staff || k !== 'corrections'), tab) + '<div id="aPane" style="display:grid;gap:18px"></div>';
       const state = { date: isoDay(), class_name: '', status: params.status || '', search: '' };
       const pane = () => $('#aPane');
       const show = async t => {
@@ -89,7 +89,7 @@
             <div class="form-grid"><label class="field"><span>New status</span><select id="acStatus">${options(['Present', 'Absent', 'Leave'], r.status || 'Present')}</select></label>
             <label class="check" style="align-self:end"><input type="checkbox" id="acLate" ${r.is_late ? 'checked' : ''}> Late arrival</label>
             <label class="field full"><span>Reason (required, kept in the corrections log)</span><textarea id="acReason" maxlength="300" rows="2"></textarea></label></div>
-            <p class="note">The original RFID tap time and reader stay on the record, and the tap stays in the scan history. Your name and the time of the correction are recorded.</p>`,
+            <p class="note">${PH.staff ? 'Teacher sign-in mode: the change is saved as a teacher edit; the reason log arrives with the server update. The RFID tap stays in the scan history.' : 'The original RFID tap time and reader stay on the record, and the tap stays in the scan history. Your name and the time of the correction are recorded.'}</p>`,
           actions: [
             ...(r.id ? [{ label: 'Remove record', kind: 'danger', onClick: async () => {
               const reason = $('#acReason', m.root).value.trim();
@@ -247,7 +247,7 @@
     sub: 'Performance, marks, assignments, classes, subjects and academic years',
     async render(root, params) {
       const allTabs = [['performance', 'Performance'], ['marks', 'Marks'], ['assignments', 'Assignments'], ['classes', 'Classes & divisions'], ['subjects', 'Subjects'], ['years', 'Academic years']]
-        .filter(([k]) => !PH.legacy || ['assignments', 'classes'].includes(k));
+        .filter(([k]) => !PH.legacy || (PH.staff ? ['performance', 'marks', 'assignments'] : ['assignments', 'classes']).includes(k));
       let tab = allTabs.some(([k]) => k === params.tab) ? params.tab : allTabs[0][0];
       root.innerHTML = tabsHtml('acTabs', allTabs, tab) + '<div id="acPane" style="display:grid;gap:18px"></div>';
       const pane = () => $('#acPane');
@@ -264,7 +264,7 @@
         const d = await api('academics', f);
         pane().innerHTML = `<div class="card"><div class="card-body"><div class="filters">
             <label class="field"><span>From</span><input type="date" id="pfFrom" value="${f.from}"></label><label class="field"><span>To</span><input type="date" id="pfTo" value="${f.to}"></label>
-            <label class="field"><span>Class</span><select id="pfClass">${options(lk.classes, f.class_name, { blank: 'All classes' })}</select></label>
+            <label class="field" ${PH.staff ? 'hidden' : ''}><span>Class</span><select id="pfClass">${options(lk.classes, f.class_name, { blank: 'All classes' })}</select></label>
             <label class="field"><span>Subject</span><select id="pfSubject">${options(lk.subjects, f.subject, { blank: 'All subjects' })}</select></label>
             <label class="field"><span>Exam</span><select id="pfExam">${options(d.exams || [], f.exam_name, { blank: 'All exams' })}</select></label>
             <label class="field"><span>Needs support below</span><input type="number" id="pfThr" min="1" max="99" value="${f.threshold}"></label></div></div></div>
@@ -427,7 +427,7 @@
         <div class="field full"><span>Classes</span>${chipOptions('exClasses', lk.classes, e?.class_names || [])}</div>
         <label class="field full"><span>Instructions for students</span><textarea id="exNotes" maxlength="4000" rows="3">${esc(e?.instructions || '')}</textarea></label>
         <label class="check full"><input type="checkbox" id="exAnnounce" ${e ? '' : 'checked'}> When published, announce the date to students and parents of these classes</label></div>
-        <p class="note">Results of this exam stay hidden from students and parents until you publish them.</p>`,
+        <p class="note">${PH.staff ? 'Teacher sign-in mode: marks are visible to students as soon as they are saved. Holding results arrives with the server update.' : 'Results of this exam stay hidden from students and parents until you publish them.'}</p>`,
       actions: [{ label: 'Cancel' }, { label: 'Save as draft', onClick: () => save('draft') }, { label: 'Save and publish', kind: 'gold', onClick: () => save('published') }],
     });
     async function save(status) {
@@ -451,7 +451,7 @@
       body.innerHTML = `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${statusBadge(e.status)} ${e.results_status === 'published' ? badge('Results published', 'ok') : e.results_status === 'pending' ? badge('Results held', 'warn') : ''}
           <span class="muted">${fmtDateTime(e.starts_at)} · max ${num(e.max_marks)} · ${esc((e.class_names || []).join(', '))}</span><span style="flex:1"></span>
           <button class="btn btn-sm" data-x="csv">CSV</button><button class="btn btn-sm" data-x="pdf">PDF</button>
-          ${e.results_status === 'published' ? '<button class="btn btn-sm" data-x="hold">Hold results</button>' : '<button class="btn btn-sm btn-gold" data-x="publish">Approve & publish results</button>'}</div>
+          ${e.results_status === 'not_applicable' ? '' : e.results_status === 'published' ? '<button class="btn btn-sm" data-x="hold">Hold results</button>' : '<button class="btn btn-sm btn-gold" data-x="publish">Approve & publish results</button>'}</div>
         <div class="stats">${[['Students', d.stats.students], ['Marks entered', d.stats.entered], ['Average', fmtPct(d.stats.average)], ['Highest', fmtPct(d.stats.highest)], ['Lowest', fmtPct(d.stats.lowest)], ['Passed (40%+)', d.stats.passed]]
           .map(([k, v]) => `<div class="stat" style="cursor:default"><span class="label">${k}</span><span class="value">${typeof v === 'string' ? v : num(v)}</span></div>`).join('')}</div>
         <div class="table-wrap"><table><thead><tr><th>Student</th><th>Class</th><th class="num">Marks (of ${num(e.max_marks)})</th><th class="num">%</th></tr></thead><tbody>
@@ -538,11 +538,11 @@
     sub: 'Class and teacher timetables, conflicts and publishing',
     async render(root) {
       const lk = await lookups(true);
-      actionsBar('<button class="btn" id="ttPublish">Publish drafts</button><button class="btn btn-gold" id="ttAdd">+ Add period</button>');
-      const st = { mode: 'class', class_name: lk.classes[0] || '', teacher_id: '' };
+      actionsBar((PH.staff ? '' : '<button class="btn" id="ttPublish">Publish drafts</button>') + '<button class="btn btn-gold" id="ttAdd">+ Add period</button>');
+      const st = { mode: PH.staff ? 'all' : 'class', class_name: lk.classes[0] || '', teacher_id: '' };
       root.innerHTML = `<div class="card"><div class="card-body"><div class="filters">
-          <label class="field"><span>View</span><select id="ttMode">${options([{ value: 'class', label: 'Class timetable' }, { value: 'teacher', label: 'Teacher timetable' }, { value: 'all', label: 'Whole school' }], st.mode)}</select></label>
-          <label class="field" id="ttClassF"><span>Class</span><select id="ttClass">${options(lk.classes, st.class_name)}</select></label>
+          <label class="field"><span>View</span><select id="ttMode">${options(PH.staff ? [{ value: 'all', label: 'Whole school (class timetables arrive with the server update)' }] : [{ value: 'class', label: 'Class timetable' }, { value: 'teacher', label: 'Teacher timetable' }, { value: 'all', label: 'Whole school' }], st.mode)}</select></label>
+          <label class="field" id="ttClassF" ${st.mode === 'class' ? '' : 'hidden'}><span>Class</span><select id="ttClass">${options(lk.classes, st.class_name)}</select></label>
           <label class="field" id="ttTeacherF" hidden><span>Teacher</span><select id="ttTeacher">${options(lk.teachers.map(t => ({ value: t.id, label: t.full_name })), '', { blank: 'Choose' })}</select></label></div></div></div>
         <div id="ttConflicts"></div><div class="card"><div class="card-head"><h2 id="ttTitle">Timetable</h2><span class="sub" id="ttSub"></span></div><div class="card-body" id="ttGrid">${loading()}</div></div>`;
       let periods = [];
@@ -568,9 +568,9 @@
             <label class="field"><span>Subject</span><select id="pfSubj">${options(lk.subjects, p?.subject, { blank: '—' })}</select></label>
             <label class="field"><span>Title</span><input id="pfTitle" maxlength="80" value="${esc(p?.title || '')}" placeholder="Defaults to the subject"></label>
             <label class="field"><span>Class</span><select id="pfClass">${options(lk.classes, p ? p.class_name : (st.mode === 'class' ? st.class_name : ''), { blank: 'Whole school' })}</select></label>
-            <label class="field"><span>Teacher</span><select id="pfTeacher">${options(lk.teachers.filter(t => t.status === 'active' || t.id === p?.teacher_id).map(t => ({ value: t.id, label: t.full_name })), p ? p.teacher_id : st.teacher_id, { blank: 'None' })}</select></label>
+            <label class="field" ${PH.staff ? 'hidden' : ''}><span>Teacher</span><select id="pfTeacher">${options(lk.teachers.filter(t => t.status === 'active' || t.id === p?.teacher_id).map(t => ({ value: t.id, label: t.full_name })), p ? p.teacher_id : st.teacher_id, { blank: 'None' })}</select></label>
             <label class="field"><span>Room</span><input id="pfRoom" maxlength="50" value="${esc(p?.room || '')}"></label><label class="field"><span>Note</span><input id="pfNote" maxlength="140" value="${esc(p?.note || '')}"></label>
-            <label class="check full"><input type="checkbox" id="pfPub" ${p && !p.published ? '' : 'checked'}> Published (visible in the portals). Untick to keep it as a draft.</label></div>`,
+            <label class="check full" ${PH.staff ? 'hidden' : ''}><input type="checkbox" id="pfPub" ${p && !p.published ? '' : 'checked'}> Published (visible in the portals). Untick to keep it as a draft.</label></div>`,
           actions: [...(p ? [{ label: 'Delete', kind: 'danger', onClick: async () => { await api('timetable-delete', { id: p.id }); toast('Period removed.'); load(); } }] : []), { label: 'Cancel' },
             { label: 'Save', kind: 'gold', onClick: async () => {
               const subj = $('#pfSubj', m.root).value;
@@ -582,7 +582,7 @@
             } }] });
       };
       $('#ttAdd').addEventListener('click', () => periodForm(null));
-      $('#ttPublish').addEventListener('click', async () => {
+      $('#ttPublish')?.addEventListener('click', async () => {
         const ok = await confirmDialog({ title: 'Publish draft periods?', confirm: 'Publish', text: 'All draft periods become visible in the student, parent and teacher portals. An announcement tells the affected classes.' });
         if (!ok) return;
         try { const r = await api('timetable-publish', { announce: true }); toast(`${r.published} period(s) published.`); load(); } catch (error) { fail(error); }
@@ -674,7 +674,7 @@
       root.innerHTML = `<div class="stats">${[['Student devices', devices.student || 0], ['Parent devices', devices.parent || 0], ['Teacher devices', devices.teacher || 0],
           ['Sent (30 days)', d.totals.sent_30d], ['Delivered rate', fmtPct(d.totals.delivery_rate)], ['Scheduled', d.totals.scheduled]]
           .map(([k, v]) => `<div class="stat" style="cursor:default"><span class="label">${k}</span><span class="value">${typeof v === 'string' ? v : num(v)}</span></div>`).join('')}</div>
-        ${d.legacy ? '<div class="note"><b>Current-server mode.</b> Notices are posted in the student, parent and teacher portals. Phone notifications, delivery counts and scheduling arrive with the NEXORA server update.</div>' : d.configured ? '' : '<div class="alert warn">Phone notifications are not configured on the server (VAPID keys), so messages are shown in the portals only. See PUSH-NOTIFICATIONS-SETUP.md.</div>'}
+        ${d.staff ? '<div class="note"><b>Teacher sign-in mode.</b> Phone notifications go to students and parents who turned them on. Delivery history, teacher notifications and portal notices arrive with the NEXORA server update.</div>' : d.legacy ? '<div class="note"><b>Current-server mode.</b> Notices are posted in the student, parent and teacher portals. Phone notifications, delivery counts and scheduling arrive with the NEXORA server update.</div>' : d.configured ? '' : '<div class="alert warn">Phone notifications are not configured on the server (VAPID keys), so messages are shown in the portals only. See PUSH-NOTIFICATIONS-SETUP.md.</div>'}
         <div class="grid g2"><div class="card"><div class="card-head"><h2>Send a notification</h2></div><div class="card-body"><form class="form-grid" id="ntForm">
             <label class="field full"><span>Title</span><input id="ntTitle" maxlength="80" required></label>
             <label class="field full"><span>Message</span><textarea id="ntBody" maxlength="300" rows="3" required></textarea><small><span id="ntLen">0</span>/300</small></label>
@@ -686,7 +686,7 @@
             <label class="field"><span>Also show in the portals for</span><select id="ntKeep">${options([{ value: '1', label: '1 day' }, { value: '3', label: '3 days' }, { value: '7', label: '7 days' }, { value: '0', label: 'Phones only' }], '3')}</select></label>
             <div class="full" style="display:flex;justify-content:flex-end;gap:8px"><button type="submit" class="btn btn-gold">Send now</button></div></form></div></div>
           <div class="card"><div class="card-head"><h2>Automatic notifications</h2><button class="btn btn-sm" id="ntPrefs">Change</button></div><div class="card-body"><dl class="kv">
-            ${d.legacy ? '<dt></dt><dd class="muted">These switches arrive with the server update; automatic notifications keep working as before.</dd>' : ''}${(d.legacy ? [] : [['homework', 'New homework → students and parents'], ['attendance', 'Arrival / absence → parents'], ['marks', 'New marks → students and parents (held exam results wait)'], ['announcements', 'Announcements you publish']])
+            ${d.legacy || d.staff ? '<dt></dt><dd class="muted">These switches arrive with the server update; automatic notifications keep working as before.</dd>' : ''}${(d.legacy || d.staff ? [] : [['homework', 'New homework → students and parents'], ['attendance', 'Arrival / absence → parents'], ['marks', 'New marks → students and parents (held exam results wait)'], ['announcements', 'Announcements you publish']])
               .map(([k, t]) => `<dt>${d.prefs[k] === false ? badge('Off', 'muted') : badge('On', 'ok')}</dt><dd>${esc(t)}</dd>`).join('')}</dl></div></div></div>
         <div class="card"><div class="card-head"><h2>Delivery history</h2></div><div class="card-body flush" id="ntHist"></div></div>`;
       const chosen = new Map();
@@ -735,7 +735,8 @@
     sub: 'Live school reports as PDF or CSV',
     async render(root, params) {
       const lk = await lookups();
-      const LEGACY_REPORTS = ['attendance_daily', 'attendance_days', 'attendance_classes', 'attendance_months', 'attendance_register', 'school_activity', 'students', 'teachers', 'parents'];
+      const LEGACY_REPORTS = PH.staff ? ['attendance_daily', 'attendance_days', 'attendance_students', 'attendance_classes', 'attendance_months', 'attendance_register', 'class_performance', 'student_performance', 'exam_results', 'rfid_activity', 'students']
+        : ['attendance_daily', 'attendance_days', 'attendance_classes', 'attendance_months', 'attendance_register', 'school_activity', 'students', 'teachers', 'parents'];
       const groups = REPORTS.map(([g, list]) => [g, list.filter(r => !PH.legacy || LEGACY_REPORTS.includes(r[0]))]).filter(([, list]) => list.length);
       const all = groups.flatMap(([, list]) => list);
       let kind = params.kind || 'attendance_daily';
@@ -803,8 +804,8 @@
     sub: 'School details, portals, attendance, notifications and security',
     async render(root, params) {
       const s = await api('settings-get');
-      const tab = PH.legacy && params.tab === 'notifications' ? 'school' : params.tab || 'school';
-      root.innerHTML = tabsHtml('stTabs', [['school', 'School'], ['portals', 'Portals'], ['attendance', 'Attendance'], ['notifications', 'Notifications'], ['security', 'Security']].filter(([k]) => !PH.legacy || k !== 'notifications'), tab) + '<div id="stPane"></div>';
+      const tab = PH.staff ? 'attendance' : PH.legacy && params.tab === 'notifications' ? 'school' : params.tab || 'school';
+      root.innerHTML = tabsHtml('stTabs', [['school', 'School'], ['portals', 'Portals'], ['attendance', 'Attendance'], ['notifications', 'Notifications'], ['security', 'Security']].filter(([k]) => (PH.staff ? k === 'attendance' : !PH.legacy || k !== 'notifications')), tab) + '<div id="stPane"></div>';
       const sw = (key, text, on) => `<label class="check" style="padding:8px 0"><input type="checkbox" data-k="${key}" ${on !== false ? 'checked' : ''}> ${esc(text)}</label>`;
       const save = async (key, value, msg) => { await api('settings-save', { key, value }); toast(msg || 'Settings saved.'); };
       const panes = {

@@ -28,13 +28,14 @@
     <form id="signinForm" class="signin-card" autocomplete="off" novalidate>
       <div class="brand-row"><img src="pwa-icon.svg" alt="" width="34" height="34"><div><strong>NEXORA</strong><span>Principal Hub</span></div></div>
       <h1>Sign in</h1>
-      <p class="muted">Enter all three codes. For your security, the hub does not say which one is wrong.</p>
-      <label class="field"><span><b class="lvl">1</b> School code</span>
+      <p class="muted" id="signinIntro">Enter all three codes. For your security, the hub does not say which one is wrong.</p>
+      <label class="field" id="schoolField"><span><b class="lvl">1</b> School code</span>
         <input id="schoolCode" type="password" autocapitalize="characters" spellcheck="false" autocomplete="off" required maxlength="100"></label>
-      <label class="field"><span><b class="lvl">2</b> Principal login code</span>
+      <label class="field"><span><b class="lvl" id="loginLvl">2</b> <span id="loginLabel">Principal login code</span></span>
         <input id="loginCode" type="password" autocapitalize="characters" spellcheck="false" autocomplete="off" required maxlength="100"></label>
-      <label class="field"><span><b class="lvl">3</b> Principal secret code</span>
+      <label class="field"><span><b class="lvl" id="secretLvl">3</b> <span id="secretLabel">Principal secret code</span></span>
         <input id="secretCode" type="password" autocapitalize="characters" spellcheck="false" autocomplete="off" required maxlength="100"></label>
+      <p id="signinModeNote" class="note" hidden></p>
       <label class="check"><input type="checkbox" id="showCodes"> Show codes</label>
       <p id="signinError" class="form-error" role="alert"></p>
       <button class="btn btn-gold btn-block" id="signinButton" type="submit">Sign in securely</button>
@@ -72,6 +73,7 @@
   <script src="nexora-api.js"></script>
   <script src="vendor/bcrypt.js"></script>
   <script src="principal-legacy.js?v=20261206"></script>
+  <script src="principal-staff.js?v=20261206"></script>
   <script src="principal-hub.js?v=20261206"></script>
   <script src="principal-hub-views.js?v=20261206"></script>
 </body>

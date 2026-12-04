@@ -38,6 +38,7 @@ const ASSETS_TO_CACHE = [
   './principal-hub.js',
   './principal-hub-views.js',
   './principal-legacy.js',
+  './principal-staff.js',
   './vendor/bcrypt.js',
   './manifest.json',
   './pwa-icon.svg',

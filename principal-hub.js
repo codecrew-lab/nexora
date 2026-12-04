@@ -152,6 +152,9 @@
   // Current-server mode: until the NEXORA server is updated, the hub uses the
   // Admin Hub backend already in the database (principal-legacy.js).
   let LEGACY = null;
+  // Teacher sign-in mode (principal-staff.js): on the current server, signed in with the teacher codes.
+  let STAFF = (() => { try { return sessionStorage.getItem('nexora-principal-token') === 'staff'; } catch { return false; } })();
+  let signinKind = 'staff';
   async function detectServer() {
     if (LEGACY !== null || !API) return LEGACY;
     try {
@@ -161,7 +164,7 @@
     } catch {
       return null; // offline: decide on the next attempt
     }
-    if (LEGACY) window.PHLegacy.setBase(API);
+    if (LEGACY) { window.PHLegacy.setBase(API); window.PHStaff?.setBase(API); }
     document.documentElement.classList.toggle('legacy', LEGACY);
     return LEGACY;
   }
@@ -170,7 +173,9 @@
     if (!API) throw new HubError('The NEXORA server address is not configured.', 'not_configured', 0);
     if (await detectServer()) {
       try {
-        return path === '/api/principal/login' ? await window.PHLegacy.login(body) : await window.PHLegacy.call(path.replace('/api/principal/', ''), body, token);
+        if (path === '/api/principal/login') return signinKind === 'staff' ? await window.PHStaff.login(body) : await window.PHLegacy.login(body);
+        const action = path.replace('/api/principal/', '');
+        return STAFF ? await window.PHStaff.call(action, body) : await window.PHLegacy.call(action, body, token);
       } catch (error) {
         throw new HubError(error.message, error.code || '', error.status ?? 400);
       }
@@ -506,10 +511,12 @@
   let current = null;
   let refreshTimer = null;
 
-  const LEGACY_HIDDEN = new Set(['exams', 'timetable']);
+  const ADMIN_LEGACY_HIDDEN = new Set(['exams', 'timetable']);
+  const STAFF_HIDDEN = new Set(['teachers', 'parents', 'announcements', 'audit']);
+  const hiddenView = key => LEGACY && (STAFF ? STAFF_HIDDEN : ADMIN_LEGACY_HIDDEN).has(key);
   function renderNav() {
     $('#nav').innerHTML = NAV.map(([group, items]) => `<div class="sb-group">${esc(group)}</div>` +
-      items.filter(([key]) => !(LEGACY && LEGACY_HIDDEN.has(key))).map(([key, icon, text]) => `<a href="#${key}" data-view="${key}"><span class="ico" aria-hidden="true">${icon}</span>${esc(text)}<span class="badge gold" data-nav-badge="${key}" hidden></span></a>`).join('')).join('');
+      items.filter(([key]) => !hiddenView(key)).map(([key, icon, text]) => `<a href="#${key}" data-view="${key}"><span class="ico" aria-hidden="true">${icon}</span>${esc(text)}<span class="badge gold" data-nav-badge="${key}" hidden></span></a>`).join('')).join('');
   }
 
   function setNavBadge(key, count) {
@@ -520,7 +527,7 @@
   }
 
   async function go(key, params = {}) {
-    if (!views[key] || (LEGACY && LEGACY_HIDDEN.has(key))) key = 'dashboard';
+    if (!views[key] || hiddenView(key)) key = 'dashboard';
     const changed = current !== key;
     current = key;
     clearInterval(refreshTimer);
@@ -560,7 +567,8 @@
       setNavBadge('parents', c.pending_requests);
       const stat = (labelText, value, hint, view, tone, params = '') =>
         `<button class="stat" data-go="${view}" data-params='${esc(params)}' style="--tone:${tone}"><span class="label">${esc(labelText)}</span><span class="value">${value}</span><span class="hint">${esc(hint)}</span></button>`;
-      root.innerHTML = `${LEGACY ? '<div class="note"><b>Current-server mode.</b> Examinations, timetable management, performance analytics, archiving, parent requests and phone notifications arrive with the NEXORA server update. Everything shown here is live.</div>' : ''}
+      root.innerHTML = `${!LEGACY ? '' : STAFF ? '<div class="note"><b>Teacher sign-in mode.</b> You are signed in with the school&#39;s teacher codes on the current server. Teacher accounts, parent records, announcements, school settings and the audit trail arrive with the NEXORA server update. Everything shown here is live.</div>'
+  : '<div class="note"><b>Current-server mode.</b> Examinations, timetable management, performance analytics, archiving, parent requests and phone notifications arrive with the NEXORA server update. Everything shown here is live.</div>'}
         <div class="stats">
           ${stat('Total students', num(c.students), `${num(c.archived_students)} archived`, 'students', 'var(--c1)')}
           ${stat('Total teachers', num(c.teachers), `${num(c.teachers_suspended)} suspended`, 'teachers', 'var(--c6)')}
@@ -596,11 +604,11 @@
           <div class="card"><div class="card-head"><h2>Class-wise attendance today</h2></div><div class="card-body">
             ${hbars(d.by_class.map(cl => ({ label: `${cl.class_name} (${cl.present}/${cl.students})`, value: pct(cl.present, cl.students) })))}</div></div>
           <div class="card"><div class="card-head"><h2>Quick actions</h2></div><div class="card-body"><div class="quick">
-            <button data-quick="teacher">Add teacher<small>with login codes</small></button>
+            ${STAFF && LEGACY ? '' : '<button data-quick="teacher">Add teacher<small>with login codes</small></button>'}
             <button data-quick="student">Add student<small>login and RFID card</small></button>
             <button data-go="attendance">Correct attendance<small>with a reason</small></button>
-            <button data-quick="announcement">New announcement<small>to classes or all</small></button>
-            ${LEGACY ? '' : '<button data-quick="exam">Create exam<small>schedule and publish</small></button>'}
+            ${STAFF && LEGACY ? '<button data-go="notifications">Send notification<small>to classes or all</small></button>' : '<button data-quick="announcement">New announcement<small>to classes or all</small></button>'}
+            ${LEGACY && !STAFF ? '' : '<button data-quick="exam">Create exam<small>schedule and publish</small></button>'}
             <button data-go="reports">Run a report<small>PDF or CSV</small></button>
           </div></div></div>
         </div>
@@ -1229,14 +1237,37 @@
     ['#schoolCode', '#loginCode', '#secretCode'].forEach(s => { $(s).value = ''; });
     document.title = 'Principal Hub · NEXORA';
     applyThemeLabels();
-    $('#schoolCode').focus();
+    setSigninKind(LEGACY ? signinKind : 'principal');
+  }
+
+  // Which codes the sign-in form asks for. On the current server: the
+  // teacher codes (default) or the Admin Hub codes.
+  function setSigninKind(kind) {
+    signinKind = kind;
+    const staff = kind === 'staff';
+    $('#schoolField').hidden = staff;
+    $('#loginLvl').textContent = staff ? '1' : '2';
+    $('#secretLvl').textContent = staff ? '2' : '3';
+    $('#loginLabel').textContent = staff ? 'Teacher login code' : LEGACY ? 'Admin login code' : 'Principal login code';
+    $('#secretLabel').textContent = staff ? 'Teacher access code' : LEGACY ? 'Admin secret code' : 'Principal secret code';
+    $('#signinIntro').textContent = staff ? 'Sign in with the school\'s teacher codes (the ones used in the Teacher portal).'
+      : 'Enter all three codes. For your security, the hub does not say which one is wrong.';
+    const note = $('#signinModeNote');
+    note.hidden = !LEGACY;
+    note.innerHTML = !LEGACY ? '' : staff
+      ? 'Teacher sign-in mode: the hub runs on the current server with teacher permissions. <button type="button" class="link" id="kindSwitch">Use Admin Hub codes instead</button>'
+      : 'Admin Hub codes from the earlier Admin Hub. <button type="button" class="link" id="kindSwitch">Use the teacher codes instead</button>';
+    $('#kindSwitch')?.addEventListener('click', () => { setSigninKind(staff ? 'admin' : 'staff'); $('#signinError').textContent = ''; });
+    (staff ? $('#loginCode') : $('#schoolCode')).focus();
   }
 
   $('#showCodes').addEventListener('change', e => ['#schoolCode', '#loginCode', '#secretCode'].forEach(s => { $(s).type = e.target.checked ? 'text' : 'password'; }));
   $('#signinForm').addEventListener('submit', async event => {
     event.preventDefault();
+    const staffKind = LEGACY && signinKind === 'staff';
     const codes = { school_code: $('#schoolCode').value.trim(), login_code: $('#loginCode').value.trim(), secret_code: $('#secretCode').value.trim() };
-    if (!codes.school_code || !codes.login_code || !codes.secret_code) { $('#signinError').textContent = 'Enter all three codes.'; return; }
+    if ((!staffKind && !codes.school_code) || !codes.login_code || !codes.secret_code) { $('#signinError').textContent = staffKind ? 'Enter both teacher codes.' : 'Enter all three codes.'; return; }
+    STAFF = staffKind;
     const button = $('#signinButton');
     button.disabled = true;
     button.textContent = 'Checking…';
@@ -1285,7 +1316,7 @@
   window.PH = { $, $$, esc, num, pct, fmtPct, fmtDate, fmtDay, fmtTime, fmtDateTime, ago, isoDay, localInput, debounce, label, initials, toast, modal, confirmDialog, api, table,
     loading, emptyState, badge, statusBadge, attBadge, tapBadge, barChart, lineChart, hbars, download, toCSV, cellText, printDocument, printTable, copy, lookups,
     resetLookups: () => { lookupsCache = null; }, options, chipOptions, checkedValues, studentPicker, showCredentials, views, go, actionsBar, autoRefresh,
-    studentProfile, teacherProfile, get current() { return current; }, get legacy() { return LEGACY === true; }, session };
+    studentProfile, teacherProfile, get current() { return current; }, get legacy() { return LEGACY === true; }, get staff() { return LEGACY === true && STAFF; }, session };
 
   // Resume a session in this tab, if any.
   document.addEventListener('DOMContentLoaded', async () => {
