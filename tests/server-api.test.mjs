@@ -125,7 +125,7 @@ try {
   check('wrong access code rejected', r.error?.status === 401 && r.data.session === null, r);
   r = await teacher.client.auth.signInWithTeacherCodes({ loginCode: ' LOGIN-CODE ', accessCode: 'ACCESS-CODE' });
   check('teacher codes sign in to the existing account', !r.error && r.data.session?.user?.id === TEACHER_ID && r.data.session.user.user_metadata.display_name === 'Head Teacher', r);
-  check('no account was created', (await q('select count(*)::int n from auth.users'))[0].n === 2);
+  check('no account was created', (await q("select count(*)::int n from auth.users where email <> 'principal-hub@nexora.local'"))[0].n === 2);
 
   console.log('teacher data access');
   r = await teacher.client.from('students').select('*').order('created_at', { ascending: false });

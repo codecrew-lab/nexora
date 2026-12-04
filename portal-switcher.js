@@ -6,12 +6,13 @@
   const portals = [
     { id: 'student', label: 'Student', short: 'NEXORA', href: 'index.html' },
     { id: 'teacher', label: 'Teacher', short: 'NEXORA-T', href: 'teacher.html' },
-    { id: 'parent', label: 'Parent', short: 'NEXORA-P', href: 'parent.html' }
+    { id: 'parent', label: 'Parent', short: 'NEXORA-P', href: 'parent.html' },
+    { id: 'principal', label: 'Principal Hub', short: 'Principal', href: 'principal.html' }
   ];
 
   const currentFile = (location.pathname.split('/').pop() || 'index.html').toLowerCase();
-  // The chooser page already lists the three portals.
-  if (currentFile === 'portals.html') return;
+  // The chooser page already lists the portals; the Principal Hub has its own menu.
+  if (currentFile === 'portals.html' || currentFile === 'principal.html') return;
   const current = currentFile.startsWith('teacher') ? 'teacher'
     : currentFile.startsWith('parent') ? 'parent' : 'student';
 

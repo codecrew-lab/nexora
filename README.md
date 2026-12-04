@@ -4,7 +4,7 @@ A school portal with RFID attendance. Students tap a card at the classroom
 reader and are marked present. Teachers, students and parents see the same
 records in their portals.
 
-- **Web portal (PWA)**: student, parent and teacher pages, published by GitHub
+- **Web portal (PWA)**: student, parent and teacher pages and the Principal Hub, published by GitHub
   Pages at <https://codecrew-lab.github.io/nexora/>
 - **Android apps**: NEXORA (student), NEXORA-P (parent), NEXORA-T (teacher),
   which wrap the same web pages
@@ -30,6 +30,7 @@ records in their portals.
   attendance-utils.js     Shared attendance display rules (RFID vs manual, late)
   teacher-rfid.js         Teacher portal RFID panel
   teacher-enroll.js       Teacher portal: add a user and map their RFID card
+  principal.html          Principal Hub (principal-hub.js, principal-hub-views.js, principal.css)
   push-notifications.js   Turn notifications on or off for this device
   sw.js, pwa-installer.js Offline cache and install prompt
 app/                    Android apps (Kotlin WebView). Web files are copied in at build time.
@@ -43,6 +44,7 @@ server/                 NEXORA server: sign-in, data access, parent report, stud
   src/auth.js             Passwords, tokens, sessions
   src/push.js             Web push notifications
   scripts/db.js           npm run db:setup | db:migrate | db:check
+  scripts/principal.js    npm run principal:setup (the principal's sign-in codes)
 db/
   platform.sql            Roles, auth schema and auth.uid()/auth.jwt(). Applied first
   migrations/             The whole schema, applied in filename order
@@ -57,6 +59,7 @@ tests/                  Database, server API and UI tests
 - [RFID attendance: how it works and how to deploy](docs/rfid-attendance.md)
 - [RFID reader: wiring, flashing, troubleshooting](hardware/nexora_rfid_reader/README.md)
 - [Teacher sign-in setup](docs/teacher-login.md)
+- [Principal Hub: setup, security and features](docs/principal-hub.md)
 
 ## Developing
 

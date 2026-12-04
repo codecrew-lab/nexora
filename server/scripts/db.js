@@ -12,7 +12,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 
-const repo = fileURLToPath(new URL('../..', import.meta.url));
+// db/ sits beside server/ in the repository, and inside the deployed package
+// (server files + db/ in one folder) when migrations are run on the host.
+const serverDir = fileURLToPath(new URL('..', import.meta.url));
+const repo = fs.existsSync(path.join(serverDir, 'db/migrations')) ? serverDir : fileURLToPath(new URL('../..', import.meta.url));
 const command = process.argv[2];
 const baseline = process.argv.includes('--baseline');
 

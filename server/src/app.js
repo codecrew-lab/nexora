@@ -11,7 +11,9 @@
 //   POST /api/functions/student-enroll           teacher adds a student, login and RFID card
 //   POST /api/functions/push-notify              notification subscribe / unsubscribe / teacher broadcast
 //   POST /api/functions/resource-download        a published school file, for the portal user it is addressed to
-//   (The Admin Hub runs inside the database: POST /api/rpc/nexora_admin_api, see db/migrations.)
+//   POST /api/functions/parent-request           a parent sends a request to the school (by student code)
+//   POST /api/principal/login        Principal Hub sign-in (school code + login code + secret code)
+//   POST /api/principal/<action>     Principal Hub actions (nexora_admin.a_<action> in the database)
 //   POST /api/rfid/attendance       RFID readers (device secret, not browsers)
 //   GET  /healthz
 import crypto from 'node:crypto';
@@ -76,6 +78,9 @@ export function createApp({ db, config, log = console, push = null }) {
   const studentLimiter = createLimiter(10);
   const parentLimiter = createLimiter(8);
   const pushLimiter = createLimiter(20);
+  const principalLimiter = createLimiter(5);
+  const stepUpLimiter = createLimiter(8);
+  const parentRequestLimiter = createLimiter(10);
   const functionCache = new Map();
 
   // Behind a reverse proxy the caller's address is the LAST X-Forwarded-For
@@ -116,6 +121,26 @@ export function createApp({ db, config, log = console, push = null }) {
     return { role: 'authenticated', claims: verifyJwt(token, config.jwtSecret) };
   }
 
+  // The same, refusing tokens whose session has been ended (sign-out, a new
+  // password, or the principal deactivating the account), so that takes
+  // effect at once rather than when the one-hour token runs out.
+  async function liveContext(req) {
+    const context = requestContext(req);
+    const sessionId = context.claims?.session_id;
+    if (context.role === 'authenticated' && typeof sessionId === 'string') {
+      const { rows } = await db.run(null, query => query(
+        `select 1 from auth.nexora_sessions where id::text = $1 and expires_at > now()`, [sessionId]));
+      if (!rows.length) throw new ApiError(401, 'session_revoked', 'Your session has ended. Please sign in again.');
+    }
+    return context;
+  }
+
+  // School switches set in the Principal Hub (Settings → Portals).
+  async function portalSettings() {
+    const { rows } = await db.run(null, query => query("select value from nexora_admin.settings where key = 'portal'"));
+    return rows[0]?.value ?? {};
+  }
+
   async function lookupFunction(name) {
     const cached = functionCache.get(name);
     if (cached && cached.expires > Date.now()) return cached.overloads;
@@ -141,10 +166,33 @@ export function createApp({ db, config, log = console, push = null }) {
     const session = await signInWithPassword(db, config.jwtSecret, email, password);
     if (!session) {
       studentLimiter.hit(key);
+      if (email.endsWith('@teachers.nexora.local')) await logTeacherSignIn({ email }, false, 'wrong access code', req);
       throw new ApiError(400, 'invalid_credentials', 'Invalid login credentials');
     }
     studentLimiter.clear(key);
+    const role = session.user?.app_metadata?.role;
+    const portal = await portalSettings().catch(() => ({}));
+    const closed = (role === 'student' && portal.student_portal === false) || (role === 'teacher' && portal.teacher_portal === false);
+    if (closed) {
+      await endSession(db, session.refresh_token);
+      throw new ApiError(403, 'portal_closed', `The school has switched off the ${role} portal for now. Please contact the school.`);
+    }
+    if (email.endsWith('@teachers.nexora.local')) await logTeacherSignIn({ email }, true, 'password sign-in', req);
     send(res, 200, session);
+  }
+
+  // Teacher sign-ins, for the principal's view of teacher activity. Never
+  // allowed to break a sign-in.
+  async function logTeacherSignIn(who, success, reason, req) {
+    try {
+      await db.run(null, query => query(
+        `insert into nexora_admin.teacher_sign_ins (teacher_id, teacher_code, success, reason, ip)
+         select t.id, t.teacher_code, $3, $4, $5 from nexora_admin.teachers t left join auth.users u on u.id = t.auth_user_id
+         where ($1::text is not null and t.login_code = $1) or ($2::text is not null and lower(u.email) = lower($2)) limit 1`,
+        [who.loginCode ?? null, who.email ?? null, success, reason, clientIp(req)]));
+    } catch (error) {
+      log.error('Could not record a teacher sign-in:', error?.message || error);
+    }
   }
 
   async function teacherLogin(req, res, body) {
@@ -155,6 +203,9 @@ export function createApp({ db, config, log = console, push = null }) {
     const loginCode = typeof body.login_code === 'string' ? body.login_code.trim() : '';
     const accessCode = typeof body.access_code === 'string' ? body.access_code : '';
     const sharedConfigured = Boolean(config.teacherLoginCode && config.teacherAccessCode);
+    if ((await portalSettings().catch(() => ({}))).teacher_portal === false) {
+      throw new ApiError(403, 'portal_closed', 'The school has switched off the teacher portal for now. Please contact the principal.');
+    }
 
     // 1. The shared teacher codes from the server environment.
     if (sharedConfigured) {
@@ -175,14 +226,25 @@ export function createApp({ db, config, log = console, push = null }) {
     // 2. An individual teacher account created in the Admin Hub.
     const code = loginCode.toUpperCase();
     const teacher = /^[A-Z0-9-]{6,40}$/.test(code) ? (await db.run(null, query => query(
-      `select t.access_code_hash, u.email from nexora_admin.teachers t join auth.users u on u.id = t.auth_user_id
-       where t.login_code = $1 and t.active and u.deleted_at is null`, [code]))).rows[0] : null;
+      `select t.access_code_hash, t.status, u.email from nexora_admin.teachers t join auth.users u on u.id = t.auth_user_id
+       where t.login_code = $1 and u.deleted_at is null`, [code]))).rows[0] : null;
     const accessOk = await bcrypt.compare(accessCode.trim().toUpperCase().slice(0, 100), teacher?.access_code_hash || DUMMY_CODE_HASH);
-    if (teacher && accessOk) {
+    if (teacher && accessOk && teacher.status === 'active') {
       const session = await signInAsEmail(db, config.jwtSecret, teacher.email);
       if (session) {
         teacherLimiter.clear(ip);
+        await logTeacherSignIn({ loginCode: code }, true, 'login code', req);
         return send(res, 200, session);
+      }
+    }
+    if (teacher) {
+      await logTeacherSignIn({ loginCode: code }, false, !accessOk ? 'wrong access code' : `account ${teacher.status}`, req);
+      // Only someone holding the right codes learns the account is switched off.
+      if (accessOk) {
+        teacherLimiter.hit(ip);
+        throw new ApiError(403, 'account_disabled', teacher.status === 'suspended'
+          ? 'This teacher account is suspended. Please contact the principal.'
+          : 'This teacher account is not active. Please contact the principal.');
       }
     }
 
@@ -211,7 +273,7 @@ export function createApp({ db, config, log = console, push = null }) {
 
   // ------------------------------------------------------------------ data
   async function tableQuery(req, res, body) {
-    const context = requestContext(req);
+    const context = await liveContext(req);
     const built = buildTableQuery(body);
     if (built.empty) return send(res, 200, built.hasBody ? '{"data":[]}' : '{"data":null}');
     const result = await db.run(context, query => query(built.sql, built.params));
@@ -219,7 +281,10 @@ export function createApp({ db, config, log = console, push = null }) {
   }
 
   async function rpc(req, res, body, name) {
-    const context = requestContext(req);
+    // The Principal Hub's entry point is reached only through /api/principal,
+    // which adds rate limits and hashing (browser roles cannot run it anyway).
+    if (/^nexora_admin/i.test(name)) throw new ApiError(404, 'PGRST202', `Could not find the function public.${name} in the schema cache`);
+    const context = await liveContext(req);
     ident(name, 'function');
     const overloads = await lookupFunction(name);
     if (!overloads.length) {
@@ -255,24 +320,28 @@ export function createApp({ db, config, log = console, push = null }) {
         const show = name => portal[name] !== false;
         const students = JSON.parse(await jsonRows(query,
           `select student_name, class_name, student_code, study_hours, teacher_request, areas_to_improve
-           from public.students where student_code = $1 limit 2`, [code]));
+           from public.students where student_code = $1 and archived_at is null limit 2`, [code]));
         await query('insert into nexora_admin.parent_access_log (student_code, success) values ($1, $2)', [code, students.length === 1]);
         // Keep about a year of visits.
         if (Math.random() < 0.01) await query("delete from nexora_admin.parent_access_log where created_at < now() - interval '400 days'");
         if (students.length !== 1) return null;
+        // The principal can pause parent access for one child.
+        if ((await query(
+          `select 1 from nexora_admin.parent_access_blocks b join public.students s on s.id = b.student_id where s.student_code = $1`, [code])).rows.length) {
+          return { paused: true };
+        }
         const student = students[0];
         if (!show('parent_show_teacher_notes')) { student.teacher_request = null; student.areas_to_improve = null; }
         const hidden = ['attendance', 'homework', 'timetable', 'teacher_notes'].filter(name => !show('parent_show_' + name));
-        const announcements = await jsonRows(query,
-          `select id, title, body, pinned, publish_at from public.announcements
-           where published and publish_at <= now() and (expires_at is null or expires_at > now())
-             and 'parents' = any(audience) and (class_name is null or class_name = $1)
-           order by pinned desc, publish_at desc limit 50`, [student.class_name]);
+        const announcements = (await query('select nexora_admin.parent_announcements($1, $2)::text as body', [code, student.class_name])).rows[0].body;
+        const requests = await jsonRows(query,
+          `select id, subject, message, status, response, responded_at, created_at from nexora_admin.parent_messages
+           where student_code = $1 order by created_at desc limit 20`, [code]);
         const resources = await jsonRows(query,
           `select id, title, description, kind, body, url, file_name, mime_type, size_bytes, folder from public.school_resources
            where published and 'parents' = any(audience) and (class_name is null or class_name = $1)
            order by folder nulls first, title limit 200`, [student.class_name]);
-        const extra = `,"hidden":${JSON.stringify(hidden)},"announcements":${announcements},"resources":${resources}`;
+        const extra = `,"hidden":${JSON.stringify(hidden)},"announcements":${announcements},"resources":${resources},"requests":${requests}`;
         const attendance = !show('parent_show_attendance') ? '[]' : await jsonRows(query,
           `select attendance_date, status, created_at, marked_by, source, scanned_at, is_late
            from public.attendance_records where student_code = $1
@@ -286,13 +355,17 @@ export function createApp({ db, config, log = console, push = null }) {
            from public.student_updates where student_code = $1 and status in ('Completed', 'Not Completed')
            order by updated_at desc limit 500`, [code]);
         const timetable = !show('parent_show_timetable') ? '[]' : await jsonRows(query,
-          `select id, day_of_week, period_type, title, start_time, end_time, room, note
-           from public.pulse_timetable order by day_of_week asc, start_time asc`, []);
+          `select id, day_of_week, period_type, title, start_time, end_time, room, note, subject, class_name
+           from public.pulse_timetable where published and (class_name is null or class_name = $1)
+           order by day_of_week asc, start_time asc`, [student.class_name]);
         return `{"success":true,"student":${JSON.stringify(student)},"attendance":${attendance},` +
           `"assignments":${assignments},"updates":${updates},"timetable":${timetable}${extra}}`;
       });
       if (report?.closed) {
         return send(res, 200, { success: false, error: 'The school has switched off parent access by student code. Please contact the school.' });
+      }
+      if (report?.paused) {
+        return send(res, 200, { success: false, error: 'Parent access for this student is paused by the school. Please contact the school.' });
       }
       if (!report) {
         return send(res, 200, { success: false, error: 'Invalid student code. Please check the exact code with the teacher.' });
@@ -313,7 +386,7 @@ export function createApp({ db, config, log = console, push = null }) {
       send(res, 401, { error: 'Sign in as a teacher first.' });
       return null;
     }
-    const caller = await loadUser(db, requestContext(req).claims.sub);
+    const caller = await loadUser(db, (await liveContext(req)).claims.sub);
     if (!caller || !isTeacher(caller)) {
       send(res, 403, { error: refusal });
       return null;
@@ -474,7 +547,7 @@ export function createApp({ db, config, log = console, push = null }) {
     if (!Number.isSafeInteger(resourceId) || resourceId <= 0) return send(res, 400, { error: 'Unknown file.' });
     let allowed = false;
     if (req.headers.authorization) {
-      const context = requestContext(req);
+      const context = await liveContext(req);
       const { rows } = await db.run(context, query => query('select id from public.school_resources where id = $1', [resourceId]));
       allowed = rows.length === 1;
     } else {
@@ -486,7 +559,7 @@ export function createApp({ db, config, log = console, push = null }) {
         `select 1 from public.school_resources r, public.students s
          where r.id = $1 and s.student_code = $2 and r.published and 'parents' = any(r.audience)
            and (r.class_name is null or r.class_name = s.class_name)
-           and coalesce((select (value ->> 'parent_code_access')::boolean from nexora_admin.settings where key = 'portal'), true)`, [resourceId, code]));
+           and nexora_admin.parent_access_ok(s.student_code)`, [resourceId, code]));
       allowed = rows.length === 1;
       if (!allowed) parentLimiter.hit(ip);
     }
@@ -521,7 +594,7 @@ export function createApp({ db, config, log = console, push = null }) {
         let studentCode;
         if (body.role === 'student') {
           // Throws 401 for a missing, bad or expired token.
-          const context = requestContext(req);
+          const context = await liveContext(req);
           if (context.role !== 'authenticated') return send(res, 401, { error: 'Please sign in again.' });
           const { rows } = await db.run(null, query => query(
             'select student_code from public.students where auth_user_id = $1', [context.claims.sub]));
@@ -664,6 +737,165 @@ export function createApp({ db, config, log = console, push = null }) {
     }
   }
 
+  // ------------------------------------------------------ parent requests
+  // A parent (by student code) sends a request to the school; the principal
+  // answers it in the Principal Hub and the reply shows in the parent portal.
+  //   { student_code, parent_name, contact?, subject, message }
+  async function parentRequest(req, res, body) {
+    const ip = clientIp(req);
+    if (parentRequestLimiter.blocked(ip)) return send(res, 429, { error: 'Too many requests from this device. Please wait and try again later.' });
+    const text = (value, max) => (typeof value === 'string' ? value.trim().replace(/\s+/g, ' ').slice(0, max + 1) : '');
+    const code = text(body.student_code, 40).toUpperCase();
+    const name = text(body.parent_name, 120);
+    const contact = text(body.contact, 200);
+    const subject = text(body.subject, 160);
+    const message = typeof body.message === 'string' ? body.message.trim().slice(0, 2001) : '';
+    if (!/^[A-Z0-9-]{4,40}$/.test(code)) return send(res, 400, { error: 'Invalid student code.' });
+    if (name.length < 2 || name.length > 120) return send(res, 400, { error: 'Enter your name (2 to 120 characters).' });
+    if (contact.length > 200) return send(res, 400, { error: 'The contact detail is too long.' });
+    if (subject.length < 2 || subject.length > 160) return send(res, 400, { error: 'Enter a subject (2 to 160 characters).' });
+    if (message.length < 2 || message.length > 2000) return send(res, 400, { error: 'Write your message (up to 2000 characters).' });
+    parentRequestLimiter.hit(ip);
+    const saved = await db.run(null, async query => {
+      const { rows } = await query(
+        `select s.id from public.students s where s.student_code = $1 and nexora_admin.parent_access_ok(s.student_code)`, [code]);
+      if (!rows[0]) return null;
+      const open = (await query(`select count(*)::int as n from nexora_admin.parent_messages where student_code = $1 and status <> 'resolved'`, [code])).rows[0].n;
+      if (open >= 5) return { busy: true };
+      return (await query(
+        `insert into nexora_admin.parent_messages (student_id, student_code, parent_name, contact, subject, message)
+         values ($1, $2, $3, $4, $5, $6) returning id, status, created_at`,
+        [rows[0].id, code, name, contact || null, subject, message])).rows[0];
+    });
+    if (!saved) return send(res, 400, { error: 'This student code cannot send requests. Please check it or contact the school.' });
+    if (saved.busy) return send(res, 429, { error: 'You already have 5 open requests. Please wait for the school to reply.' });
+    send(res, 200, { ok: true, request: saved });
+  }
+
+  // ------------------------------------------------------- Principal Hub
+  //   POST /api/principal/login   { school_code, login_code, secret_code }
+  //   POST /api/principal/<action> with "Authorization: Bearer <hub token>"
+  // The actions live in the database (nexora_admin.a_<action>); this layer
+  // adds per-address limits, makes and hashes credentials (so secrets never
+  // need hashing in the browser) and sends phone notifications afterwards.
+  const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const randomCode = (groups, size, prefix) => {
+    const parts = prefix ? [prefix] : [];
+    for (let g = 0; g < groups; g++) {
+      let part = '';
+      for (let i = 0; i < size; i++) part += CODE_ALPHABET[crypto.randomInt(CODE_ALPHABET.length)];
+      parts.push(part);
+    }
+    return parts.join('-');
+  };
+  const ADMIN_STATUS = {
+    admin_session_required: 401, admin_session_expired: 401, invalid_credentials: 401, invalid_code: 401,
+    account_locked: 423, too_many_attempts: 429, not_configured: 503, forbidden: 403, step_up_required: 403,
+    not_found: 404, conflict: 409, duplicate_teacher: 409, duplicate_exam: 409, card_in_use: 409, file_too_large: 413,
+    internal_error: 500,
+  };
+
+  async function callAdmin(action, token, body) {
+    const { rows } = await db.run(null, query => query(
+      'select public.nexora_admin_api($1, $2, $3::text::jsonb)::text as body', [action, token, JSON.stringify(body)]));
+    return JSON.parse(rows[0].body);
+  }
+
+  // Credentials the action needs, made or checked here. Returns what to show
+  // the principal once.
+  async function prepareCredentials(action, body) {
+    const shown = {};
+    if (action === 'teacher-save' && !body.id) {
+      if (body.generate_teacher_code || !body.teacher_code) body.teacher_code = randomCode(1, 5, 'TCH');
+      if (body.generate_login_code || !body.login_code) body.login_code = randomCode(2, 4, 'TL');
+    }
+    if ((action === 'teacher-save' && !body.id) || action === 'teacher-credentials') {
+      if (action === 'teacher-credentials' && body.generate_login_code) body.login_code = randomCode(2, 4, 'TL');
+      let code = typeof body.access_code === 'string' ? body.access_code.trim().toUpperCase() : '';
+      if (body.generate_access_code || !code) code = randomCode(3, 4);
+      if (!/^[!-~]{8,60}$/.test(code)) throw new ApiError(400, 'invalid_input', 'An access code is 8 to 60 letters, digits or symbols, without spaces.');
+      body.access_code = code;
+      body.access_code_hash = await hashPassword(code);
+      shown.access_code = code;
+      if (body.login_code) shown.login_code = String(body.login_code).trim().toUpperCase();
+      if (body.teacher_code) shown.teacher_code = String(body.teacher_code).trim().toUpperCase();
+    }
+    if (['student-save', 'student-password'].includes(action) && (body.generate_password || typeof body.password === 'string')) {
+      const password = body.generate_password ? randomCode(3, 4) : body.password;
+      if (password.length < 10 || password.length > 72) throw new ApiError(400, 'invalid_input', 'Password must be between 10 and 72 characters.');
+      body.password_hash = await hashPassword(password);
+      shown.password = password;
+    }
+    delete body.password;
+    delete body.generate_password;
+    return Object.keys(shown).length ? shown : null;
+  }
+
+  async function principal(req, res, body, action) {
+    if (!/^[a-z][a-z-]{1,39}$/.test(action || '')) throw new ApiError(404, 'not_found', 'Not found.');
+    const ip = clientIp(req);
+    const reply = result => {
+      if (result?.error) return send(res, ADMIN_STATUS[result.error.code] || 400, result);
+      return send(res, 200, result);
+    };
+
+    if (action === 'login') {
+      if (principalLimiter.blocked(ip)) {
+        throw new ApiError(429, 'too_many_attempts', 'Too many sign-in attempts. Please wait 15 minutes and try again.');
+      }
+      const field = name => (typeof body[name] === 'string' ? body[name].slice(0, 120) : '');
+      const result = await callAdmin('auth-principal', null, {
+        school_code: field('school_code'), login_code: field('login_code'), secret_code: field('secret_code'),
+        ip, user_agent: String(req.headers['user-agent'] || '').slice(0, 300),
+      });
+      if (result.error) principalLimiter.hit(ip);
+      else principalLimiter.clear(ip);
+      return reply(result);
+    }
+
+    const token = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+    if (!/^[0-9a-f]{64}$/.test(token)) {
+      return send(res, 401, { error: { message: 'Please sign in to the Principal Hub.', code: 'admin_session_required' } });
+    }
+    if (action === 'step-up') {
+      if (stepUpLimiter.blocked(ip)) throw new ApiError(429, 'too_many_attempts', 'Too many attempts. Please wait 15 minutes and try again.');
+      const result = await callAdmin('step-up', token, { secret_code: typeof body.secret_code === 'string' ? body.secret_code.slice(0, 120) : '' });
+      if (result.error) stepUpLimiter.hit(ip);
+      return reply(result);
+    }
+
+    // Body fields the browser may not set itself.
+    delete body.access_code_hash;
+    delete body.password_hash;
+    const credentials = await prepareCredentials(action, body);
+    const result = await callAdmin(action, token, body);
+    if (result.error) return reply(result);
+    if (credentials) {
+      // The database's answer is the truth for codes it may have normalised.
+      result.credentials = { ...credentials, ...['teacher_code', 'login_code', 'access_code'].reduce((acc, key) => {
+        if (result[key]) acc[key] = result[key];
+        return acc;
+      }, {}) };
+    }
+
+    // Phone notifications after the change is saved; a failure never undoes it.
+    // Announcements honour the school's switch; direct notices and results always go.
+    if (result.push) {
+      try {
+        result.push_result = push
+          ? await push.deliverPlan(result.push, { respectAnnouncementSwitch: action === 'announcement-save' })
+          : { skipped: 'Phone notifications are not configured on the server.' };
+      } catch (error) {
+        log.error('Principal Hub notification failed:', error?.message || error);
+        result.push_result = { error: 'The change was saved, but the phone notifications could not be sent.' };
+      }
+    }
+    if (result.push_scheduled) result.push_result = { scheduled: true };
+    if (action === 'notifications-overview') result.configured = Boolean(push?.configured);
+    delete result.push;
+    send(res, 200, result);
+  }
+
   // ---------------------------------------------------------------- routing
   const routes = new Map([
     ['/api/auth/login', login],
@@ -676,6 +908,7 @@ export function createApp({ db, config, log = console, push = null }) {
     ['/api/functions/student-enroll', studentEnroll],
     ['/api/functions/push-notify', pushNotify],
     ['/api/functions/resource-download', resourceDownload],
+    ['/api/functions/parent-request', parentRequest],
   ]);
 
   return async function handle(req, res) {
@@ -715,15 +948,17 @@ export function createApp({ db, config, log = console, push = null }) {
       }
 
       const rpcMatch = path.match(/^\/api\/rpc\/([^/]+)$/);
-      const route = routes.get(path) || (rpcMatch ? rpc : null);
+      const principalMatch = path.match(/^\/api\/principal\/([^/]+)$/);
+      const route = routes.get(path) || (rpcMatch ? rpc : principalMatch ? principal : null);
       if (!route) throw new ApiError(404, 'not_found', 'Not found.');
       if (req.method !== 'POST') throw new ApiError(405, 'method_not_allowed', 'Method not allowed.');
       signedIn = Boolean(req.headers.authorization);
-      const body = await readJson(req);
+      // Principal Hub bulk student imports can be larger than other requests.
+      const body = await readJson(req, principalMatch ? 4 * MAX_BODY_BYTES : MAX_BODY_BYTES);
       if (!body || typeof body !== 'object' || Array.isArray(body)) {
         throw new ApiError(400, 'invalid_json', 'The request body must be a JSON object.');
       }
-      await route(req, res, body, rpcMatch?.[1]);
+      await route(req, res, body, rpcMatch?.[1] ?? principalMatch?.[1]);
     } catch (error) {
       if (res.headersSent) return res.end();
       const apiError = toApiError(error, { signedIn });

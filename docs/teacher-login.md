@@ -14,10 +14,12 @@ The teacher portal's sign-in form has two fields: **Login Code** and
    `teacher@auraway.app` and returns it. It never creates accounts, changes
    passwords or touches student data.
 
-If they do not match, the server checks the individual teacher accounts in the
-database (`nexora_admin.teachers`: a login code and a bcrypt-hashed access
-code). A match signs in that teacher's own account, so records they create
-carry their name. Deactivated teachers cannot sign in.
+If they do not match, the server checks the individual teacher accounts the
+principal creates in the Principal Hub (`nexora_admin.teachers`: a login code
+and a bcrypt-hashed access code). A match signs in that teacher's own account,
+so records they create carry their name. Inactive and suspended teachers cannot
+sign in, and deactivating a teacher ends their open sessions at once. Every
+sign-in is logged for the principal. See [principal-hub.md](principal-hub.md).
 
 On the deployed server (which only knows the shared codes), the portal first
 tries the ordinary password sign-in with `<login code>@teachers.nexora.local`

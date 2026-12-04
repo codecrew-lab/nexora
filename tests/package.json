@@ -4,11 +4,12 @@
   "type": "module",
   "description": "Database, server API, RFID endpoint and UI tests for NEXORA",
   "scripts": {
-    "test": "npm run test:db && npm run test:api && npm run test:ui && npm run test:e2e",
+    "test": "npm run test:db && npm run test:api && npm run test:ui && npm run test:e2e && npm run test:principal",
     "test:db": "node rfid-database.test.mjs",
     "test:api": "node server-api.test.mjs",
     "test:ui": "node teacher-ui.test.mjs",
-    "test:e2e": "node rfid-endpoint.test.mjs"
+    "test:e2e": "node rfid-endpoint.test.mjs",
+    "test:principal": "node principal-hub.test.mjs && node principal-ui.test.mjs"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.2.17",

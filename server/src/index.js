@@ -30,6 +30,12 @@ if (push.configured) {
   }, PUSH_POLL_MS).unref();
 }
 
+// Scheduled Principal Hub announcements: send their phone notification when
+// they go live (or record "portals only" when push is not configured).
+setInterval(() => {
+  push.processScheduled().catch(error => console.error('Scheduled announcement error:', error?.message || error));
+}, 30000).unref();
+
 server.listen(config.port, () => {
   console.log(`NEXORA server listening on port ${config.port}`);
   if (!config.teacherLoginCode || !config.teacherAccessCode) console.warn('Teacher sign-in is disabled: set TEACHER_LOGIN_CODE and TEACHER_ACCESS_CODE.');

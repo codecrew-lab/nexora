@@ -1,4 +1,4 @@
-const CACHE_NAME = 'NEXORA-Pwa-v54';
+const CACHE_NAME = 'NEXORA-Pwa-v55';
 
 // Keep this list limited to files that should be available offline.
 // Each file is cached independently so one missing/renamed optional page
@@ -33,6 +33,10 @@ const ASSETS_TO_CACHE = [
   './school-content.js',
   './attendance-report.js',
   './principal-alerts.js',
+  './principal.html',
+  './principal.css',
+  './principal-hub.js',
+  './principal-hub-views.js',
   './manifest.json',
   './pwa-icon.svg',
   './pwa-icon.png'
@@ -130,6 +134,9 @@ self.addEventListener('push', event => {
     badge: new URL('./pwa-icon.png', scope).href,
     tag: data.tag || undefined,
     renotify: Boolean(data.tag),
+    // Urgent principal notices stay on screen until they are dismissed.
+    requireInteraction: data.urgent === true,
+    vibrate: data.urgent === true ? [200, 100, 200, 100, 200] : undefined,
     data: { url: new URL(data.url || './index.html', scope).href }
   }));
 });

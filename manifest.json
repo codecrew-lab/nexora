@@ -35,6 +35,12 @@
       "short_name": "NEXORA-T",
       "url": "./teacher.html",
       "description": "Roster & Attendance Management"
+    },
+    {
+      "name": "Principal Hub",
+      "short_name": "Principal",
+      "url": "./principal.html",
+      "description": "School management for the principal"
     }
   ]
 }
