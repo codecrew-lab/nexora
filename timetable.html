@@ -75,7 +75,7 @@
   </div>
   <script>
     const days = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
-    const today = days[(new Date().getDay() + 6) % 7];
+    const today = days[(NexoraTime.weekday() + 6) % 7];
     const root = document.getElementById('weekGrid');
     let rows = [];
     function displayTime(value) {

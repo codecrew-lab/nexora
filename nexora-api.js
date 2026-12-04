@@ -8,6 +8,72 @@
 //   nexoraClient.auth.signInWithPassword / signInWithTeacherCodes / getSession / signOut
 // Nothing here is secret. The server decides what each signed-in user may do.
 
+// ------------------------------------------------------------ India time
+// NEXORA always works in India Standard Time (Asia/Kolkata), whatever time
+// zone the device is set to: the school day, "today", and every date and
+// time shown. The database uses the same zone for the school day.
+const NexoraTime = (() => {
+  const ZONE = 'Asia/Kolkata';
+  const OFFSET = '+05:30'; // India has no daylight saving time
+
+  // Dates and times are shown in India time unless a page asks for another zone.
+  try {
+    const withZone = (options, fallback) => {
+      const o = options === undefined ? { ...fallback } : { ...options };
+      if (!o.timeZone) o.timeZone = ZONE;
+      return o;
+    };
+    const date = Date.prototype;
+    const toLocaleString = date.toLocaleString;
+    const toLocaleDateString = date.toLocaleDateString;
+    const toLocaleTimeString = date.toLocaleTimeString;
+    date.toLocaleString = function (locales, options) { return toLocaleString.call(this, locales, withZone(options, {})); };
+    date.toLocaleDateString = function (locales, options) { return toLocaleDateString.call(this, locales, withZone(options, {})); };
+    date.toLocaleTimeString = function (locales, options) { return toLocaleTimeString.call(this, locales, withZone(options, {})); };
+    const NativeFormat = Intl.DateTimeFormat;
+    const IndiaFormat = function DateTimeFormat(locales, options) { return new NativeFormat(locales, withZone(options, {})); };
+    IndiaFormat.prototype = NativeFormat.prototype;
+    IndiaFormat.supportedLocalesOf = NativeFormat.supportedLocalesOf;
+    Intl.DateTimeFormat = IndiaFormat;
+  } catch (_) {
+    // Very old browsers: dates fall back to the device's zone.
+  }
+
+  // The parts of a moment as a clock in India shows them.
+  function parts(value) {
+    const d = value === undefined ? new Date() : value instanceof Date ? value : new Date(value);
+    const out = {};
+    new Intl.DateTimeFormat('en-GB', { timeZone: ZONE, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', weekday: 'short', hourCycle: 'h23' })
+      .formatToParts(d).forEach(p => { out[p.type] = p.value; });
+    return { year: Number(out.year), month: Number(out.month), day: Number(out.day), hour: Number(out.hour) % 24, minute: Number(out.minute),
+      weekday: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(out.weekday), date: `${out.year}-${out.month}-${out.day}`, time: `${out.hour % 24 === 0 && out.hour === '24' ? '00' : out.hour}:${out.minute}` };
+  }
+  // 'YYYY-MM-DD' plus n days (calendar arithmetic, no time zone involved).
+  function addDays(iso, n) {
+    const d = new Date(iso + 'T00:00:00Z');
+    d.setUTCDate(d.getUTCDate() + n);
+    return d.toISOString().slice(0, 10);
+  }
+  return {
+    zone: ZONE,
+    parts,
+    addDays,
+    // Today's date in India, 'YYYY-MM-DD'.
+    today: (offsetDays = 0) => addDays(parts().date, offsetDays),
+    // The India date of a moment, 'YYYY-MM-DD'.
+    dateOf: value => parts(value).date,
+    hour: () => parts().hour,
+    // 0 = Sunday … 6 = Saturday, in India.
+    weekday: () => parts().weekday,
+    // For <input type="datetime-local">: a moment as India wall time, and back.
+    toInput: value => { if (!value) return ''; const p = parts(value); return `${p.date}T${p.time}`; },
+    fromInput: text => (text ? new Date(text.length === 16 ? text + ':00' + OFFSET : text + OFFSET).toISOString() : ''),
+    // A 'YYYY-MM-DD' school date as a Date at midnight India time.
+    midnight: iso => new Date(iso + 'T00:00:00' + OFFSET),
+  };
+})();
+window.NexoraTime = NexoraTime;
+
 // Where the NEXORA server is published (HTTPS, no trailing slash). Pages opened
 // from localhost use a local server instead.
 const NEXORA_PRODUCTION_API_URL = 'https://nexora-api.azurewebsites.net';

@@ -8,7 +8,7 @@
 // frame is used, so pop-up blockers do not stop it.
 (function () {
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const longDate = iso => new Date(iso + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const longDate = iso => new Date(iso + 'T00:00:00+05:30').toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   const time = value => (value ? new Date(value).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }) : '');
   const rate = (present, marked) => (marked ? Math.round((present / marked) * 1000) / 10 + '%' : '—');
 

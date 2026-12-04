@@ -432,7 +432,7 @@
     });
     async function save(status) {
       const at = $('#exAt', m.root).value;
-      const r = await api('exam-save', { id: e?.id || '', title: $('#exTitle', m.root).value, subject: $('#exSubject', m.root).value, starts_at: at ? new Date(at).toISOString() : '',
+      const r = await api('exam-save', { id: e?.id || '', title: $('#exTitle', m.root).value, subject: $('#exSubject', m.root).value, starts_at: at ? NexoraTime.fromInput(at) : '',
         duration_minutes: $('#exMin', m.root).value, max_marks: $('#exMax', m.root).value, academic_year: $('#exYear', m.root).value, class_names: checkedValues(m.root, 'exClasses'),
         instructions: $('#exNotes', m.root).value, status, announce: $('#exAnnounce', m.root).checked });
       toast(`Exam ${status === 'published' ? 'published' : 'saved as draft'} for ${r.students} student${r.students === 1 ? '' : 's'}.`);
@@ -621,8 +621,8 @@
     async function save(published) {
       const at = $('#anAt', m.root).value, until = $('#anUntil', m.root).value;
       const r = await api('announcement-save', { id: a?.id || '', title: $('#anTitle', m.root).value, body: $('#anBody', m.root).value, audience: checkedValues(m.root, 'anAud'),
-        target: $('#anTarget', m.root).value, class_names: checkedValues(m.root, 'anCls'), student_ids: [...chosen.keys()], publish_at: at ? new Date(at).toISOString() : '',
-        expires_at: until ? new Date(until).toISOString() : '', pinned: $('#anPin', m.root).checked, published, push: $('#anPush', m.root).checked });
+        target: $('#anTarget', m.root).value, class_names: checkedValues(m.root, 'anCls'), student_ids: [...chosen.keys()], publish_at: at ? NexoraTime.fromInput(at) : '',
+        expires_at: until ? NexoraTime.fromInput(until) : '', pinned: $('#anPin', m.root).checked, published, push: $('#anPush', m.root).checked });
       const pr = r.push_result;
       toast(!published ? 'Draft saved.' : pr?.sent !== undefined ? `Published · ${pr.sent} of ${pr.devices} device(s) notified.` : pr?.skipped ? `Published. ${pr.skipped}` : pr?.scheduled ? 'Scheduled; the notification goes out when it is published.' : 'Published.', pr?.error ? 'warn' : 'ok');
       if (PH.current === 'announcements') go('announcements');
@@ -752,7 +752,7 @@
       const year = lk.years.find(y => y.is_current);
       const preset = () => {
         const p = $('#rpPreset').value, today = isoDay();
-        const first = today.slice(0, 8) + '01';
+        const first = today.slice(0, 8) + '01'; // the 1st of this month in India
         const map = { today: [today, today], week: [isoDay(-6), today], month: [first, today], 30: [isoDay(-29), today], year: [year?.starts_on || isoDay(-364), today] };
         if (map[p]) { $('#rpFrom').value = map[p][0]; $('#rpTo').value = map[p][1]; }
         $('#rpDates').hidden = p !== 'custom' && kindInfo()[3] !== 'day';

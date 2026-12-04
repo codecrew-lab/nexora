@@ -22,7 +22,7 @@
   const fail = (message, code, status) => Object.assign(new Error(message), { code, status: status ?? STATUS[code] ?? 400 });
   const needsUpdate = what => fail(`${what} arrives with the NEXORA server update. Everything else works on the current server.`, 'needs_update');
   const pad = n => String(n).padStart(2, '0');
-  const todayLocal = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+  const todayLocal = () => NexoraTime.today(); // India date
   const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   function randomCode(groups, size, prefix) {
     const bytes = new Uint8Array(groups * size);
@@ -113,7 +113,7 @@
       const scans = rf?.scans || [];
       const hours = {};
       scans.filter(s => s.result === 'present_marked').forEach(s => {
-        const h = new Date(s.scanned_at).getHours();
+        const h = NexoraTime.parts(s.scanned_at).hour;
         hours[h] ||= { hour: h, taps: 0, late: 0 };
         hours[h].taps++;
         if (s.is_late) hours[h].late++;

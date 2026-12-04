@@ -19,7 +19,8 @@
   const num = value => (value === null || value === undefined || value === '' ? '—' : Number(value).toLocaleString());
   const pct = (a, b) => (b ? Math.round((1000 * a) / b) / 10 : null);
   const fmtPct = value => (value === null || value === undefined || value === '' ? '—' : `${Number(value).toFixed(1).replace(/\.0$/, '')}%`);
-  const toDate = value => (value ? new Date(/^\d{4}-\d{2}-\d{2}$/.test(value) ? value + 'T00:00:00' : value) : null);
+  // Everything is India time (NexoraTime, nexora-api.js); date-only values are India dates.
+  const toDate = value => (value ? new Date(/^\d{4}-\d{2}-\d{2}$/.test(value) ? value + 'T00:00:00+05:30' : value) : null);
   const fmtDate = value => { const d = toDate(value); return d && !isNaN(d) ? d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '—'; };
   const fmtDay = value => { const d = toDate(value); return d && !isNaN(d) ? d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }) : '—'; };
   const fmtTime = value => { const d = toDate(value); return d && !isNaN(d) ? d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }) : '—'; };
@@ -34,8 +35,8 @@
     if (s < 86400 * 30) return `${Math.round(s / 86400)} days ago`;
     return fmtDate(value);
   };
-  const isoDay = (offset = 0) => { const d = new Date(); d.setDate(d.getDate() + offset); return d.toLocaleDateString('en-CA'); };
-  const localInput = value => { const d = toDate(value); if (!d || isNaN(d)) return ''; const p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; };
+  const isoDay = (offset = 0) => NexoraTime.today(offset);
+  const localInput = value => { const d = toDate(value); return !d || isNaN(d) ? '' : NexoraTime.toInput(d); };
   const debounce = (fn, ms = 300) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
   const initials = name => String(name || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(p => p[0].toUpperCase()).join('');
   const label = key => String(key).replace(/_/g, ' ').replace(/^\w/, c => c.toUpperCase());

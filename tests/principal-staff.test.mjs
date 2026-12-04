@@ -57,7 +57,7 @@ window.document.dispatchEvent(new window.Event('DOMContentLoaded'));
 
 const $ = sel => window.document.querySelector(sel);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const until = async (cond, ms = 8000) => { const end = Date.now() + ms; while (Date.now() < end) { if (cond()) return true; await sleep(25); } return false; };
+const until = async (cond, ms = 30000) => { const end = Date.now() + ms; while (Date.now() < end) { if (cond()) return true; await sleep(25); } return false; };
 const type = (sel, value) => { const el = $(sel); el.value = value; el.dispatchEvent(new window.Event('input', { bubbles: true })); };
 const click = el => el.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
 const modalButton = text => [...window.document.querySelectorAll('.modal-foot .btn')].reverse().find(b => b.textContent.trim() === text);

@@ -179,7 +179,7 @@
       if (tasks.some(t => t.id === id && t.completed)) {
         let days = [];
         try { days = JSON.parse(localStorage.getItem('auraway_study_days') || '[]'); } catch (e) {}
-        const today = new Date().toISOString().slice(0, 10);
+        const today = NexoraTime.today();
         if (!days.includes(today)) days.push(today);
         try { localStorage.setItem('auraway_study_days', JSON.stringify(days)); } catch (_) {}
       }

@@ -201,7 +201,7 @@
     // Date and greeting
     const now = new Date();
     document.getElementById('currentDateText').textContent = now.toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
-    const hour = now.getHours();
+    const hour = NexoraTime.hour();
     const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
     let studentProfile = null;
     try { studentProfile = JSON.parse(localStorage.getItem('auraway_student_profile') || 'null'); } catch (_) {}
@@ -389,19 +389,20 @@
     function getStudyStreak() {
       let days = [];
       try { days = JSON.parse(localStorage.getItem('auraway_study_days') || '[]'); } catch (e) {}
-      const completedDates = tasks.filter(t => t.completedAt).map(t => t.completedAt.slice(0, 10));
+      const completedDates = tasks.filter(t => t.completedAt).map(t => NexoraTime.dateOf(t.completedAt));
       const uniqueDays = new Set([...days, ...completedDates]);
-      let cursor = new Date(); cursor.setHours(0, 0, 0, 0);
-      if (!uniqueDays.has(cursor.toISOString().slice(0, 10))) cursor.setDate(cursor.getDate() - 1);
+      // Days are India dates.
+      let cursor = NexoraTime.today();
+      if (!uniqueDays.has(cursor)) cursor = NexoraTime.addDays(cursor, -1);
       let streak = 0;
-      while (uniqueDays.has(cursor.toISOString().slice(0, 10))) { streak++; cursor.setDate(cursor.getDate() - 1); }
+      while (uniqueDays.has(cursor)) { streak++; cursor = NexoraTime.addDays(cursor, -1); }
       return streak;
     }
     const studyStreak = getStudyStreak();
     document.getElementById('dashStudyStreak').textContent = `${studyStreak} ${studyStreak === 1 ? 'day' : 'days'}`;
     document.getElementById('dashStreakSub').textContent = studyStreak ? 'Keep it going' : 'Complete a task to start';
 
-    // Countdown to the next exam, refreshed every minute in the student's local time.
+    // Countdown to the next exam (end of the exam day in India), refreshed every minute.
     function renderDashboardExamCountdown() {
       const name = document.getElementById('dashExamName');
       const countdown = document.getElementById('dashExamCountdown');
@@ -416,10 +417,10 @@
         scheduledExams = Array.isArray(stored) ? stored : [];
       } catch (e) { scheduledExams = []; }
       const now = new Date();
-      const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      const today = NexoraTime.midnight(NexoraTime.today());
       const upcoming = scheduledExams
         .filter(exam => exam && /^\d{4}-\d{2}-\d{2}$/.test(exam.date || ''))
-        .map(exam => ({ ...exam, target: new Date(Number(exam.date.slice(0,4)), Number(exam.date.slice(5,7))-1, Number(exam.date.slice(8,10)), 23, 59, 59) }))
+        .map(exam => ({ ...exam, target: new Date(NexoraTime.midnight(exam.date).getTime() + 86399000) }))
         .filter(exam => exam.target >= today)
         .sort((a,b) => a.target - b.target)[0];
       if (!upcoming) {
@@ -439,7 +440,7 @@
       const hours = Math.floor((remaining % 86400000) / 3600000);
       const minutes = Math.floor((remaining % 3600000) / 60000);
       setCountdown(String(days).padStart(2,'0'), String(hours).padStart(2,'0'), String(minutes).padStart(2,'0'));
-      countdown.textContent = new Date(upcoming.date + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+      countdown.textContent = NexoraTime.midnight(upcoming.date).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
     }
     renderDashboardExamCountdown();
     window.setInterval(renderDashboardExamCountdown, 60000);

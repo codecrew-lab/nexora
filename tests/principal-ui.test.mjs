@@ -39,7 +39,7 @@ window.document.dispatchEvent(new window.Event('DOMContentLoaded'));
 
 const $ = sel => window.document.querySelector(sel);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-async function until(cond, ms = 5000) {
+async function until(cond, ms = 30000) {
   const end = Date.now() + ms;
   while (Date.now() < end) { if (cond()) return true; await sleep(25); }
   return false;

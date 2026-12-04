@@ -943,7 +943,7 @@
       document.getElementById('teacherMarkEditBanner').hidden = true;
       document.getElementById('teacherMarksHeading').textContent = 'Record a result';
       document.getElementById('teacherMarkSaveButton').textContent = 'Save examination result';
-      document.getElementById('teacherMarkDate').value = new Date().toISOString().slice(0, 10);
+      document.getElementById('teacherMarkDate').value = NexoraTime.today();
     }
 
     function startEditTeacherMark(mark, student) {
@@ -1025,7 +1025,7 @@
       await loadTeacherMarks();
     });
 
-    document.getElementById('teacherMarkDate').value = new Date().toISOString().slice(0, 10);
+    document.getElementById('teacherMarkDate').value = NexoraTime.today();
 
     async function deleteStudent(id, name) {
       if (!confirm(`Remove ${name}? Their student code will stop working immediately.`)) return;
@@ -1841,12 +1841,10 @@
       });
     }
 
-    // <input type="datetime-local"> wants local time without a zone.
+    // <input type="datetime-local"> shows and takes India time.
     function toLocalDateTimeValue(iso) {
       const date = new Date(iso);
-      if (Number.isNaN(date.getTime())) return '';
-      const pad = n => String(n).padStart(2, '0');
-      return date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate()) + 'T' + pad(date.getHours()) + ':' + pad(date.getMinutes());
+      return Number.isNaN(date.getTime()) ? '' : NexoraTime.toInput(date);
     }
 
     function resetTeacherExamForm() {
@@ -1919,7 +1917,7 @@
         if (editingId) {
           const { error: updateError } = await nexoraClient.from('nexora_exams').update({
             title, subject, instructions: document.getElementById('teacherExamInstructions').value.trim(),
-            starts_at: new Date(startsValue).toISOString(), duration_minutes: duration
+            starts_at: NexoraTime.fromInput(startsValue), duration_minutes: duration
           }).eq('id', editingId);
           if (updateError) throw updateError;
           // Bring the assigned students in line with the form: add new ones, remove unticked ones.

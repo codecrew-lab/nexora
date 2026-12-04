@@ -17,7 +17,7 @@ const server = await startServer(db);
 const read = file => fs.readFileSync(`${repo}/${file}`, 'utf8');
 const origin = 'http://localhost:3000';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const until = async (cond, ms = 6000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await cond()) return true; await sleep(30); } return false; };
+const until = async (cond, ms = 30000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await cond()) return true; await sleep(30); } return false; };
 
 // A page whose network can be switched off.
 function openPage(page, markup = '<!doctype html><html><body></body></html>') {

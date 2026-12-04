@@ -111,20 +111,17 @@
 
     function getExamTarget(dateStr) {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr || '')) return null;
-      const [year, month, day] = dateStr.split('-').map(Number);
-      const target = new Date(year, month - 1, day, 23, 59, 59, 999);
-      if (target.getFullYear() !== year || target.getMonth() !== month - 1 || target.getDate() !== day) return null;
-      return Number.isNaN(target.getTime()) ? null : target;
+      // The end of that day in India.
+      const start = NexoraTime.midnight(dateStr);
+      if (Number.isNaN(start.getTime()) || NexoraTime.dateOf(start) !== dateStr) return null;
+      return new Date(start.getTime() + 86399999);
     }
 
     function calculateDaysLeft(dateStr) {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr || '')) return -1;
-      const [year, month, day] = dateStr.split('-').map(Number);
-      const targetDay = new Date(year, month - 1, day);
-      if (targetDay.getFullYear() !== year || targetDay.getMonth() !== month - 1 || targetDay.getDate() !== day) return -1;
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-      return Math.round((targetDay - today) / 86400000);
+      const targetDay = NexoraTime.midnight(dateStr);
+      if (Number.isNaN(targetDay.getTime()) || NexoraTime.dateOf(targetDay) !== dateStr) return -1;
+      return Math.round((targetDay - NexoraTime.midnight(NexoraTime.today())) / 86400000);
     }
 
     function formatExamCountdown(dateStr) {
