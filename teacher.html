@@ -16,6 +16,8 @@
   <script src="leaderboard.js"></script>
   <script src="teacher-rfid.js"></script>
   <script src="teacher-enroll.js"></script>
+  <script src="attendance-report.js" defer></script>
+  <script src="principal-alerts.js"></script>
   <script src="report-card.js" defer></script>
   <script src="school-content.js" defer></script>
   <style>
@@ -121,7 +123,7 @@
         <p class="lede">Enter your login code and secret access code.</p>
       </div>
       <form id="teacherLoginForm">
-        <label class="field"><span>Login code</span><input id="teacherLoginCode" type="password" inputmode="numeric" autocomplete="off" required></label>
+        <label class="field"><span>Login code</span><input id="teacherLoginCode" type="password" autocapitalize="characters" autocomplete="off" spellcheck="false" required></label>
         <label class="field"><span>Secret access code</span><input id="teacherAccessCode" type="password" autocomplete="current-password" required></label>
         <p id="teacherLoginError" role="alert" aria-live="polite" data-tone="error"></p>
         <button class="btn btn-primary" id="teacherLoginButton" type="submit">Sign in</button>
@@ -288,6 +290,7 @@
           <label class="field"><span>Class</span><select id="attendanceClassSelect"><option value="">Select class</option></select></label>
           <label class="field"><span>Date</span><input id="attendanceDateInput" type="date"></label>
           <button type="button" class="btn btn-primary" id="loadAttendanceClass">Load class</button>
+          <button type="button" class="btn" id="attendancePdfButton" title="The selected date; the selected class, or every class when none is chosen">Download PDF</button>
           <p class="bar-note">Students who tapped their card are already marked. Set the rest and save; only changed rows are saved. Deleting a record never deletes the student.</p>
         </div>
         <div class="pane" style="flex:1 1 auto;">
@@ -562,10 +565,13 @@
           resources: data.resources || [],
           download: async id => (await nexoraClient.rpc('nexora_resource_file', { p_id: id })).data,
         });
+        NexoraPrincipalAlerts.check(data.announcements || [], { key: 'teacher:' + (window.NEXORA_TEACHER_USER_ID || ''), onView: () => { location.hash = ''; document.getElementById('teacherSchoolContent')?.scrollIntoView({ behavior: 'smooth' }); } });
       } catch (error) {
         console.warn('School announcements could not be loaded.', error?.message || error);
       }
     }
+
+    NexoraPrincipalAlerts.watch(() => { if (teacherSignedIn) loadTeacherSchoolContent(); });
     async function showTeacherPortal(session) {
       window.NEXORA_TEACHER_USER_ID = session?.user?.id;
       const email = session?.user?.email?.toLowerCase();
@@ -609,8 +615,21 @@
       button.textContent = 'Signing in…';
       errorBox.textContent = '';
       try {
-        const { data, error } = await nexoraClient.auth.signInWithTeacherCodes({ loginCode, accessCode: secretCode });
-        if (error || !data.session) {
+        // 1. A teacher added by the principal in the Admin Hub has an account
+        //    <login code>@teachers.nexora.local whose password is the secret
+        //    code in capitals. 2. Otherwise the school's shared teacher codes.
+        let data = null, error = null;
+        const individualCode = loginCode.toUpperCase();
+        if (/^[A-Z0-9-]{6,40}$/.test(individualCode)) {
+          ({ data, error } = await nexoraClient.auth.signInWithPassword({
+            email: individualCode.toLowerCase() + '@teachers.nexora.local',
+            password: secretCode.trim().toUpperCase(),
+          }));
+        }
+        if (!data?.session && error?.status !== 0) {
+          ({ data, error } = await nexoraClient.auth.signInWithTeacherCodes({ loginCode, accessCode: secretCode }));
+        }
+        if (error || !data?.session) {
           throw new Error(error?.status === 0
             ? 'Could not reach the sign-in service. Check your internet connection and try again.'
             : error?.message || 'Teacher access could not be verified.');
@@ -1341,6 +1360,32 @@
 
     document.getElementById('attendanceDateInput').value = NexoraAttendance.todayIso();
     document.getElementById('loadAttendanceClass').addEventListener('click', () => loadAttendanceRoster());
+    // Daily attendance report as a PDF (the print dialog's "Save as PDF").
+    document.getElementById('attendancePdfButton').addEventListener('click', async event => {
+      const button = event.currentTarget;
+      const className = document.getElementById('attendanceClassSelect').value;
+      const date = document.getElementById('attendanceDateInput').value || NexoraAttendance.todayIso();
+      const message = document.getElementById('attendanceSaveMessage');
+      button.disabled = true;
+      try {
+        if (!window.NexoraDayReport) throw new Error('The report tool did not load. Reload the page and try again.');
+        const students = allStudents.filter(s => !className || s.class_name === className);
+        if (!students.length) throw new Error('There are no students to report on.');
+        const { data, error } = await nexoraClient.from('attendance_records').select('student_code,status,is_late,source,scanned_at')
+          .eq('attendance_date', date).in('student_code', students.map(s => s.student_code)).limit(5000);
+        if (error) throw error;
+        const byCode = new Map((data || []).map(r => [r.student_code, r]));
+        NexoraDayReport.print({
+          schoolName: 'NEXORA', date, className,
+          rows: students.map(s => ({ student_code: s.student_code, student_name: s.student_name, class_name: s.class_name, ...(byCode.get(s.student_code) || { status: null }) })),
+        });
+      } catch (error) {
+        message.textContent = error.message || 'The report could not be made.';
+        message.dataset.tone = 'error';
+      } finally {
+        button.disabled = false;
+      }
+    });
     ['attendanceClassSelect', 'attendanceDateInput'].forEach(id => document.getElementById(id).addEventListener('change', () => {
       if (document.getElementById('attendanceClassSelect').value) loadAttendanceRoster();
     }));

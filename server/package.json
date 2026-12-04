@@ -12,8 +12,7 @@
     "db:setup": "node --env-file-if-exists=../.env scripts/db.js setup",
     "db:platform": "node --env-file-if-exists=../.env scripts/db.js platform",
     "db:migrate": "node --env-file-if-exists=../.env scripts/db.js migrate",
-    "db:check": "node --env-file-if-exists=../.env scripts/db.js check",
-    "admin:setup": "node --env-file-if-exists=../.env scripts/admin.js"
+    "db:check": "node --env-file-if-exists=../.env scripts/db.js check"
   },
   "dependencies": {
     "bcryptjs": "3.0.3",
