@@ -60,6 +60,12 @@
       .kpis { grid-template-columns: 1fr 1fr; }
       .kpis > .student-kpi { grid-column: 1 / -1; }
     }
+    @media (max-width: 420px) {
+      /* Up to six header icons: the logo stands alone and the buttons tighten. */
+      .topbar .brand span { display: none; }
+      .topbar-actions { gap: 2px; }
+      .topbar-actions > .btn, .topbar-actions .switcher-trigger { width: 36px; height: 36px; }
+    }
   </style>
 </head>
 <body class="app no-menu NEXORA-Parent-portal">
@@ -330,6 +336,26 @@
       }
     });
 
+    // "Today" card (briefing.js) from the report this page just loaded:
+    // today's attendance, homework due soon and today's periods.
+    function startParentBriefing(student, rows, report) {
+      if (!window.NexoraBriefing) return;
+      const first = String(student.student_name || 'Your child').split(' ')[0];
+      NexoraBriefing.init({ mount: $('parentReportCard'), key: 'parent:' + student.student_code });
+      NexoraBriefing.timetable(Array.isArray(report.timetable) ? report.timetable : []);
+      const todayRow = rows.find(row => row.attendance_date === NexoraTime.today());
+      NexoraBriefing.set('attendance', todayRow ? [{ icon: 'usercheck', tone: String(todayRow.status).toLowerCase() === 'absent' ? 'warn' : '',
+        title: `${first} is marked ${String(todayRow.status).toLowerCase()} today`, detail: NexoraAttendance.timeDetails(todayRow) || 'Recorded by the school.' }] : []);
+      const updates = Array.isArray(report.updates) ? report.updates : [];
+      const latest = new Map();
+      updates.forEach(u => { if (!latest.has(u.assignment_id)) latest.set(u.assignment_id, u.status); });
+      const done = new Set([...latest].filter(([, status]) => status === 'Completed').map(([id]) => id));
+      const soon = (Array.isArray(report.assignments) ? report.assignments : []).filter(a => !done.has(a.id) && a.due_date && a.due_date <= NexoraTime.today(2));
+      NexoraBriefing.set('assignments', soon.length ? [{ icon: 'clipboard', tone: soon.some(a => a.due_date < NexoraTime.today()) ? 'warn' : '',
+        title: soon.length === 1 ? '1 homework item needs attention' : soon.length + ' homework items need attention',
+        detail: soon.slice(0, 3).map(a => (a.title || 'Homework') + (a.due_date < NexoraTime.today() ? ' (overdue)' : ' (' + NexoraTime.dayLabel(a.due_date) + ')')).join(' · ') }] : []);
+    }
+
     async function loadParentView(codeOverride) {
       const input = $('parentCodeInput');
       const errorBox = $('parentCodeError');
@@ -398,6 +424,7 @@
         rememberParentStudent(code);
         mountParentPush(student.student_code || code);
         showReport(true);
+        startParentBriefing(student, rows, report);
         // Entered just now (not restored on a later visit): a short welcome.
         if (!codeOverride) window.NexoraWelcome?.play({ role: 'parent', child: student.student_name });
       } catch (error) {
@@ -430,6 +457,8 @@
   <script src="motion.js" defer></script>
   <script src="navigation.js" defer></script>
   <script src="palette.js" defer></script>
+  <script src="briefing.js" defer></script>
+  <script src="tour.js" defer></script>
   <script src="back-navigation.js" defer></script>
 </body>
 </html>

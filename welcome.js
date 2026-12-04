@@ -21,6 +21,14 @@
    a brief still card instead of movement. Only opacity and transform
    animate. The page underneath keeps loading its data the whole time. */
 (() => {
+  // Display preferences from Settings (this device), applied before the page
+  // draws: reduced motion and compact density. (This file loads early in
+  // every portal.)
+  try {
+    if (localStorage.getItem('nexora_motion') === 'reduce') document.documentElement.classList.add('nx-reduce-motion');
+    if (localStorage.getItem('nexora_density') === 'compact') document.documentElement.classList.add('nx-compact');
+  } catch (_) {}
+
   const PENDING = 'nexora-welcome-pending';
   const ROLES = {
     student: { portal: 'Student Portal', message: () => 'Your learning journey continues.' },
@@ -29,7 +37,7 @@
     principal: { portal: 'Principal Hub', message: () => 'Your school command centre is ready.' },
   };
   const root = document.documentElement;
-  const reduced = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const reduced = () => document.documentElement.classList.contains('nx-reduce-motion') || !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
 
   const CSS = `
 html:has(.nxw), html.nxw-pending { overflow: hidden; }
@@ -71,6 +79,7 @@ html[data-theme="light"] { --nxw-bg: #f6f3ed; --nxw-text: #1c1913; --nxw-muted: 
 @keyframes nxw-rise { from { opacity: 0; transform: translateY(8px); } }
 @keyframes nxw-stage-out { to { opacity: 0; transform: translateY(-14px) scale(.985); } }
 @media (max-width: 480px) { .nxw-brand img { width: 38px; height: 38px; } .nxw-rule { margin: 22px 0 18px; } .nxw-eyebrow { font-size: 11.5px; } }
+.nx-reduce-motion .nxw, .nx-reduce-motion .nxw *, .nx-reduce-motion .nxw *::after { animation: none !important; }
 @media (prefers-reduced-motion: reduce) {
   .nxw, .nxw *, .nxw *::after { animation: none !important; }
   .nxw { transition: opacity 180ms ease; }

@@ -234,7 +234,7 @@
               <select id="teacherStudentClassFilter" aria-label="Filter by class" style="flex:0 1 180px;"><option value="">All classes</option></select>
               <span id="teacherRosterCount" class="count" aria-live="polite">0 students</span>
             </div>
-            <div class="pane-body" id="studentsRosterList"><p class="empty">Loading students…</p></div>
+            <div class="pane-body" id="studentsRosterList"><p class="empty is-loading" role="status">Loading students…</p></div>
           </section>
 
           <section class="pane" aria-label="Add and edit students">
@@ -313,7 +313,7 @@
           <p class="bar-note">Each Present day = 1. Ties: fewer late arrivals ranks higher. Starts again each month.</p>
         </div>
         <div class="pane" style="flex:1 1 auto;">
-          <div class="pane-body" id="leaderboardList"><p class="empty">Loading…</p></div>
+          <div class="pane-body" id="leaderboardList"><p class="empty is-loading" role="status">Loading…</p></div>
           <div class="pane-foot"><p id="leaderboardMessage" role="status" class="msg"></p></div>
         </div>
       </section>
@@ -394,7 +394,7 @@
               <h2>Published</h2>
               <div class="pane-actions"><button type="button" class="btn btn-ghost btn-sm" id="refreshTeacherAssignments">Refresh</button></div>
             </div>
-            <div class="pane-body" id="teacherAssignmentManageList" aria-live="polite"><p class="empty">Loading assignments…</p></div>
+            <div class="pane-body" id="teacherAssignmentManageList" aria-live="polite"><p class="empty is-loading" role="status">Loading assignments…</p></div>
           </section>
         </div>
       </section>
@@ -406,7 +406,7 @@
             <h2 id="teacherAssignmentStatusHeading">Completion by assignment</h2>
             <div class="pane-actions"><button type="button" class="btn btn-ghost btn-sm" id="refreshAssignmentStatus">Refresh</button></div>
           </div>
-          <div class="pane-body" id="teacherAssignmentOverview"><p class="empty">Loading assignment status…</p></div>
+          <div class="pane-body" id="teacherAssignmentOverview"><p class="empty is-loading" role="status">Loading assignment status…</p></div>
         </section>
       </section>
 
@@ -435,7 +435,7 @@
           </section>
           <section class="pane">
             <div class="pane-head"><h2>Recently recorded</h2></div>
-            <div class="pane-body" id="teacherMarksRecent"><p class="empty">Loading results…</p></div>
+            <div class="pane-body" id="teacherMarksRecent"><p class="empty is-loading" role="status">Loading results…</p></div>
           </section>
         </div>
       </section>
@@ -474,7 +474,7 @@
           </section>
           <section class="pane">
             <div class="pane-head"><h2>Published exams</h2></div>
-            <div class="pane-body" id="teacherExamList" aria-live="polite"><p class="empty">Loading exams…</p></div>
+            <div class="pane-body" id="teacherExamList" aria-live="polite"><p class="empty is-loading" role="status">Loading exams…</p></div>
           </section>
         </div>
       </section>
@@ -592,16 +592,39 @@
       document.getElementById('teacherAppContainer').style.display = 'flex';
       document.getElementById('teacherPortalContent').style.display = 'flex';
       document.getElementById('teacherPortalHeading').textContent = 'Signed in as ' + name;
+      window.NexoraNav?.setProfile(session.user.user_metadata?.display_name || '', 'Teacher');
       moveSwitcherSlot(true);
       showTeacherView(location.hash.slice(1));
       loadTeacherSchoolContent();
       await loadStudentsRoster();
+      startTeacherBriefing();
       await loadTeacherMarks();
       await loadTeacherAnalytics();
       loadAssignmentOverview();
       await loadTeacherAssignmentManager();
       await loadTeacherExams();
       window.NexoraTeacherTimetable?.init();
+    }
+
+    // "Today" card on the overview (briefing.js): today's periods and whether
+    // today's attendance has been recorded for this teacher's students.
+    async function startTeacherBriefing() {
+      if (!window.NexoraBriefing || !nexoraClient) return;
+      NexoraBriefing.init({ mount: document.getElementById('teacherCommandCenter'), key: 'teacher:' + (window.NEXORA_TEACHER_USER_ID || '') });
+      nexoraClient.from('pulse_timetable').select('day_of_week,period_type,title,start_time,end_time,room')
+        .then(({ data }) => NexoraBriefing.timetable(data || []), () => {});
+      const codes = allStudents.map(s => s.student_code);
+      const weekday = NexoraTime.weekday();
+      if (!codes.length) return;
+      const { data, error } = await nexoraClient.from('attendance_records').select('student_code').eq('attendance_date', NexoraTime.today()).in('student_code', codes);
+      if (error) return;
+      const marked = new Set((data || []).map(r => r.student_code)).size;
+      // Sundays without records are not school days: say nothing.
+      if (!marked && weekday === 0) { NexoraBriefing.set('attendance', []); return; }
+      const go = () => { location.hash = '#attendance'; };
+      NexoraBriefing.set('attendance', [marked
+        ? { icon: 'usercheck', title: `Attendance: ${marked} of ${codes.length} recorded`, detail: marked < codes.length ? `${codes.length - marked} students have no record yet today.` : 'Every student has a record today.', tone: marked < codes.length ? 'warn' : '', go }
+        : { icon: 'usercheck', title: 'Attendance not recorded yet', detail: 'No RFID taps or marks for your students today.', tone: 'warn', go }]);
     }
 
     async function signInTeacher(event) {
@@ -1996,6 +2019,8 @@
   <script src="motion.js" defer></script>
   <script src="navigation.js" defer></script>
   <script src="palette.js" defer></script>
+  <script src="briefing.js" defer></script>
+  <script src="tour.js" defer></script>
 <script>
 (function(){
   const form=document.getElementById('teacherTimetableForm');

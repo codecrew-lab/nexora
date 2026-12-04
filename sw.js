@@ -22,6 +22,8 @@ const ASSETS_TO_CACHE = [
   './motion.js',
   './welcome.js',
   './palette.js',
+  './briefing.js',
+  './tour.js',
   './student-auth.js',
   './nexora-api.js',
   './attendance-utils.js',

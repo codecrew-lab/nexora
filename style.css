@@ -830,3 +830,71 @@ sidebar { background: linear-gradient(180deg, #121115, var(--sb-bg) 40%); }
 .sidebar-foot [data-ico="siblings"] { --ico: var(--i-family); }
 .sidebar-foot [data-ico="install"] { --ico: var(--i-download); }
 /* end icons */
+
+/* ---------------------------------------------------------------- profile menu (navigation.js) */
+.nx-profile { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px; border: 1px solid transparent; border-radius: 12px; background: transparent;
+  color: var(--sb-strong); font: inherit; text-align: left; cursor: pointer; transition: background-color var(--dur-hover) ease, border-color var(--dur-hover) ease; }
+.nx-profile:hover, .sidebar-foot.nx-open .nx-profile { background: var(--sb-hover); border-color: var(--sb-line); }
+.nx-avatar { width: 34px; height: 34px; flex: 0 0 34px; border-radius: 10px; display: grid; place-items: center; font-size: 12.5px; font-weight: 700; letter-spacing: .02em;
+  color: #17120a; background: linear-gradient(140deg, #f2d891, #c9973a); box-shadow: 0 0 0 1px rgba(217, 180, 90, .35); }
+.nx-who { flex: 1; min-width: 0; display: grid; }
+.nx-who strong { font-size: 13.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nx-who small { font-size: 11.5px; color: var(--sb-muted); }
+.nx-chev { width: 8px; height: 8px; margin-right: 6px; border-left: 1.6px solid var(--sb-muted); border-top: 1.6px solid var(--sb-muted); transform: rotate(45deg) translate(2px, 2px);
+  transition: transform var(--dur-comp) var(--ease-spring); }
+.sidebar-foot.nx-open .nx-chev { transform: rotate(225deg) translate(1px, 1px); }
+.nx-profile-menu { display: grid; gap: 2px; padding-bottom: 6px; transform-origin: bottom center; animation: nx-pop var(--dur-comp) var(--ease-spring) both; }
+.nx-profile-menu[hidden] { display: none; }
+.nx-profile-menu .sidebar-user { display: none; }
+.nx-profile-menu #NEXORAStudentAccountControls { display: grid; gap: 2px; }
+.nx-profile-menu .switcher-trigger { width: 100%; }
+
+/* ---------------------------------------------------------------- loading placeholders
+   <p class="empty is-loading">Loading students…</p> is drawn as soft placeholder
+   rows until the page replaces it with the real list (the text stays for
+   screen readers). Only shown while something is really loading. */
+.empty.is-loading { position: relative; min-height: 150px; padding: 0; color: transparent; text-align: left; user-select: none; }
+.empty.is-loading::before {
+  content: ""; position: absolute; inset: 14px 0 auto; height: 124px; border-radius: 6px;
+  background:
+    linear-gradient(var(--bg-hover), var(--bg-hover)) 0 0 / 58% 12px no-repeat,
+    linear-gradient(var(--bg-hover), var(--bg-hover)) 0 22px / 34% 9px no-repeat,
+    linear-gradient(var(--line), var(--line)) 0 50px / 100% 1px no-repeat,
+    linear-gradient(var(--bg-hover), var(--bg-hover)) 0 66px / 66% 12px no-repeat,
+    linear-gradient(var(--bg-hover), var(--bg-hover)) 0 88px / 28% 9px no-repeat,
+    linear-gradient(var(--line), var(--line)) 0 116px / 100% 1px no-repeat;
+  animation: nx-breathe 1.3s ease-in-out infinite alternate;
+}
+@keyframes nx-breathe { from { opacity: .45; } to { opacity: 1; } }
+
+/* ---------------------------------------------------------------- display preferences (Settings)
+   Applied by welcome.js before the page draws. */
+html.nx-reduce-motion *, html.nx-reduce-motion *::before, html.nx-reduce-motion *::after {
+  animation-duration: .01ms !important; animation-delay: 0ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+html.nx-reduce-motion::view-transition-group(*), html.nx-reduce-motion::view-transition-old(*), html.nx-reduce-motion::view-transition-new(*) { animation: none !important; }
+html.nx-compact { --gap: 11px; --pad: 13px; }
+html.nx-compact .kpi { padding-top: 10px; padding-bottom: 10px; }
+html.nx-compact .kpi-value { font-size: 21px; }
+html.nx-compact .row, html.nx-compact .hw-row, html.nx-compact .student-row, html.nx-compact .list-row, html.nx-compact .task-item { padding-top: 7px; padding-bottom: 7px; }
+html.nx-compact .nav-links a { height: 32px; }
+
+/* Segmented choice (Settings): <div class="segmented" role="radiogroup"><button role="radio" aria-checked>… */
+.segmented { display: inline-flex; padding: 3px; gap: 2px; border-radius: 11px; background: var(--bg-hover); border: 1px solid var(--line); }
+.segmented button { height: 32px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; color: var(--text-2); font: inherit; font-size: 13px; font-weight: 550; cursor: pointer;
+  transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease, box-shadow var(--dur-hover) ease; }
+.segmented button:hover { color: var(--text); }
+.segmented button[aria-checked="true"] { background: var(--bg); color: var(--text); box-shadow: var(--shadow-sm); }
+.segmented button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* ---------------------------------------------------------------- tablet finishing */
+@media (max-width: 1100px) {
+  /* Narrow cards: labels wrap instead of being cut off with "…". */
+  .kpi-label { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.3; }
+  /* Teacher overview: seven numbers in rows of three; the last one spans the row. */
+  #teacherCommandCenter > .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #teacherCommandCenter > .kpis > .kpi:last-child:nth-child(3n+1) { grid-column: 1 / -1; }
+}
+@media (max-width: 767px) {
+  #teacherCommandCenter > .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #teacherCommandCenter > .kpis > .kpi:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}

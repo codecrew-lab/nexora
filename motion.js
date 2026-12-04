@@ -9,7 +9,7 @@
    asks for reduced motion. No content is changed: a counting number always
    ends on exactly the text the page wrote. */
 (() => {
-  const reduced = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const reduced = () => document.documentElement.classList.contains('nx-reduce-motion') || !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
 
   // ------------------------------------------------------------------ theme reveal
   // apply() changes the theme. Returns true when it ran inside a reveal.

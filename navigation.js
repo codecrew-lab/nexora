@@ -47,7 +47,7 @@
     // The new theme spreads from the button (motion.js); otherwise colours
     // cross-fade instead of flashing (style.css: html.theme-switching).
     if (!(window.NexoraMotion && NexoraMotion.themeSwap(event, apply))) {
-      if (!window.matchMedia || !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      if (!root.classList.contains('nx-reduce-motion') && (!window.matchMedia || !matchMedia('(prefers-reduced-motion: reduce)').matches)) {
         root.classList.add('theme-switching');
         clearTimeout(labelThemeToggles.timer);
         labelThemeToggles.timer = setTimeout(() => root.classList.remove('theme-switching'), 360);
@@ -56,6 +56,30 @@
     }
   });
   labelThemeToggles();
+
+  // "Match device" (Settings): no saved theme, so the page follows the
+  // device's light / dark setting, also when it changes while open.
+  const deviceLight = window.matchMedia ? matchMedia('(prefers-color-scheme: light)') : null;
+  const savedTheme = () => { try { return localStorage.getItem('auraway_theme'); } catch (_) { return null; } };
+  function applyTheme(next) {
+    root.setAttribute('data-theme', next);
+    document.querySelectorAll('meta[name="theme-color"]').forEach(meta => meta.setAttribute('content', next === 'dark' ? '#0b0b0d' : '#f6f3ed'));
+    labelThemeToggles();
+    window.dispatchEvent(new CustomEvent('nexora:theme', { detail: { theme: next } }));
+  }
+  deviceLight?.addEventListener?.('change', event => {
+    const saved = savedTheme();
+    if (saved !== 'light' && saved !== 'dark') applyTheme(event.matches ? 'light' : 'dark');
+  });
+  // mode: 'dark' | 'light' | 'system'
+  function setTheme(mode) {
+    try {
+      if (mode === 'system') localStorage.removeItem('auraway_theme');
+      else localStorage.setItem('auraway_theme', mode);
+    } catch (_) {}
+    applyTheme(mode === 'system' ? (deviceLight?.matches ? 'light' : 'dark') : mode);
+  }
+  window.NexoraTheme = { set: setTheme, mode: () => { const saved = savedTheme(); return saved === 'light' || saved === 'dark' ? saved : 'system'; } };
 
   // ------------------------------------------------------------------ show / hide codes
   // Every secret-code and password box gets an eye button (style.css:
@@ -110,7 +134,56 @@
     }).observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ['disabled'] });
   }
 
-  // ------------------------------------------------------------------ drawer (phones only)
+  // ------------------------------------------------------------------ profile menu
+  // The sidebar footer becomes one profile chip (initials, name, role) that
+  // opens the account buttons the page already has (settings, theme, switch
+  // portal, siblings, sign out). Buttons other scripts add later join the menu.
+  // Names come from the signed-in account only (setProfile).
+  let profile = null;
+  function setupProfile() {
+    const foot = document.querySelector('#aurawaySidebar .sidebar-foot');
+    if (!foot || foot.querySelector('.nx-profile')) return;
+    const menu = document.createElement('div');
+    menu.className = 'nx-profile-menu';
+    menu.id = 'nxProfileMenu';
+    menu.hidden = true;
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'nx-profile';
+    chip.setAttribute('aria-expanded', 'false');
+    chip.setAttribute('aria-controls', 'nxProfileMenu');
+    chip.innerHTML = '<span class="nx-avatar" aria-hidden="true"></span><span class="nx-who"><strong></strong><small></small></span><span class="nx-chev" aria-hidden="true"></span>';
+    const adopt = () => [...foot.children].forEach(child => { if (child !== chip && child !== menu) menu.appendChild(child); });
+    adopt();
+    foot.append(menu, chip);
+    new MutationObserver(adopt).observe(foot, { childList: true });
+    const setOpen = open => {
+      menu.hidden = !open;
+      chip.setAttribute('aria-expanded', String(open));
+      foot.classList.toggle('nx-open', open);
+    };
+    chip.addEventListener('click', () => setOpen(menu.hidden));
+    document.addEventListener('pointerdown', event => { if (!menu.hidden && !foot.contains(event.target)) setOpen(false); });
+    document.addEventListener('keydown', event => { if (event.key === 'Escape' && !menu.hidden) { setOpen(false); chip.focus(); } });
+    // Picking something in the menu closes it (the theme toggle keeps it open).
+    menu.addEventListener('click', event => { if (event.target.closest('a[href], button') && !event.target.closest('#themeToggle, [data-theme-toggle], .switcher')) setOpen(false); });
+    profile = { chip };
+    renderProfile();
+  }
+  let who = { name: '', role: '' };
+  function renderProfile() {
+    if (!profile) return;
+    const role = who.role || (document.body.classList.contains('NEXORA-Teacher-portal') || location.pathname.endsWith('teacher.html') ? 'Teacher' : 'Student');
+    const name = who.name && !/^(teacher|student)$/i.test(who.name) ? who.name : '';
+    const initials = (name || role).split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+    profile.chip.querySelector('.nx-avatar').textContent = initials;
+    profile.chip.querySelector('strong').textContent = name || 'Signed in';
+    profile.chip.querySelector('small').textContent = role + (name ? '' : ' account');
+    profile.chip.setAttribute('aria-label', 'Account menu: ' + (name || 'signed in') + ', ' + role);
+  }
+  setupProfile();
+  if (window.NEXORA_CURRENT_STUDENT) { who = { name: window.NEXORA_CURRENT_STUDENT.student_name || '', role: 'Student' }; renderProfile(); }
+  window.addEventListener('NEXORAStudentReady', event => { who = { name: event.detail?.profile?.student_name || '', role: 'Student' }; renderProfile(); });
   const sidebar = document.getElementById('aurawaySidebar');
   const toggle = document.getElementById('menuToggle');
   const backdrop = document.getElementById('menuBackdrop');
@@ -126,7 +199,7 @@
     }
     if (backdrop) backdrop.hidden = !open;
   }
-  window.NexoraNav = { close: () => setOpen(false) };
+  window.NexoraNav = { close: () => setOpen(false), setProfile: (name, role) => { who = { name: name || '', role: role || '' }; renderProfile(); } };
 
   if (sidebar && toggle) {
     toggle.addEventListener('click', () => setOpen(!document.body.classList.contains('sidebar-open')));

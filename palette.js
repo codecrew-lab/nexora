@@ -60,7 +60,11 @@
       if (visible(a)) add('Actions', a, label(a), a.querySelector('small')?.textContent.trim() || '');
     });
     document.querySelectorAll('.sidebar-foot button, .sidebar-foot a[href], .topbar-actions > .btn, .topbar-actions .switcher-trigger').forEach(el => {
-      if (el.classList.contains('nxp-trigger') || el.hidden || el.closest('[hidden]') || !visible(el)) return;
+      if (el.matches('.nxp-trigger, .nxn-bell, .nx-profile') || el.hidden) return;
+      // Account buttons in the closed profile menu still count when the sidebar is shown.
+      const menu = el.closest('.nx-profile-menu');
+      const hiddenAncestor = el.parentElement?.closest('[hidden]');
+      if (menu ? (hiddenAncestor && hiddenAncestor !== menu) || !visible(menu.closest('.sidebar-foot')) : (hiddenAncestor || !visible(el))) return;
       add('Actions', el, label(el) || el.getAttribute('aria-label') || '');
     });
     return items;

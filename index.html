@@ -334,6 +334,13 @@
           list.append(emptyRow('You’re all caught up.'));
           return;
         }
+        // The briefing lists unfinished work that is overdue or due within two days.
+        const soon = assigned.filter(item => latestStatus.get(item.id) !== 'Completed' && item.due_date && item.due_date <= NexoraTime.today(2))
+          .sort((a, b) => String(a.due_date).localeCompare(String(b.due_date)));
+        window.NexoraBriefing?.set('assignments', soon.length ? [{ icon: 'clipboard', tone: soon.some(item => item.due_date < NexoraTime.today()) ? 'warn' : '',
+          title: soon.length === 1 ? '1 assignment needs attention' : soon.length + ' assignments need attention',
+          detail: soon.slice(0, 3).map(item => (item.title || 'Assignment') + (item.due_date < NexoraTime.today() ? ' (overdue)' : item.due_date === NexoraTime.today() ? ' (today)' : ' (' + NexoraTime.dayLabel(item.due_date) + ')')).join(' · '),
+          go: () => document.getElementById('assignmentProgressSection')?.scrollIntoView({ behavior: 'smooth' }) }] : []);
         // Pending work first, then the most recent completed items.
         const ordered = [...assigned].sort((a, b) =>
           (latestStatus.get(a.id) === 'Completed') - (latestStatus.get(b.id) === 'Completed'));
@@ -368,6 +375,18 @@
         loadCloudAssignmentProgress(event.detail?.profile || window.NEXORA_CURRENT_STUDENT);
       }, { once: true });
     }
+
+    // "Today" card (briefing.js): today's periods from the school timetable;
+    // the exam countdown and assignments below add their own lines.
+    function startStudentBriefing(profile) {
+      if (!window.NexoraBriefing || !profile?.student_code) return;
+      NexoraBriefing.init({ mount: document.querySelector('.dash-student'), key: 'student:' + profile.student_code });
+      nexoraClient?.from('pulse_timetable').select('day_of_week,period_type,title,start_time,end_time,room')
+        .then(({ data }) => NexoraBriefing.timetable(data || []), () => {});
+      renderDashboardExamCountdown();
+    }
+    if (window.NEXORA_CURRENT_STUDENT) startStudentBriefing(window.NEXORA_CURRENT_STUDENT);
+    else window.addEventListener('NEXORAStudentReady', event => startStudentBriefing(event.detail?.profile), { once: true });
 
     // Announcements, notes and files the school office published for students
     // (Admin Hub). The database returns only items for this student.
@@ -432,6 +451,11 @@
         .sort((a,b) => a.target - b.target)[0];
       const section = document.getElementById('examCountdownSection');
       section.classList.toggle('is-empty', !upcoming);
+      // The briefing mentions an exam in the next two weeks (briefing.js).
+      const daysAway = upcoming ? Math.round((NexoraTime.midnight(upcoming.date) - today) / 86400000) : null;
+      window.NexoraBriefing?.set('exam', upcoming && daysAway <= 14 ? [{ icon: 'exam', tone: daysAway <= 2 ? 'warn' : '',
+        title: daysAway === 0 ? 'Exam today' : daysAway === 1 ? 'Exam tomorrow' : `Exam in ${daysAway} days`,
+        detail: [upcoming.subject || 'Upcoming exam', NexoraTime.dayLabel(upcoming.date)].join(' · '), go: () => { location.href = 'exam.html'; } }] : []);
       if (!upcoming) {
         setCountdown('--', '--', '--');
         name.textContent = 'No exam scheduled';
@@ -495,6 +519,8 @@
   <script src="motion.js" defer></script>
   <script src="navigation.js" defer></script>
   <script src="palette.js" defer></script>
+  <script src="briefing.js" defer></script>
+  <script src="tour.js" defer></script>
   <script src="back-navigation.js" defer></script>
 </body>
 </html>

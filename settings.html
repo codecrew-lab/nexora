@@ -59,6 +59,25 @@
 
       <div class="pane-body" style="padding:0;">
         <div class="settings">
+          <h2>Appearance</h2>
+          <div class="setting-item">
+            <div><div class="row-title" id="themeChoiceLabel">Theme</div><span class="row-meta">Obsidian Dark, Pearl Light, or whatever this device is set to.</span></div>
+            <div><div class="segmented" role="radiogroup" aria-labelledby="themeChoiceLabel" data-pref="theme"><button type="button" role="radio" data-value="dark">Dark</button><button type="button" role="radio" data-value="light">Light</button><button type="button" role="radio" data-value="system">Match device</button></div></div>
+          </div>
+          <div class="setting-item">
+            <div><div class="row-title" id="motionChoiceLabel">Motion</div><span class="row-meta">Reduced turns off movement such as the welcome and page transitions. Your device setting is always respected.</span></div>
+            <div><div class="segmented" role="radiogroup" aria-labelledby="motionChoiceLabel" data-pref="motion"><button type="button" role="radio" data-value="full">Full</button><button type="button" role="radio" data-value="reduce">Reduced</button></div></div>
+          </div>
+          <div class="setting-item">
+            <div><div class="row-title" id="densityChoiceLabel">Density</div><span class="row-meta">Compact fits more on the screen.</span></div>
+            <div><div class="segmented" role="radiogroup" aria-labelledby="densityChoiceLabel" data-pref="density"><button type="button" role="radio" data-value="comfortable">Comfortable</button><button type="button" role="radio" data-value="compact">Compact</button></div></div>
+          </div>
+
+          <div class="setting-item">
+            <div><div class="row-title">Tour</div><span class="row-meta">A short walk through the dashboard.</span></div>
+            <div><button class="btn" type="button" id="tourAgainButton">Show the tour again</button></div>
+          </div>
+
           <h2>Notifications</h2>
           <div class="setting-item" id="studentPushCard">
             <div><div class="row-title">Alerts on this device</div><span class="row-meta">New assignments, published marks and messages from your teacher.</span></div>
@@ -158,6 +177,43 @@
       if (!confirm('Delete everything NEXORA saved on this device? This cannot be undone without a backup.')) return;
       DATA_KEYS.forEach(k => localStorage.removeItem(k));
       location.href = 'index.html';
+    });
+
+    // Appearance: theme, motion and density, saved on this device and applied
+    // on every portal page (navigation.js, welcome.js).
+    document.addEventListener('DOMContentLoaded', () => {
+      const root = document.documentElement;
+      const get = key => { try { return localStorage.getItem(key); } catch (_) { return null; } };
+      const put = (key, value) => { try { value ? localStorage.setItem(key, value) : localStorage.removeItem(key); } catch (_) {} };
+      const current = { theme: () => window.NexoraTheme?.mode() || 'system', motion: () => get('nexora_motion') === 'reduce' ? 'reduce' : 'full',
+        density: () => get('nexora_density') === 'compact' ? 'compact' : 'comfortable' };
+      const apply = {
+        theme: value => window.NexoraTheme?.set(value),
+        motion: value => { put('nexora_motion', value === 'reduce' ? 'reduce' : ''); root.classList.toggle('nx-reduce-motion', value === 'reduce'); },
+        density: value => { put('nexora_density', value === 'compact' ? 'compact' : ''); root.classList.toggle('nx-compact', value === 'compact'); },
+      };
+      document.querySelectorAll('.segmented[data-pref]').forEach(group => {
+        const pref = group.dataset.pref;
+        const buttons = [...group.querySelectorAll('[role="radio"]')];
+        const mark = () => buttons.forEach(b => { const on = b.dataset.value === current[pref](); b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; });
+        buttons.forEach((b, i) => {
+          b.addEventListener('click', () => { apply[pref](b.dataset.value); mark(); });
+          // Arrow keys move between the choices, like any radio group.
+          b.addEventListener('keydown', e => {
+            if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
+            e.preventDefault();
+            const next = buttons[(i + (e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length];
+            next.click(); next.focus();
+          });
+        });
+        mark();
+        // The sidebar theme button changes the theme too: keep the choice in step.
+        if (pref === 'theme') window.addEventListener('nexora:theme', mark);
+      });
+      document.getElementById('tourAgainButton').addEventListener('click', () => {
+        try { localStorage.removeItem('nexora_tour:student'); } catch (_) {}
+        location.href = 'index.html';
+      });
     });
   </script>
   <script src="motion.js" defer></script>
