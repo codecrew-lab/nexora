@@ -246,8 +246,10 @@
     title: 'Academics',
     sub: 'Performance, marks, assignments, classes, subjects and academic years',
     async render(root, params) {
-      let tab = params.tab || 'performance';
-      root.innerHTML = tabsHtml('acTabs', [['performance', 'Performance'], ['marks', 'Marks'], ['assignments', 'Assignments'], ['classes', 'Classes & divisions'], ['subjects', 'Subjects'], ['years', 'Academic years']], tab) + '<div id="acPane" style="display:grid;gap:18px"></div>';
+      const allTabs = [['performance', 'Performance'], ['marks', 'Marks'], ['assignments', 'Assignments'], ['classes', 'Classes & divisions'], ['subjects', 'Subjects'], ['years', 'Academic years']]
+        .filter(([k]) => !PH.legacy || ['assignments', 'classes'].includes(k));
+      let tab = allTabs.some(([k]) => k === params.tab) ? params.tab : allTabs[0][0];
+      root.innerHTML = tabsHtml('acTabs', allTabs, tab) + '<div id="acPane" style="display:grid;gap:18px"></div>';
       const pane = () => $('#acPane');
       const show = async t => {
         tab = t;
@@ -672,7 +674,7 @@
       root.innerHTML = `<div class="stats">${[['Student devices', devices.student || 0], ['Parent devices', devices.parent || 0], ['Teacher devices', devices.teacher || 0],
           ['Sent (30 days)', d.totals.sent_30d], ['Delivered rate', fmtPct(d.totals.delivery_rate)], ['Scheduled', d.totals.scheduled]]
           .map(([k, v]) => `<div class="stat" style="cursor:default"><span class="label">${k}</span><span class="value">${typeof v === 'string' ? v : num(v)}</span></div>`).join('')}</div>
-        ${d.configured ? '' : '<div class="alert warn">Phone notifications are not configured on the server (VAPID keys), so messages are shown in the portals only. See PUSH-NOTIFICATIONS-SETUP.md.</div>'}
+        ${d.legacy ? '<div class="note"><b>Current-server mode.</b> Notices are posted in the student, parent and teacher portals. Phone notifications, delivery counts and scheduling arrive with the NEXORA server update.</div>' : d.configured ? '' : '<div class="alert warn">Phone notifications are not configured on the server (VAPID keys), so messages are shown in the portals only. See PUSH-NOTIFICATIONS-SETUP.md.</div>'}
         <div class="grid g2"><div class="card"><div class="card-head"><h2>Send a notification</h2></div><div class="card-body"><form class="form-grid" id="ntForm">
             <label class="field full"><span>Title</span><input id="ntTitle" maxlength="80" required></label>
             <label class="field full"><span>Message</span><textarea id="ntBody" maxlength="300" rows="3" required></textarea><small><span id="ntLen">0</span>/300</small></label>
@@ -684,7 +686,7 @@
             <label class="field"><span>Also show in the portals for</span><select id="ntKeep">${options([{ value: '1', label: '1 day' }, { value: '3', label: '3 days' }, { value: '7', label: '7 days' }, { value: '0', label: 'Phones only' }], '3')}</select></label>
             <div class="full" style="display:flex;justify-content:flex-end;gap:8px"><button type="submit" class="btn btn-gold">Send now</button></div></form></div></div>
           <div class="card"><div class="card-head"><h2>Automatic notifications</h2><button class="btn btn-sm" id="ntPrefs">Change</button></div><div class="card-body"><dl class="kv">
-            ${[['homework', 'New homework → students and parents'], ['attendance', 'Arrival / absence → parents'], ['marks', 'New marks → students and parents (held exam results wait)'], ['announcements', 'Announcements you publish']]
+            ${d.legacy ? '<dt></dt><dd class="muted">These switches arrive with the server update; automatic notifications keep working as before.</dd>' : ''}${(d.legacy ? [] : [['homework', 'New homework → students and parents'], ['attendance', 'Arrival / absence → parents'], ['marks', 'New marks → students and parents (held exam results wait)'], ['announcements', 'Announcements you publish']])
               .map(([k, t]) => `<dt>${d.prefs[k] === false ? badge('Off', 'muted') : badge('On', 'ok')}</dt><dd>${esc(t)}</dd>`).join('')}</dl></div></div></div>
         <div class="card"><div class="card-head"><h2>Delivery history</h2></div><div class="card-body flush" id="ntHist"></div></div>`;
       const chosen = new Map();
@@ -733,11 +735,13 @@
     sub: 'Live school reports as PDF or CSV',
     async render(root, params) {
       const lk = await lookups();
-      const all = REPORTS.flatMap(([, list]) => list);
+      const LEGACY_REPORTS = ['attendance_daily', 'attendance_days', 'attendance_classes', 'attendance_months', 'attendance_register', 'school_activity', 'students', 'teachers', 'parents'];
+      const groups = REPORTS.map(([g, list]) => [g, list.filter(r => !PH.legacy || LEGACY_REPORTS.includes(r[0]))]).filter(([, list]) => list.length);
+      const all = groups.flatMap(([, list]) => list);
       let kind = params.kind || 'attendance_daily';
       root.innerHTML = `<div class="grid g-2-1" style="align-items:start"><div class="card" id="rpOut"><div class="card-body">${emptyState('Choose a report and press Run.')}</div></div>
         <div class="card"><div class="card-head"><h2>Report</h2></div><div class="card-body" style="display:grid;gap:12px">
-          <label class="field"><span>Report</span><select id="rpKind">${REPORTS.map(([g, list]) => `<optgroup label="${esc(g)}">${list.map(([k, t]) => `<option value="${k}" ${k === kind ? 'selected' : ''}>${esc(t)}</option>`).join('')}</optgroup>`).join('')}</select><small id="rpDesc"></small></label>
+          <label class="field"><span>Report</span><select id="rpKind">${groups.map(([g, list]) => `<optgroup label="${esc(g)}">${list.map(([k, t]) => `<option value="${k}" ${k === kind ? 'selected' : ''}>${esc(t)}</option>`).join('')}</optgroup>`).join('')}</select><small id="rpDesc"></small></label>
           <label class="field" id="rpPresetF"><span>Period</span><select id="rpPreset">${options([{ value: 'today', label: 'Today' }, { value: 'week', label: 'Last 7 days' }, { value: 'month', label: 'This month' }, { value: '30', label: 'Last 30 days' },
             { value: 'year', label: 'Academic year / last 12 months' }, { value: 'custom', label: 'Custom' }], 'month')}</select></label>
           <div class="form-grid" id="rpDates"><label class="field"><span>From</span><input type="date" id="rpFrom"></label><label class="field"><span>To</span><input type="date" id="rpTo" max="${isoDay()}"></label></div>
@@ -799,15 +803,15 @@
     sub: 'School details, portals, attendance, notifications and security',
     async render(root, params) {
       const s = await api('settings-get');
-      const tab = params.tab || 'school';
-      root.innerHTML = tabsHtml('stTabs', [['school', 'School'], ['portals', 'Portals'], ['attendance', 'Attendance'], ['notifications', 'Notifications'], ['security', 'Security']], tab) + '<div id="stPane"></div>';
+      const tab = PH.legacy && params.tab === 'notifications' ? 'school' : params.tab || 'school';
+      root.innerHTML = tabsHtml('stTabs', [['school', 'School'], ['portals', 'Portals'], ['attendance', 'Attendance'], ['notifications', 'Notifications'], ['security', 'Security']].filter(([k]) => !PH.legacy || k !== 'notifications'), tab) + '<div id="stPane"></div>';
       const sw = (key, text, on) => `<label class="check" style="padding:8px 0"><input type="checkbox" data-k="${key}" ${on !== false ? 'checked' : ''}> ${esc(text)}</label>`;
       const save = async (key, value, msg) => { await api('settings-save', { key, value }); toast(msg || 'Settings saved.'); };
       const panes = {
         school: () => {
           const v = s.school || {};
           $('#stPane').innerHTML = `<div class="card"><div class="card-head"><h2>School information</h2></div><div class="card-body"><form class="form-grid" id="scF">
-            ${[['name', 'School name', 120], ['principal_name', 'Principal name', 120], ['motto', 'Motto', 160], ['phone', 'Phone', 40], ['email', 'E-mail', 200], ['website', 'Website (https://)', 200]]
+            ${[['name', 'School name', 120], ['principal_name', 'Principal name', 120], ['motto', 'Motto', 160], ['phone', 'Phone', 40], ['email', 'E-mail', 200], ['website', 'Website (https://)', 200]].filter(([k]) => !PH.legacy || !['principal_name', 'motto'].includes(k))
               .map(([k, t, max]) => `<label class="field"><span>${t}</span><input data-k="${k}" maxlength="${max}" value="${esc(v[k] || '')}"></label>`).join('')}
             <label class="field full"><span>Address</span><input data-k="address" maxlength="300" value="${esc(v.address || '')}"></label>
             <div class="full" style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><span class="muted">Academic year: ${esc(s.academic_year?.name || 'not set')} · <button type="button" class="link" id="scYears">Manage academic years, classes and subjects</button></span><button class="btn btn-gold">Save</button></div></form></div></div>`;
@@ -817,7 +821,7 @@
         portals: () => {
           const v = s.portal || {};
           $('#stPane').innerHTML = `<div class="card"><div class="card-head"><h2>Portal availability</h2></div><div class="card-body" id="poF">
-            ${sw('student_portal', 'Student portal is open (students can sign in)', v.student_portal)}${sw('teacher_portal', 'Teacher portal is open (teachers can sign in)', v.teacher_portal)}
+            ${PH.legacy ? '' : sw('student_portal', 'Student portal is open (students can sign in)', v.student_portal) + sw('teacher_portal', 'Teacher portal is open (teachers can sign in)', v.teacher_portal)}
             ${sw('parent_code_access', 'Parent portal is open (parents open it with their child\'s student code)', v.parent_code_access)}
             <h3 style="font-size:14px;margin:14px 0 4px">What parents can see</h3>
             ${sw('parent_show_attendance', 'Attendance', v.parent_show_attendance)}${sw('parent_show_homework', 'Homework and completion', v.parent_show_homework)}
