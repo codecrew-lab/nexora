@@ -48,6 +48,7 @@
     '#reports': 'Printable reports for attendance, marks and more.',
     '#settings': 'School details, security and what parents can see.',
     '#audit': 'A record of every change made in the hub.',
+    'https://codecrew-lab.github.io/vellora/': 'VELLORA, the digital library: books and stories to read. Opens in a new tab.',
   };
   const label = el => { const copy = el.cloneNode(true); copy.querySelectorAll('.nav-count, .badge, small').forEach(n => n.remove()); return copy.textContent.replace(/\s+/g, ' ').trim(); };
 
