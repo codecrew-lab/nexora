@@ -118,7 +118,7 @@ try {
   const creds = [...window.document.querySelectorAll('.credential strong')].map(s => s.textContent);
   click(modalButton('Done'));
   r = await fetch(`${url}/api/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: creds[0].toLowerCase() + '@students.pulse.app', password: creds[1] }) });
-  check('the new student signs in', r.status === 200);
+  check('the new student signs in', r.status === 200, { status: r.status, body: r.status === 200 ? '' : await r.text(), code: creds[0], passwordLength: (creds[1] || '').length });
   const today = (await q('select nexora_admin.school_today()::text as d'))[0].d;
   const out = await window.PHLegacy.call('attendance-correct', { date: today, student_code: 'C9-001', status: 'Leave', reason: 'Parent called' }, window.sessionStorage.getItem('nexora-principal-token'));
   check('attendance correction saved', out.ok === true && (await q("select status from public.attendance_records where student_code = 'C9-001'"))[0]?.status === 'Leave');
