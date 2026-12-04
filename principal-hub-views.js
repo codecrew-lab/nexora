@@ -89,7 +89,7 @@
             <div class="form-grid"><label class="field"><span>New status</span><select id="acStatus">${options(['Present', 'Absent', 'Leave'], r.status || 'Present')}</select></label>
             <label class="check" style="align-self:end"><input type="checkbox" id="acLate" ${r.is_late ? 'checked' : ''}> Late arrival</label>
             <label class="field full"><span>Reason (required, kept in the corrections log)</span><textarea id="acReason" maxlength="300" rows="2"></textarea></label></div>
-            <p class="note">${PH.staff ? 'Teacher sign-in mode: the change is saved as a teacher edit; the reason log arrives with the server update. The RFID tap stays in the scan history.' : 'The original RFID tap time and reader stay on the record, and the tap stays in the scan history. Your name and the time of the correction are recorded.'}</p>`,
+            <p class="note">${PH.staff ? 'On the current server the change is saved straight away; the reason log arrives with the server update. The RFID tap stays in the scan history.' : 'The original RFID tap time and reader stay on the record, and the tap stays in the scan history. Your name and the time of the correction are recorded.'}</p>`,
           actions: [
             ...(r.id ? [{ label: 'Remove record', kind: 'danger', onClick: async () => {
               const reason = $('#acReason', m.root).value.trim();
@@ -427,7 +427,7 @@
         <div class="field full"><span>Classes</span>${chipOptions('exClasses', lk.classes, e?.class_names || [])}</div>
         <label class="field full"><span>Instructions for students</span><textarea id="exNotes" maxlength="4000" rows="3">${esc(e?.instructions || '')}</textarea></label>
         <label class="check full"><input type="checkbox" id="exAnnounce" ${e ? '' : 'checked'}> When published, announce the date to students and parents of these classes</label></div>
-        <p class="note">${PH.staff ? 'Teacher sign-in mode: marks are visible to students as soon as they are saved. Holding results arrives with the server update.' : 'Results of this exam stay hidden from students and parents until you publish them.'}</p>`,
+        <p class="note">${PH.staff ? 'On the current server, marks are visible to students as soon as they are saved. Holding results arrives with the server update.' : 'Results of this exam stay hidden from students and parents until you publish them.'}</p>`,
       actions: [{ label: 'Cancel' }, { label: 'Save as draft', onClick: () => save('draft') }, { label: 'Save and publish', kind: 'gold', onClick: () => save('published') }],
     });
     async function save(status) {
@@ -674,7 +674,7 @@
       root.innerHTML = `<div class="stats">${[['Student devices', devices.student || 0], ['Parent devices', devices.parent || 0], ['Teacher devices', devices.teacher || 0],
           ['Sent (30 days)', d.totals.sent_30d], ['Delivered rate', fmtPct(d.totals.delivery_rate)], ['Scheduled', d.totals.scheduled]]
           .map(([k, v]) => `<div class="stat" style="cursor:default"><span class="label">${k}</span><span class="value">${typeof v === 'string' ? v : num(v)}</span></div>`).join('')}</div>
-        ${d.staff ? '<div class="note"><b>Teacher sign-in mode.</b> Phone notifications go to students and parents who turned them on. Delivery history, teacher notifications and portal notices arrive with the NEXORA server update.</div>' : d.legacy ? '<div class="note"><b>Current-server mode.</b> Notices are posted in the student, parent and teacher portals. Phone notifications, delivery counts and scheduling arrive with the NEXORA server update.</div>' : d.configured ? '' : '<div class="alert warn">Phone notifications are not configured on the server (VAPID keys), so messages are shown in the portals only. See PUSH-NOTIFICATIONS-SETUP.md.</div>'}
+        ${d.staff ? '<div class="note"><b>Current-server mode.</b> Phone notifications go to students and parents who turned them on. Delivery history, teacher notifications and portal notices arrive with the NEXORA server update.</div>' : d.legacy ? '<div class="note"><b>Current-server mode.</b> Notices are posted in the student, parent and teacher portals. Phone notifications, delivery counts and scheduling arrive with the NEXORA server update.</div>' : d.configured ? '' : '<div class="alert warn">Phone notifications are not configured on the server (VAPID keys), so messages are shown in the portals only. See PUSH-NOTIFICATIONS-SETUP.md.</div>'}
         <div class="grid g2"><div class="card"><div class="card-head"><h2>Send a notification</h2></div><div class="card-body"><form class="form-grid" id="ntForm">
             <label class="field full"><span>Title</span><input id="ntTitle" maxlength="80" required></label>
             <label class="field full"><span>Message</span><textarea id="ntBody" maxlength="300" rows="3" required></textarea><small><span id="ntLen">0</span>/300</small></label>

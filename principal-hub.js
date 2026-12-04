@@ -673,7 +673,7 @@
       const chip = (label, value, view, tone = '', params = '') => `<button class="chip ${tone}" data-go="${view}" data-params='${esc(params)}'><span>${esc(label)}</span><b>${value}</b></button>`;
       // On the current server some sections arrive with the server update: say so up front.
       const modeNote = !LEGACY ? '' : STAFF
-        ? '<div class="note"><b>Teacher sign-in mode.</b> You are signed in with the school&#39;s teacher codes on the current server. Teacher accounts, parent records, announcements, school settings and the audit trail arrive with the NEXORA server update. Everything shown here is live.</div>'
+        ? '<div class="note"><b>Current-server mode.</b> Teacher accounts, parent records, announcements, school settings and the audit trail arrive with the NEXORA server update. Everything shown here is live.</div>'
         : '<div class="note"><b>Current-server mode.</b> Examinations, timetable management, performance analytics, archiving, parent requests and phone notifications arrive with the NEXORA server update. Everything shown here is live.</div>';
       root.innerHTML = `${modeNote}
         <section class="hero card">
@@ -1371,15 +1371,15 @@
     $('#schoolField').hidden = staff;
     $('#loginLvl').textContent = staff ? '1' : '2';
     $('#secretLvl').textContent = staff ? '2' : '3';
-    $('#loginLabel').textContent = staff ? 'Teacher login code' : LEGACY ? 'Admin login code' : 'Principal login code';
-    $('#secretLabel').textContent = staff ? 'Teacher access code' : LEGACY ? 'Admin secret code' : 'Principal secret code';
-    $('#signinIntro').textContent = staff ? 'Sign in with the school\'s teacher codes (the ones used in the Teacher portal).'
+    $('#loginLabel').textContent = staff ? 'Login code' : LEGACY ? 'Admin login code' : 'Principal login code';
+    $('#secretLabel').textContent = staff ? 'Access code' : LEGACY ? 'Admin secret code' : 'Principal secret code';
+    $('#signinIntro').textContent = staff ? 'Enter your login code and access code.'
       : 'Enter all three codes. For your security, the hub does not say which one is wrong.';
     const note = $('#signinModeNote');
     note.hidden = !LEGACY;
     note.innerHTML = !LEGACY ? '' : staff
-      ? 'Teacher sign-in mode: the hub runs on the current server with teacher permissions. <button type="button" class="link" id="kindSwitch">Use Admin Hub codes instead</button>'
-      : 'Admin Hub codes from the earlier Admin Hub. <button type="button" class="link" id="kindSwitch">Use the teacher codes instead</button>';
+      ? '<button type="button" class="link" id="kindSwitch">Use Admin Hub codes instead</button>'
+      : 'Admin Hub codes from the earlier Admin Hub. <button type="button" class="link" id="kindSwitch">Use the login and access codes instead</button>';
     $('#kindSwitch')?.addEventListener('click', () => { setSigninKind(staff ? 'admin' : 'staff'); $('#signinError').textContent = ''; });
     (staff ? $('#loginCode') : $('#schoolCode')).focus();
   }
@@ -1389,7 +1389,7 @@
     event.preventDefault();
     const staffKind = LEGACY && signinKind === 'staff';
     const codes = { school_code: $('#schoolCode').value.trim(), login_code: $('#loginCode').value.trim(), secret_code: $('#secretCode').value.trim() };
-    if ((!staffKind && !codes.school_code) || !codes.login_code || !codes.secret_code) { $('#signinError').textContent = staffKind ? 'Enter both teacher codes.' : 'Enter all three codes.'; return; }
+    if ((!staffKind && !codes.school_code) || !codes.login_code || !codes.secret_code) { $('#signinError').textContent = staffKind ? 'Enter both codes.' : 'Enter all three codes.'; return; }
     STAFF = staffKind;
     const button = $('#signinButton');
     button.disabled = true;

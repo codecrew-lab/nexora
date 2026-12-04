@@ -65,7 +65,7 @@ const signIn = secret => { type('#schoolCode', SCHOOL); type('#loginCode', LOGIN
 
 try {
   console.log('teacher sign-in');
-  check('teacher codes are the default on the current server', await until(() => !$('#signin').hidden) && $('#schoolField').hidden && /Teacher login code/.test($('#loginLabel').textContent));
+  check('teacher codes are the default on the current server', await until(() => !$('#signin').hidden) && $('#schoolField').hidden && /^Login code$/.test($('#loginLabel').textContent));
   type('#loginCode', 'LOGIN-CODE'); type('#secretCode', 'wrong');
   $('#signinForm').dispatchEvent(new window.Event('submit', { cancelable: true }));
   check('wrong teacher code refused', await until(() => /not correct/.test($('#signinError').textContent)) && $('#app').hidden, $('#signinError').textContent);
@@ -85,7 +85,7 @@ try {
   await window.PH.go('dashboard');
   // The dashboard numbers count up to their value.
   const studentsMetric = () => $('#view .metric[data-go="students"] .metric-value');
-  check('dashboard numbers are live', await until(() => studentsMetric()?.textContent.trim() === '2', 5000) && /Teacher sign-in mode/.test($('#view').textContent), studentsMetric()?.textContent);
+  check('dashboard numbers are live', await until(() => studentsMetric()?.textContent.trim() === '2', 5000) && /Current-server mode/.test($('#view').textContent), studentsMetric()?.textContent);
 
   console.log('students');
   await window.PH.go('students');
