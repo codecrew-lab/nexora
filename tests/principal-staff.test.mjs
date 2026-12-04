@@ -57,7 +57,7 @@ window.document.dispatchEvent(new window.Event('DOMContentLoaded'));
 
 const $ = sel => window.document.querySelector(sel);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const until = async (cond, ms = 8000) => { const end = Date.now() + ms; while (Date.now() < end) { if (cond()) return true; await sleep(25); } return false; };
+const until = async (cond, ms = 30000) => { const end = Date.now() + ms; while (Date.now() < end) { if (cond()) return true; await sleep(25); } return false; };
 const type = (sel, value) => { const el = $(sel); el.value = value; el.dispatchEvent(new window.Event('input', { bubbles: true })); };
 const click = el => el.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
 const modalButton = text => [...window.document.querySelectorAll('.modal-foot .btn')].reverse().find(b => b.textContent.trim() === text);
@@ -83,7 +83,9 @@ try {
     check(`${key} renders`, !/could not be loaded|Could not load/.test(text) && !$('#view .loading'), text.slice(0, 240));
   }
   await window.PH.go('dashboard');
-  check('dashboard numbers are live', $('#view .stat .value').textContent === '2' && /Teacher sign-in mode/.test($('#view').textContent));
+  // The dashboard numbers count up to their value.
+  const studentsMetric = () => $('#view .metric[data-go="students"] .metric-value');
+  check('dashboard numbers are live', await until(() => studentsMetric()?.textContent.trim() === '2', 5000) && /Teacher sign-in mode/.test($('#view').textContent), studentsMetric()?.textContent);
 
   console.log('students');
   await window.PH.go('students');

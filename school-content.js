@@ -59,8 +59,8 @@
       for (const item of announcements) {
         const row = el('li', 'row');
         row.style.display = 'block';
-        const head = el('div', 'row-title', (item.pinned ? '📌 ' : '') + item.title);
-        const meta = el('span', 'row-meta', when(item.publish_at));
+        const head = el('div', 'row-title', item.title);
+        const meta = el('span', 'row-meta', (item.pinned ? 'Pinned · ' : '') + when(item.publish_at));
         const body = el('p', null, item.body);
         body.style.cssText = 'margin:6px 0 0;white-space:pre-line;overflow-wrap:anywhere;';
         row.append(head, meta, body);

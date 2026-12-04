@@ -19,7 +19,8 @@
   const num = value => (value === null || value === undefined || value === '' ? '—' : Number(value).toLocaleString());
   const pct = (a, b) => (b ? Math.round((1000 * a) / b) / 10 : null);
   const fmtPct = value => (value === null || value === undefined || value === '' ? '—' : `${Number(value).toFixed(1).replace(/\.0$/, '')}%`);
-  const toDate = value => (value ? new Date(/^\d{4}-\d{2}-\d{2}$/.test(value) ? value + 'T00:00:00' : value) : null);
+  // Everything is India time (NexoraTime, nexora-api.js); date-only values are India dates.
+  const toDate = value => (value ? new Date(/^\d{4}-\d{2}-\d{2}$/.test(value) ? value + 'T00:00:00+05:30' : value) : null);
   const fmtDate = value => { const d = toDate(value); return d && !isNaN(d) ? d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '—'; };
   const fmtDay = value => { const d = toDate(value); return d && !isNaN(d) ? d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }) : '—'; };
   const fmtTime = value => { const d = toDate(value); return d && !isNaN(d) ? d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }) : '—'; };
@@ -34,8 +35,8 @@
     if (s < 86400 * 30) return `${Math.round(s / 86400)} days ago`;
     return fmtDate(value);
   };
-  const isoDay = (offset = 0) => { const d = new Date(); d.setDate(d.getDate() + offset); return d.toLocaleDateString('en-CA'); };
-  const localInput = value => { const d = toDate(value); if (!d || isNaN(d)) return ''; const p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; };
+  const isoDay = (offset = 0) => NexoraTime.today(offset);
+  const localInput = value => { const d = toDate(value); return !d || isNaN(d) ? '' : NexoraTime.toInput(d); };
   const debounce = (fn, ms = 300) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
   const initials = name => String(name || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(p => p[0].toUpperCase()).join('');
   const label = key => String(key).replace(/_/g, ' ').replace(/^\w/, c => c.toUpperCase());
@@ -46,7 +47,7 @@
     el.className = 'toast ' + tone;
     el.textContent = message;
     $('#toasts').appendChild(el);
-    setTimeout(() => el.remove(), ms);
+    setTimeout(() => { el.classList.add('leaving'); setTimeout(() => el.remove(), 200); }, ms);
   }
 
   // ------------------------------------------------------------------ modal
@@ -67,7 +68,10 @@
       close() {
         if (closed) return;
         closed = true;
-        scrim.remove();
+        // Fade out, then remove (instantly when the device asks for less motion).
+        const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (reduce) scrim.remove();
+        else { scrim.classList.add('closing'); setTimeout(() => scrim.remove(), 170); }
         document.removeEventListener('keydown', onKey);
         previous?.focus?.();
       },
@@ -93,6 +97,7 @@
         buttons.forEach(b => { b.disabled = true; });
         const text = button.textContent;
         button.textContent = action.busy || 'Working…';
+        button.setAttribute('aria-busy', 'true');
         try {
           api.error('');
           const keep = await action.onClick(api);
@@ -101,6 +106,7 @@
           api.error(error.message || 'Something went wrong.');
         } finally {
           buttons.forEach(b => { b.disabled = false; });
+          button.removeAttribute('aria-busy');
           button.textContent = text;
         }
       });
@@ -298,9 +304,20 @@
   document.addEventListener('click', event => {
     if (!event.target.closest('[data-theme-toggle]')) return;
     const next = document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
-    document.documentElement.setAttribute('data-theme', next);
-    try { localStorage.setItem('nexora_principal_theme', next); } catch {}
-    applyThemeLabels();
+    const root = document.documentElement;
+    const apply = () => {
+      root.setAttribute('data-theme', next);
+      $('meta[name="theme-color"]')?.setAttribute('content', next === 'light' ? '#f6f3ed' : '#0b0b0d');
+      try { localStorage.setItem('nexora_principal_theme', next); } catch {}
+      applyThemeLabels();
+    };
+    // The new theme spreads from the button (motion.js), or cross-fades.
+    if (window.NexoraMotion?.themeSwap(event, apply)) return;
+    if (!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) {
+      root.classList.add('theme-switching');
+      setTimeout(() => root.classList.remove('theme-switching'), 360);
+    }
+    apply();
   });
 
   // --------------------------------------------------------------- tables
@@ -361,10 +378,12 @@
   const attBadge = r => !r?.status ? badge('Not marked', 'muted') : r.status === 'Present' ? badge(r.is_late ? 'Late' : 'Present', r.is_late ? 'warn' : 'ok') : badge(r.status, r.status === 'Absent' ? 'bad' : 'gold');
 
   // --------------------------------------------------------------- charts
+  // SVG charts. Bars grow in, lines draw themselves (CSS in principal.css),
+  // once when the section opens; colours come from the theme.
   const COLORS = ['var(--c1)', 'var(--c2)', 'var(--c3)', 'var(--c4)', 'var(--c5)', 'var(--c6)'];
   // series: [{ key, label, color }], items: [{ label, ...values }]
   function barChart(items, series, { height = 220, stacked = true, suffix = '' } = {}) {
-    if (!items.length) return emptyState('No data for this period yet.');
+    if (!items.length || items.every(it => series.every(se => !Number(it[se.key])))) return emptyState('No data for this period yet.');
     const w = 640, h = height, pad = { l: 36, r: 8, t: 12, b: 28 };
     const totals = items.map(it => (stacked ? series.reduce((s, se) => s + (Number(it[se.key]) || 0), 0) : Math.max(...series.map(se => Number(it[se.key]) || 0))));
     const max = Math.max(1, ...totals);
@@ -373,14 +392,15 @@
     let svg = `<svg class="chart" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img">`;
     for (let g = 0; g <= 4; g++) { const v = (max * g) / 4; svg += `<line class="grid-line" x1="${pad.l}" x2="${w - pad.r}" y1="${y(v)}" y2="${y(v)}"/><text x="${pad.l - 6}" y="${y(v) + 4}" text-anchor="end">${Math.round(v)}${suffix}</text>`; }
     items.forEach((it, i) => {
-      const x = pad.l + i * bw + bw * 0.18, bwid = bw * 0.64;
+      const x = pad.l + i * bw + bw * 0.22, bwid = bw * 0.56;
       let base = 0;
-      series.forEach((se, si) => {
-        const v = Number(it[se.key]) || 0;
-        if (!v) return;
+      const parts = series.map(se => ({ se, v: Number(it[se.key]) || 0 })).filter(p => p.v);
+      parts.forEach(({ se, v }, si) => {
         const x2 = stacked ? x : x + (bwid / series.length) * si, ww = stacked ? bwid : bwid / series.length;
         const top = stacked ? base + v : v;
-        svg += `<rect x="${x2}" y="${y(top)}" width="${Math.max(1, ww)}" height="${Math.max(0, y(stacked ? base : 0) - y(top))}" rx="3" fill="${se.color}"><title>${esc(it.label)} · ${esc(se.label)}: ${v}${suffix}</title></rect>`;
+        const height = Math.max(0, y(stacked ? base : 0) - y(top));
+        const last = !stacked || si === parts.length - 1;
+        svg += `<rect class="bar" style="animation-delay:${i * 35}ms" x="${x2}" y="${y(top)}" width="${Math.max(1, ww)}" height="${height}" rx="${last ? 4 : 0}" fill="${se.color}"><title>${esc(it.label)} · ${esc(se.label)}: ${v}${suffix}</title></rect>`;
         if (stacked) base += v;
       });
       if (items.length <= 16 || i % Math.ceil(items.length / 12) === 0) svg += `<text x="${pad.l + i * bw + bw / 2}" y="${h - 9}" text-anchor="middle">${esc(it.label)}</text>`;
@@ -392,15 +412,18 @@
   function lineChart(points, { height = 200, max = 100, suffix = '%' } = {}) {
     const valid = points.filter(p => p.value !== null && p.value !== undefined);
     if (!valid.length) return emptyState('No data for this period yet.');
-    const w = 640, h = height, pad = { l: 40, r: 12, t: 14, b: 28 };
+    const w = 640, h = height, pad = { l: 40, r: 14, t: 14, b: 28 };
     const x = i => pad.l + (points.length === 1 ? (w - pad.l - pad.r) / 2 : ((w - pad.l - pad.r) * i) / (points.length - 1));
     const y = v => pad.t + (h - pad.t - pad.b) * (1 - Number(v) / max);
-    let svg = `<svg class="chart" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img">`;
+    const gid = 'lg' + Math.random().toString(36).slice(2, 8);
+    let svg = `<svg class="chart" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img"><defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="var(--c1)" stop-opacity=".3"/><stop offset="1" stop-color="var(--c1)" stop-opacity="0"/></linearGradient></defs>`;
     for (let g = 0; g <= 4; g++) { const v = (max * g) / 4; svg += `<line class="grid-line" x1="${pad.l}" x2="${w - pad.r}" y1="${y(v)}" y2="${y(v)}"/><text x="${pad.l - 6}" y="${y(v) + 4}" text-anchor="end">${Math.round(v)}${suffix}</text>`; }
-    const path = points.map((p, i) => (p.value === null || p.value === undefined ? null : `${x(i)},${y(p.value)}`)).filter(Boolean);
-    svg += `<polyline fill="none" stroke="var(--gold)" stroke-width="2.5" points="${path.join(' ')}"/>`;
+    const pts = points.map((p, i) => (p.value === null || p.value === undefined ? null : [x(i), y(p.value)])).filter(Boolean);
+    if (pts.length > 1) svg += `<path class="area" d="M${pts[0][0]},${y(0)} L${pts.map(p => p.join(',')).join(' L')} L${pts[pts.length - 1][0]},${y(0)} Z" fill="url(#${gid})"/>`;
+    svg += `<polyline class="line" pathLength="1" fill="none" stroke="var(--c1)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" points="${pts.map(p => p.join(',')).join(' ')}"/>`;
     points.forEach((p, i) => {
-      if (p.value !== null && p.value !== undefined) svg += `<circle cx="${x(i)}" cy="${y(p.value)}" r="4" fill="var(--gold)"><title>${esc(p.label)}: ${p.value}${suffix}</title></circle>`;
+      if (p.value !== null && p.value !== undefined) svg += `<circle class="pt" cx="${x(i)}" cy="${y(p.value)}" r="4" fill="var(--panel)" stroke="var(--c1)" stroke-width="2"><title>${esc(p.label)}: ${p.value}${suffix}</title></circle>`;
       svg += `<text x="${x(i)}" y="${h - 9}" text-anchor="middle">${esc(p.label)}</text>`;
     });
     return svg + '</svg>';
@@ -408,11 +431,55 @@
 
   function hbars(items, { max = 100, suffix = '%', color = 'var(--c1)' } = {}) {
     if (!items.length) return emptyState('No data yet.');
-    return items.map(it => {
+    return items.map((it, i) => {
       const v = it.value === null || it.value === undefined ? null : Number(it.value);
       const tone = it.color || (v === null ? color : v >= 75 ? 'var(--ok)' : v >= 50 ? 'var(--warn)' : 'var(--bad)');
-      return `<div class="hbar"><span title="${esc(it.label)}">${esc(it.label)}</span><div class="track"><div class="fill" style="width:${v === null ? 0 : Math.min(100, (v / max) * 100)}%;background:${it.color ? color : tone}"></div></div><span class="val">${v === null ? '—' : v + suffix}</span></div>`;
+      return `<div class="hbar"><span title="${esc(it.label)}">${esc(it.label)}</span><div class="track"><div class="fill" style="--w:${v === null ? 0 : Math.min(100, (v / max) * 100)}%;background:${tone};animation-delay:${i * 40}ms"></div></div><span class="val">${v === null ? '—' : v + suffix}</span></div>`;
     }).join('');
+  }
+
+  // A small trend line for a stat card.
+  function sparkline(values, { color = 'var(--c1)' } = {}) {
+    const vals = values.map(v => (v === null || v === undefined ? null : Number(v)));
+    const real = vals.filter(v => v !== null);
+    if (real.length < 2) return '';
+    const w = 120, h = 34, min = Math.min(...real), max = Math.max(...real), span = max - min || 1;
+    const pts = vals.map((v, i) => (v === null ? null : [((w - 4) * i) / (vals.length - 1) + 2, h - 4 - ((v - min) / span) * (h - 8)])).filter(Boolean);
+    return `<svg class="spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true"><polyline pathLength="1" points="${pts.map(p => p.join(',')).join(' ')}" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  }
+
+  // The attendance ring: present (gold), late, absent, leave around the circle.
+  function ring(parts, total, { size = 168, label = '', sub = '' } = {}) {
+    const r = 64, c = 2 * Math.PI * r;
+    let offset = 0;
+    const arcs = parts.filter(p => p.value > 0).map(p => {
+      const len = total ? (p.value / total) * c : 0;
+      const arc = `<circle r="${r}" cx="80" cy="80" fill="none" stroke="${p.color}" stroke-width="14" stroke-linecap="butt"
+        stroke-dasharray="${len} ${c - len}" stroke-dashoffset="${-offset}" class="ring-arc"><title>${esc(p.label)}: ${p.value}</title></circle>`;
+      offset += len;
+      return arc;
+    }).join('');
+    return `<div class="ring" style="width:${size}px;height:${size}px"><svg viewBox="0 0 160 160" aria-hidden="true">
+      <circle r="${r}" cx="80" cy="80" fill="none" stroke="var(--hover)" stroke-width="14"/><g transform="rotate(-90 80 80)">${arcs}</g></svg>
+      <div class="ring-label"><strong>${esc(label)}</strong><span>${esc(sub)}</span></div></div>`;
+  }
+
+  // Numbers count up once, the first time a section shows them.
+  function countUp(root) {
+    if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    $$('[data-count]', root).forEach(el => {
+      const target = Number(el.dataset.count);
+      if (!Number.isFinite(target)) return;
+      const decimals = (String(el.dataset.count).split('.')[1] || '').length;
+      const suffix = el.dataset.suffix || '';
+      const start = performance.now(), dur = 700;
+      const step = now => {
+        const t = Math.min(1, (now - start) / dur), e = 1 - Math.pow(1 - t, 3);
+        el.textContent = (target * e).toLocaleString(undefined, { minimumFractionDigits: decimals, maximumFractionDigits: decimals }) + suffix;
+        if (t < 1) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    });
   }
 
   // ------------------------------------------------------ CSV, PDF, copy
@@ -535,7 +602,7 @@
   const hiddenView = key => LEGACY && (STAFF ? STAFF_HIDDEN : ADMIN_LEGACY_HIDDEN).has(key);
   function renderNav() {
     $('#nav').innerHTML = NAV.map(([group, items]) => `<div class="sb-group">${esc(group)}</div>` +
-      items.filter(([key]) => !hiddenView(key)).map(([key, icon, text]) => `<a href="#${key}" data-view="${key}"><span class="ico" aria-hidden="true">${icon}</span>${esc(text)}<span class="badge gold" data-nav-badge="${key}" hidden></span></a>`).join('')).join('');
+      items.filter(([key]) => !hiddenView(key)).map(([key, icon, text]) => `<a href="#${key}" data-view="${key}"><span class="ico" data-i="${key}" aria-hidden="true"></span>${esc(text)}<span class="badge gold" data-nav-badge="${key}" hidden></span></a>`).join('')).join('');
   }
 
   function setNavBadge(key, count) {
@@ -584,60 +651,96 @@
       const d = await api('dashboard');
       const c = d.counts, t = d.today;
       setNavBadge('parents', c.pending_requests);
-      const stat = (labelText, value, hint, view, tone, params = '') =>
-        `<button class="stat" data-go="${view}" data-params='${esc(params)}' style="--tone:${tone}"><span class="label">${esc(labelText)}</span><span class="value">${value}</span><span class="hint">${esc(hint)}</span></button>`;
-      root.innerHTML = `${!LEGACY ? '' : STAFF ? '<div class="note"><b>Teacher sign-in mode.</b> You are signed in with the school&#39;s teacher codes on the current server. Teacher accounts, parent records, announcements, school settings and the audit trail arrive with the NEXORA server update. Everything shown here is live.</div>'
-  : '<div class="note"><b>Current-server mode.</b> Examinations, timetable management, performance analytics, archiving, parent requests and phone notifications arrive with the NEXORA server update. Everything shown here is live.</div>'}
-        <div class="stats">
-          ${stat('Total students', num(c.students), `${num(c.archived_students)} archived`, 'students', 'var(--c1)')}
-          ${stat('Total teachers', num(c.teachers), `${num(c.teachers_suspended)} suspended`, 'teachers', 'var(--c6)')}
-          ${stat('Active teachers', num(c.teachers_active), 'can sign in', 'teachers', 'var(--c2)', '{"status":"active"}')}
-          ${stat('Present today', num(t.present), `${num(t.rfid)} by RFID tap`, 'attendance', 'var(--ok)', '{"status":"present"}')}
-          ${stat('Absent today', num(t.absent), `${num(t.unmarked)} not marked yet`, 'attendance', 'var(--bad)', '{"status":"absent"}')}
-          ${stat('Late today', num(t.late), `${num(t.leave)} on leave`, 'attendance', 'var(--warn)', '{"status":"late"}')}
-          ${stat('Attendance today', fmtPct(t.rate), 'present of all students', 'attendance', 'var(--gold)')}
-          ${stat('Active classes', num(c.classes), 'with students', 'academics', 'var(--c5)', '{"tab":"classes"}')}
-          ${stat('Upcoming exams', num(c.upcoming_exams), 'next 30 days', 'exams', 'var(--c3)')}
-          ${stat('Pending requests', num(c.pending_requests), 'from parents', 'parents', 'var(--warn)', '{"tab":"requests"}')}
-          ${stat('Live announcements', num(c.live_announcements), 'visible now', 'announcements', 'var(--c1)')}
-          ${stat('RFID readers', `${num(c.devices_online)}/${num(c.devices)}`, 'online now', 'rfid', c.devices && c.devices_online < c.devices ? 'var(--bad)' : 'var(--ok)')}
+      const first = !views.dashboard.shown;
+      views.dashboard.shown = true;
+      const n = (v, suffix = '') => (v === null || v === undefined ? '—' : first ? `<span data-count="${v}" data-suffix="${suffix}">0${suffix}</span>` : num(v) + suffix);
+      const hour = NexoraTime.hour();
+      const greet = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+      const name = (session.info?.admin?.display_name || '').split(' ')[0] || '';
+      const offline = (c.devices || 0) - (c.devices_online || 0);
+      const summary = [
+        `<b>${num(t.present)}</b> of ${num(t.students)} students are in school`,
+        t.late ? `${num(t.late)} late` : '',
+        t.unmarked ? `${num(t.unmarked)} not marked yet` : '',
+        offline > 0 ? `<span class="tone-bad">${offline} reader${offline > 1 ? 's' : ''} offline</span>` : '',
+        c.pending_requests ? `${num(c.pending_requests)} parent request${c.pending_requests > 1 ? 's' : ''} waiting` : '',
+      ].filter(Boolean).join(' · ');
+      // School days only, so weekends do not read as a drop to zero.
+      const weekPresent = d.week.filter(w => w.present + w.absent + w.leave > 0).map(w => w.present);
+      const metric = (icon, label, value, note, view, params = '', trend = '') =>
+        `<button class="metric" data-go="${view}" data-params='${esc(params)}'><span class="metric-ico"><span class="nx-ico" style="--ico:var(--i-${icon})"></span></span>
+          <span class="metric-label">${esc(label)}</span><span class="metric-value">${value}</span><span class="metric-note">${note}</span>${trend}</button>`;
+      const chip = (label, value, view, tone = '', params = '') => `<button class="chip ${tone}" data-go="${view}" data-params='${esc(params)}'><span>${esc(label)}</span><b>${value}</b></button>`;
+      // On the current server some sections arrive with the server update: say so up front.
+      const modeNote = !LEGACY ? '' : STAFF
+        ? '<div class="note"><b>Teacher sign-in mode.</b> You are signed in with the school&#39;s teacher codes on the current server. Teacher accounts, parent records, announcements, school settings and the audit trail arrive with the NEXORA server update. Everything shown here is live.</div>'
+        : '<div class="note"><b>Current-server mode.</b> Examinations, timetable management, performance analytics, archiving, parent requests and phone notifications arrive with the NEXORA server update. Everything shown here is live.</div>';
+      root.innerHTML = `${modeNote}
+        <section class="hero card">
+          <div class="hero-text">
+            <p class="eyebrow">${esc(new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))} · ${esc(fmtTime(new Date()))} IST</p>
+            <h2>${greet}${name ? ', ' + esc(name) : ''}.</h2>
+            <p class="hero-summary">${summary}.</p>
+            <div class="hero-actions">
+              ${LEGACY && STAFF ? '' : '<button class="btn btn-gold btn-sm" data-quick="teacher">+ Add teacher</button>'}
+              <button class="btn btn-sm" data-quick="student">+ Add student</button>
+              <button class="btn btn-sm" data-go="attendance" data-params='{"tab":"live"}'>Live attendance</button>
+              ${LEGACY && STAFF ? '<button class="btn btn-sm" data-go="notifications">Send notification</button>' : '<button class="btn btn-sm" data-quick="announcement">New announcement</button>'}
+            </div>
+          </div>
+          <div class="hero-ring" role="img" aria-label="Attendance today ${fmtPct(t.rate)}">
+            ${ring([{ label: 'On time', value: t.present - t.late, color: 'var(--c1)' }, { label: 'Late', value: t.late, color: 'var(--c3)' },
+              { label: 'Absent', value: t.absent, color: 'var(--c4)' }, { label: 'Leave', value: t.leave, color: 'var(--c5)' }], t.students || 0,
+              { label: fmtPct(t.rate), sub: 'present today' })}
+            <ul class="ring-legend">
+              <li><i style="background:var(--c1)"></i>On time <b>${num(t.present - t.late)}</b></li><li><i style="background:var(--c3)"></i>Late <b>${num(t.late)}</b></li>
+              <li><i style="background:var(--c4)"></i>Absent <b>${num(t.absent)}</b></li><li><i style="background:var(--c5)"></i>Leave <b>${num(t.leave)}</b></li>
+              <li><i style="background:var(--hover)"></i>Not marked <b>${num(t.unmarked)}</b></li>
+            </ul>
+          </div>
+        </section>
+        <div class="metrics">
+          ${metric('usercheck', 'Present today', n(t.present), `${num(t.rfid)} by RFID tap`, 'attendance', '{"status":"present"}', sparkline(weekPresent))}
+          ${metric('users', 'Students', n(c.students), `${num(c.classes)} classes${c.archived_students ? ` · ${num(c.archived_students)} archived` : ''}`, 'students')}
+          ${metric('teacher', 'Teachers', c.teachers_active === null ? '—' : n(c.teachers_active), c.teachers === null ? 'Arrives with the server update' : `active of ${num(c.teachers)}${c.teachers_suspended ? ` · ${num(c.teachers_suspended)} suspended` : ''}`, 'teachers', '{"status":"active"}')}
+          ${metric('rfid', 'RFID readers', `${num(c.devices_online)}<small>/${num(c.devices)}</small>`, offline > 0 ? `<span class="tone-bad">${offline} offline</span>` : 'all online', 'rfid')}
+        </div>
+        <div class="chips">
+          ${chip('Absent today', num(t.absent), 'attendance', t.absent ? 'bad' : '', '{"status":"absent"}')}
+          ${chip('Late today', num(t.late), 'attendance', t.late ? 'warn' : '', '{"status":"late"}')}
+          ${chip('Not marked', num(t.unmarked), 'attendance', '', '{"status":"unmarked"}')}
+          ${chip('Upcoming exams', num(c.upcoming_exams), 'exams')}
+          ${chip('Parent requests', num(c.pending_requests), 'parents', c.pending_requests ? 'warn' : '', '{"tab":"requests"}')}
+          ${chip('Live announcements', num(c.live_announcements), 'announcements')}
         </div>
         <div class="grid g-2-1">
-          <div class="card"><div class="card-head"><h2>This week's attendance</h2><span class="sub">Present, late, absent and leave per day</span></div>
-            <div class="card-body flush">${barChart(d.week.map(w => ({ label: fmtDay(w.date).split(',')[0], present: w.present - w.late, late: w.late, absent: w.absent, leave: w.leave })),
-              [{ key: 'present', label: 'On time', color: 'var(--c2)' }, { key: 'late', label: 'Late', color: 'var(--c3)' }, { key: 'absent', label: 'Absent', color: 'var(--c4)' }, { key: 'leave', label: 'Leave', color: 'var(--c1)' }])}</div></div>
-          <div class="card"><div class="card-head"><h2>Important alerts</h2></div><div class="card-body" style="display:grid;gap:8px">
-            ${d.alerts.length ? d.alerts.map(a => `<button class="alert ${esc(a.tone)}" data-go="${esc(a.view)}">${esc(a.text)}<span class="go">→</span></button>`).join('') : emptyState('All clear', 'Nothing needs your attention right now.')}
+          <div class="card"><div class="card-head"><h2>This week's attendance</h2><span class="sub">Each school day, by status</span></div>
+            <div class="card-body flush">${barChart(d.week.filter(w => w.present + w.absent + w.leave > 0).map(w => ({ label: fmtDay(w.date).replace(',', ''), present: w.present - w.late, late: w.late, absent: w.absent, leave: w.leave })),
+              [{ key: 'present', label: 'On time', color: 'var(--c1)' }, { key: 'late', label: 'Late', color: 'var(--c3)' }, { key: 'absent', label: 'Absent', color: 'var(--c4)' }, { key: 'leave', label: 'Leave', color: 'var(--c5)' }], { height: 250 })}</div></div>
+          <div class="card"><div class="card-head"><h2>Needs attention</h2><span class="sub">${d.alerts.length || 'Nothing'}</span></div><div class="card-body alerts">
+            ${d.alerts.length ? d.alerts.map(a => `<button class="alert ${esc(a.tone)}" data-go="${esc(a.view)}"><i></i><span>${esc(a.text)}</span><span class="go">→</span></button>`).join('') : emptyState('All clear', 'Nothing needs your attention right now.')}
           </div></div>
         </div>
         <div class="grid g3">
-          <div class="card"><div class="card-head"><h2>Today's arrivals</h2><span class="sub">RFID taps per hour</span></div>
-            <div class="card-body flush">${barChart(d.hourly.map(h => ({ label: String(h.hour).padStart(2, '0') + 'h', ontime: h.taps - h.late, late: h.late })),
-              [{ key: 'ontime', label: 'On time', color: 'var(--c5)' }, { key: 'late', label: 'Late', color: 'var(--c3)' }], { height: 190 })}</div></div>
-          <div class="card"><div class="card-head"><h2>Weekly trend</h2><span class="sub">Attendance rate, last 8 weeks</span></div>
+          <div class="card"><div class="card-head"><h2>Arrivals today</h2><span class="sub">RFID taps per hour</span></div>
+            <div class="card-body flush">${barChart(d.hourly.map(h => ({ label: String(h.hour).padStart(2, '0') + ':00', ontime: h.taps - h.late, late: h.late })),
+              [{ key: 'ontime', label: 'On time', color: 'var(--c1)' }, { key: 'late', label: 'Late', color: 'var(--c3)' }], { height: 190 })}</div></div>
+          <div class="card"><div class="card-head"><h2>Weekly trend</h2><span class="sub">Attendance rate, 8 weeks</span></div>
             <div class="card-body flush">${lineChart(d.weeks.map(w => ({ label: fmtDate(w.week).split(' ').slice(0, 2).join(' '), value: w.rate === null ? null : Number(w.rate) })), { height: 190 })}</div></div>
-          <div class="card"><div class="card-head"><h2>Academic performance</h2><span class="sub">Average by subject, 6 months</span></div>
+          <div class="card"><div class="card-head"><h2>Results by subject</h2><span class="sub">Average, 6 months</span></div>
             <div class="card-body">${hbars(d.subjects.map(s => ({ label: s.subject, value: Number(s.average) })))}</div></div>
         </div>
         <div class="grid g2">
-          <div class="card"><div class="card-head"><h2>Class-wise attendance today</h2></div><div class="card-body">
-            ${hbars(d.by_class.map(cl => ({ label: `${cl.class_name} (${cl.present}/${cl.students})`, value: pct(cl.present, cl.students) })))}</div></div>
-          <div class="card"><div class="card-head"><h2>Quick actions</h2></div><div class="card-body"><div class="quick">
-            ${STAFF && LEGACY ? '' : '<button data-quick="teacher">Add teacher<small>with login codes</small></button>'}
-            <button data-quick="student">Add student<small>login and RFID card</small></button>
-            <button data-go="attendance">Correct attendance<small>with a reason</small></button>
-            ${STAFF && LEGACY ? '<button data-go="notifications">Send notification<small>to classes or all</small></button>' : '<button data-quick="announcement">New announcement<small>to classes or all</small></button>'}
-            ${LEGACY && !STAFF ? '' : '<button data-quick="exam">Create exam<small>schedule and publish</small></button>'}
-            <button data-go="reports">Run a report<small>PDF or CSV</small></button>
-          </div></div></div>
+          <div class="card"><div class="card-head"><h2>Classes today</h2><span class="sub">Present of enrolled</span></div><div class="card-body">
+            ${hbars(d.by_class.map(cl => ({ label: `${cl.class_name}  ${cl.present}/${cl.students}`, value: pct(cl.present, cl.students) })))}</div></div>
+          <div class="card"><div class="card-head"><h2>Latest RFID taps</h2><button class="btn btn-ghost btn-sm" data-go="attendance" data-params='{"tab":"live"}'>Live view</button></div><div class="list">
+            ${d.scans.map(s => `<div class="list-item"><span class="avatar sm">${esc(initials(s.student_name || '?'))}</span><div class="grow">${esc(s.student_name || 'Unknown card')}<br><small>${esc(s.class_name || '')} · ${esc(s.device_id)}</small></div><div class="right">${tapBadge(s.result)}<br><small>${fmtTime(s.scanned_at)}</small></div></div>`).join('') || emptyState('No taps yet.')}</div></div>
         </div>
-        <div class="grid g3">
-          <div class="card"><div class="card-head"><h2>Recent activity</h2><button class="btn btn-ghost btn-sm" data-go="audit">All</button></div><div class="list">
-            ${d.activity.map(a => `<div class="list-item"><span class="avatar" style="width:28px;height:28px;font-size:11px">${esc(initials(a.actor_name))}</span><div class="grow">${esc(a.summary)}<br><small>${esc(a.actor_name || 'System')} · ${ago(a.created_at)}</small></div></div>`).join('') || emptyState('No activity yet.')}</div></div>
-          <div class="card"><div class="card-head"><h2>Latest RFID taps</h2><button class="btn btn-ghost btn-sm" data-go="attendance" data-params='{"tab":"live"}'>Live</button></div><div class="list">
-            ${d.scans.map(s => `<div class="list-item"><div class="grow">${esc(s.student_name || 'Unknown card')}<br><small>${esc(s.class_name || '')} · ${esc(s.device_id)}</small></div><div>${tapBadge(s.result)}<br><small>${fmtTime(s.scanned_at)}</small></div></div>`).join('') || emptyState('No taps yet.')}</div></div>
-          <div class="card"><div class="card-head"><h2>Upcoming exams</h2><button class="btn btn-ghost btn-sm" data-go="exams">All</button></div><div class="list">
-            ${d.exams.map(e => `<div class="list-item"><div class="grow"><strong>${esc(e.title)} – ${esc(e.subject)}</strong><br><small>${esc((e.class_names || []).join(', '))}</small></div><small>${fmtDateTime(e.starts_at)}</small></div>`).join('') || emptyState('No exams scheduled.')}</div></div>
+        <div class="grid g2">
+          <div class="card"><div class="card-head"><h2>Recent activity</h2><button class="btn btn-ghost btn-sm" data-go="audit">Audit trail</button></div><div class="list">
+            ${d.activity.map(a => `<div class="list-item"><span class="avatar sm">${esc(initials(a.actor_name))}</span><div class="grow">${esc(a.summary)}<br><small>${esc(a.actor_name || 'System')} · ${ago(a.created_at)}</small></div></div>`).join('') || emptyState('No activity yet.', LEGACY && STAFF ? ' The audit trail arrives with the server update.' : '')}</div></div>
+          <div class="card"><div class="card-head"><h2>Upcoming exams</h2><button class="btn btn-ghost btn-sm" data-go="exams">All exams</button></div><div class="list">
+            ${d.exams.map(e => `<div class="list-item"><span class="date-tile"><b>${esc(new Date(e.starts_at).toLocaleDateString('en-IN', { day: 'numeric' }))}</b><small>${esc(new Date(e.starts_at).toLocaleDateString('en-IN', { month: 'short' }))}</small></span><div class="grow"><strong>${esc(e.title)} – ${esc(e.subject)}</strong><br><small>${esc((e.class_names || []).join(', ') || 'Assigned students')} · ${fmtTime(e.starts_at)}</small></div></div>`).join('') || emptyState('No exams scheduled.')}</div></div>
         </div>`;
       $$('[data-go]', root).forEach(b => b.addEventListener('click', () => go(b.dataset.go, b.dataset.params ? JSON.parse(b.dataset.params) : {})));
       $$('[data-quick]', root).forEach(b => b.addEventListener('click', () => {
@@ -647,6 +750,7 @@
         if (q === 'announcement') PH.announcementForm?.();
         if (q === 'exam') PH.examForm?.();
       }));
+      if (first) countUp(root);
       autoRefresh(() => { if (current === 'dashboard' && !$('.modal-scrim')) go('dashboard'); }, 60000);
     },
   };
@@ -1290,18 +1394,22 @@
     const button = $('#signinButton');
     button.disabled = true;
     button.textContent = 'Checking…';
+    button.setAttribute('aria-busy', 'true');
     $('#signinError').textContent = '';
     try {
       const result = await request('/api/principal/login', codes);
       session.token = result.token;
       ['#schoolCode', '#loginCode', '#secretCode'].forEach(s => { $(s).value = ''; });
       await startHub();
+      // All three levels passed just now (not a restored session): a short welcome.
+      window.NexoraWelcome?.play({ role: 'principal', name: session.info?.admin?.display_name });
     } catch (error) {
       $('#signinError').textContent = error.message;
       $('#secretCode').value = '';
       $('#secretCode').focus();
     } finally {
       button.disabled = false;
+      button.removeAttribute('aria-busy');
       button.textContent = 'Sign in securely';
     }
   });
@@ -1322,6 +1430,78 @@
     go(location.hash.slice(1) || 'dashboard');
   }
 
+  // ------------------------------------------------------- command palette
+  // Ctrl+K / ⌘K: jump to a section, run an action, or find a student or
+  // teacher. Everything it lists is something the hub can already do.
+  function openPalette() {
+    if (!session.info || $('.palette-scrim')) return;
+    const sections = NAV.flatMap(([group, items]) => items.filter(([key]) => !hiddenView(key)).map(([key, , text]) => ({ kind: 'Go to', label: text, sub: group, icon: key, run: () => go(key) })));
+    const actions = [
+      ...(LEGACY && STAFF ? [] : [{ kind: 'Action', label: 'Add a teacher', icon: 'teachers', run: () => teacherForm() }]),
+      { kind: 'Action', label: 'Add a student', icon: 'students', run: () => studentForm() },
+      ...(LEGACY && STAFF ? [] : [{ kind: 'Action', label: 'New announcement', icon: 'announcements', run: () => PH.announcementForm?.() }]),
+      ...(LEGACY && !STAFF ? [] : [{ kind: 'Action', label: 'Create an exam', icon: 'exams', run: () => PH.examForm?.() }]),
+      { kind: 'Action', label: 'Send a notification', icon: 'notifications', run: () => go('notifications') },
+      { kind: 'Action', label: 'Live attendance', icon: 'attendance', run: () => go('attendance', { tab: 'live' }) },
+      { kind: 'Action', label: 'Run a report', icon: 'reports', run: () => go('reports') },
+      { kind: 'Action', label: 'Switch light / dark', icon: 'settings', run: () => document.querySelector('[data-theme-toggle]')?.click() },
+    ];
+    const scrim = document.createElement('div');
+    scrim.className = 'palette-scrim';
+    scrim.innerHTML = `<div class="palette" role="dialog" aria-modal="true" aria-label="Search the Principal Hub">
+      <div class="palette-input"><span class="nx-ico" data-i="search"></span><input type="text" placeholder="Search sections, actions, students and teachers…" aria-label="Search" autocomplete="off" spellcheck="false"><kbd>Esc</kbd></div>
+      <div class="palette-list" role="listbox"></div></div>`;
+    document.body.appendChild(scrim);
+    const input = $('input', scrim), list = $('.palette-list', scrim);
+    const previous = document.activeElement;
+    let items = [], active = 0, people = [], term = '';
+    const close = () => { scrim.remove(); document.removeEventListener('keydown', onKey, true); previous?.focus?.(); };
+    const draw = () => {
+      const q = term.trim().toLowerCase();
+      const match = it => !q || (it.label + ' ' + (it.sub || '')).toLowerCase().includes(q);
+      items = [...sections.filter(match), ...actions.filter(match), ...people];
+      active = Math.min(active, Math.max(0, items.length - 1));
+      let lastKind = '';
+      list.innerHTML = items.map((it, i) => {
+        const head = it.kind !== lastKind ? `<div class="palette-group">${esc(it.kind)}</div>` : '';
+        lastKind = it.kind;
+        return `${head}<button type="button" role="option" class="palette-item ${i === active ? 'on' : ''}" data-i="${i}" aria-selected="${i === active}">
+          <span class="ico" data-i="${esc(it.icon || 'search')}"></span><span class="grow">${esc(it.label)}${it.sub ? `<small>${esc(it.sub)}</small>` : ''}</span><span class="hint">↵</span></button>`;
+      }).join('') || `<p class="palette-empty">${q.length >= 2 ? 'Nothing matches “' + esc(term) + '”.' : 'Type to search.'}</p>`;
+      $('.palette-item.on', list)?.scrollIntoView({ block: 'nearest' });
+    };
+    const pick = i => { const it = items[i]; if (!it) return; close(); it.run(); };
+    const search = debounce(async q => {
+      people = [];
+      if (q.trim().length >= 2) {
+        try {
+          const [s, t] = await Promise.all([api('students-list', { search: q.trim() }), (LEGACY && STAFF) ? Promise.resolve({ teachers: [] }) : api('teachers-list', { search: q.trim() }).catch(() => ({ teachers: [] }))]);
+          if (term !== q) return;
+          people = [...s.students.slice(0, 6).map(x => ({ kind: 'Students', label: x.student_name, sub: `${x.class_name} · ${x.student_code}`, icon: 'students', run: () => studentProfile(x.id) })),
+            ...t.teachers.slice(0, 4).map(x => ({ kind: 'Teachers', label: x.full_name, sub: (x.subjects || []).join(', ') || x.teacher_code, icon: 'teachers', run: () => teacherProfile(x.id) }))];
+        } catch { /* offline: sections and actions still work */ }
+      }
+      draw();
+    }, 220);
+    const onKey = e => {
+      if (e.key === 'Escape') { e.preventDefault(); close(); }
+      else if (e.key === 'ArrowDown') { e.preventDefault(); active = Math.min(items.length - 1, active + 1); draw(); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); active = Math.max(0, active - 1); draw(); }
+      else if (e.key === 'Enter' && document.activeElement === input) { e.preventDefault(); pick(active); }
+    };
+    document.addEventListener('keydown', onKey, true);
+    input.addEventListener('input', () => { term = input.value; active = 0; draw(); search(term); });
+    list.addEventListener('click', e => { const b = e.target.closest('.palette-item'); if (b) pick(Number(b.dataset.i)); });
+    scrim.addEventListener('mousedown', e => { if (e.target === scrim) close(); });
+    draw();
+    input.focus();
+  }
+  document.addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && session.info) { e.preventDefault(); openPalette(); }
+  });
+  $('#searchBtn').addEventListener('click', () => openPalette());
+  if (/Mac|iPhone|iPad/.test(navigator.platform || '')) $('kbd').forEach(k => { k.textContent = k.textContent.replace('Ctrl', '⌘'); });
+
   window.addEventListener('hashchange', () => { if (session.info) { const key = location.hash.slice(1); if (key && key !== current) go(key); } });
   $('#nav').addEventListener('click', e => { const a = e.target.closest('a[data-view]'); if (!a) return; e.preventDefault(); go(a.dataset.view); });
   $('#signOut').addEventListener('click', async () => {
@@ -1335,7 +1515,7 @@
   window.PH = { $, $$, esc, num, pct, fmtPct, fmtDate, fmtDay, fmtTime, fmtDateTime, ago, isoDay, localInput, debounce, label, initials, toast, modal, confirmDialog, api, table,
     loading, emptyState, badge, statusBadge, attBadge, tapBadge, barChart, lineChart, hbars, download, toCSV, cellText, printDocument, printTable, copy, lookups,
     resetLookups: () => { lookupsCache = null; }, options, chipOptions, checkedValues, studentPicker, showCredentials, views, go, actionsBar, autoRefresh,
-    studentProfile, teacherProfile, get current() { return current; }, get legacy() { return LEGACY === true; }, get staff() { return LEGACY === true && STAFF; }, session };
+    studentProfile, teacherProfile, openPalette, sparkline, ring, countUp, get current() { return current; }, get legacy() { return LEGACY === true; }, get staff() { return LEGACY === true && STAFF; }, session };
 
   // Resume a session in this tab, if any.
   document.addEventListener('DOMContentLoaded', async () => {

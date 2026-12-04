@@ -7,6 +7,8 @@ function NEXORAStudentEmail(code) {
 }
 
 function NEXORAShowLogin(message = "") {
+  // Signing in did not complete: no welcome (welcome.js).
+  window.NexoraWelcome?.cancel();
   document.body.className = "";
   document.body.innerHTML = `
     <main class="auth-screen">
@@ -89,6 +91,8 @@ async function NEXORAStudentSignIn(event) {
 
     localStorage.setItem("auraway_student_code", profile.student_code);
     localStorage.setItem("auraway_student_profile", JSON.stringify(profile));
+    // A short welcome plays once the page has reloaded with this profile (welcome.js).
+    window.NexoraWelcome?.expect("student");
     window.location.reload();
   } catch (error) {
     console.error("NEXORA student sign-in request failed.", error?.name || "UnknownError");
@@ -139,6 +143,8 @@ async function NEXORAInitializeStudentAuth() {
   NEXORAAddStudentAccountControls();
   NEXORAInitSiblingLinkForm();
   NEXORALoadSiblingAccounts();
+  // Just signed in (not a refresh): welcome them by name.
+  if (window.NexoraWelcome?.pending("student")) NexoraWelcome.play({ role: "student", name: profile.student_name });
   window.dispatchEvent(new CustomEvent("NEXORAStudentReady", { detail: { profile } }));
   window.dispatchEvent(new CustomEvent("pulseStudentReady", { detail: { profile } }));
 }

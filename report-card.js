@@ -19,7 +19,7 @@
   const pct = (got, total) => (Number(total) > 0 ? Math.round(Number(got) / Number(total) * 1000) / 10 : null);
   const fmtDate = value => {
     if (!value) return '—';
-    const date = new Date(String(value).length === 10 ? value + 'T00:00:00' : value);
+    const date = new Date(String(value).length === 10 ? value + 'T00:00:00+05:30' : value);
     return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
   };
   const num = value => {
