@@ -559,3 +559,9 @@ kbd { font: 600 10.5px var(--mono); padding: 2px 6px; border-radius: 5px; border
   .metric-ico .nx-ico { width: 18px; height: 18px; -webkit-mask-size: 18px; mask-size: 18px; }
   .metric .spark { display: none; }
 }
+
+/* Digital library link in the sidebar (library.html). */
+:root {
+  --i-library: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.8%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M4%204h3v16H4zM9%204h3v16H9zM14.5%205.2l2.9-.8%203.9%2014.9-2.9.8z%27%2F%3E%3Cpath%20d%3D%27M3%2020h18%27%2F%3E%3C%2Fsvg%3E");
+}
+.ico[data-i="library"] { --ico: var(--i-library); }
