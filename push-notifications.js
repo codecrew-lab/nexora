@@ -35,7 +35,8 @@
   async function registration() {
     if (!navigator.serviceWorker.controller) {
       // pwa-installer.js registers on load; make sure a registration exists either way.
-      await navigator.serviceWorker.register('./sw.js').catch(() => {});
+      // Same address as pwa-installer.js, so the two never replace each other.
+      await navigator.serviceWorker.register('./sw.js?v=59').catch(() => {});
     }
     return navigator.serviceWorker.ready;
   }

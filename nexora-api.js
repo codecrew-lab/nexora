@@ -70,6 +70,15 @@ const NexoraTime = (() => {
     fromInput: text => (text ? new Date(text.length === 16 ? text + ':00' + OFFSET : text + OFFSET).toISOString() : ''),
     // A 'YYYY-MM-DD' school date as a Date at midnight India time.
     midnight: iso => new Date(iso + 'T00:00:00' + OFFSET),
+    // A school date for people to read: 'Fri, 4 Dec' (year added when it is not this year).
+    dayLabel: iso => {
+      const text = String(iso || '').slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return String(iso || '');
+      const d = new Date(text + 'T00:00:00' + OFFSET);
+      const options = { weekday: 'short', day: 'numeric', month: 'short', timeZone: ZONE };
+      if (text.slice(0, 4) !== parts().date.slice(0, 4)) options.year = 'numeric';
+      return d.toLocaleDateString('en-IN', options);
+    },
   };
 })();
 window.NexoraTime = NexoraTime;
@@ -165,7 +174,8 @@ const NexoraOffline = (() => {
     if (state.pending) parts.push(state.pending + ' change' + (state.pending === 1 ? '' : 's') + (state.offline ? ' will sync when online' : ' syncing…'));
     if (state.failed) parts.push(state.failed + ' offline change' + (state.failed === 1 ? ' was' : 's were') + ' refused by the server');
     pill.textContent = parts.join(' · ');
-    pill.style.background = state.failed ? '#7f1d1d' : state.offline ? '#3b3200' : '#0f2557';
+    pill.style.background = state.failed ? '#6e1c22' : '#141417';
+    pill.style.border = '1px solid ' + (state.failed ? '#f0808a' : '#d9b45a');
     pill.style.color = '#fff';
   }
   return {

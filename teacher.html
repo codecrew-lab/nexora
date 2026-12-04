@@ -3,12 +3,13 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#f3f6fb" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#0a1020" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f6f3ed" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0b0b0d" media="(prefers-color-scheme: dark)">
   <title>Teacher portal · NEXORA-T</title>
   <link rel="manifest" href="manifest.json">
   <script>(function(){var t;try{t=localStorage.getItem('auraway_theme')}catch(e){}document.documentElement.setAttribute('data-theme',t==='light'||t==='dark'?t:(window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'))})();</script>
-  <link rel="stylesheet" href="style.css?v=20261202">
+  <link rel="stylesheet" href="style.css?v=20261204">
+  <script src="welcome.js"></script>
   <script src="pwa-installer.js" defer></script>
   <script src="portal-switcher.js" defer></script>
   <script src="nexora-api.js"></script>
@@ -175,10 +176,10 @@
         <div class="kpis">
           <div class="kpi"><span class="kpi-label">Students</span><span class="kpi-value" id="teacherOverviewStudents">—</span><span class="kpi-note">registered</span></div>
           <div class="kpi"><span class="kpi-label">Classes</span><span class="kpi-value" id="teacherOverviewClasses">—</span><span class="kpi-note">class groups</span></div>
-          <div class="kpi"><span class="kpi-label">Logins set up</span><span class="kpi-value" id="teacherOverviewAccounts">—</span><span class="kpi-note">students with a password</span></div>
+          <div class="kpi"><span class="kpi-label">Logins set up</span><span class="kpi-value" id="teacherOverviewAccounts">—</span><span class="kpi-note">with a password</span></div>
           <div class="kpi"><span class="kpi-label">Assignments</span><span class="kpi-value" id="assignmentStatTotal">—</span><span class="kpi-note">published</span></div>
-          <div class="kpi"><span class="kpi-label">Work completed</span><span class="kpi-value" id="assignmentStatCompleted">—</span><span class="kpi-note">student items</span></div>
-          <div class="kpi"><span class="kpi-label">Work pending</span><span class="kpi-value" id="assignmentStatPending">—</span><span class="kpi-note">student items</span></div>
+          <div class="kpi"><span class="kpi-label">Completed</span><span class="kpi-value" id="assignmentStatCompleted">—</span><span class="kpi-note">student work items</span></div>
+          <div class="kpi"><span class="kpi-label">Pending</span><span class="kpi-value" id="assignmentStatPending">—</span><span class="kpi-note">student work items</span></div>
           <div class="kpi"><span class="kpi-label">Completion</span><span class="kpi-value" id="assignmentStatRate">—</span><span class="kpi-note">across all work</span></div>
         </div>
         <div class="split overview-split">
@@ -572,7 +573,8 @@
     }
 
     NexoraPrincipalAlerts.watch(() => { if (teacherSignedIn) loadTeacherSchoolContent(); });
-    async function showTeacherPortal(session) {
+    // welcome: true only straight after signing in (not when a saved session is restored).
+    async function showTeacherPortal(session, { welcome = false } = {}) {
       window.NEXORA_TEACHER_USER_ID = session?.user?.id;
       const email = session?.user?.email?.toLowerCase();
       const appRole = session?.user?.app_metadata?.role;
@@ -585,6 +587,7 @@
       }
       const name = session.user.user_metadata?.display_name || 'Teacher';
       teacherSignedIn = true;
+      if (welcome) window.NexoraWelcome?.play({ role: 'teacher', name: session.user.user_metadata?.display_name });
       document.getElementById('teacherLoginPanel').style.display = 'none';
       document.getElementById('teacherAppContainer').style.display = 'flex';
       document.getElementById('teacherPortalContent').style.display = 'flex';
@@ -636,7 +639,7 @@
         }
         document.getElementById('teacherLoginCode').value = '';
         document.getElementById('teacherAccessCode').value = '';
-        await showTeacherPortal(data.session);
+        await showTeacherPortal(data.session, { welcome: true });
       } catch (error) {
         errorBox.textContent = error.message || 'Teacher sign-in failed. Please try again.';
       } finally {
@@ -697,7 +700,7 @@
       if (name === 'assignments' && changed) loadTeacherAssignmentManager();
       if (name === 'completion') loadAssignmentOverview();
       if (name === 'leaderboard') loadTeacherLeaderboard();
-      if (name === 'overview') redrawTeacherCharts();
+      if (name === 'overview') redrawTeacherCharts(true);
     }
     window.addEventListener('hashchange', () => showTeacherView(location.hash.slice(1)));
     // Quick actions that should put the cursor in a field.
@@ -1459,7 +1462,7 @@
         title.textContent = assignment.title + ' · ' + assignment.subject;
         const meta = document.createElement('span');
         meta.className = 'row-meta';
-        meta.textContent = 'Due ' + assignment.due_date + ' · ' + targetLabel(assignment.target_code);
+        meta.textContent = 'Due ' + NexoraTime.dayLabel(assignment.due_date) + ' · ' + targetLabel(assignment.target_code);
         main.append(title, meta);
         const badge = document.createElement('span');
         badge.className = 'badge ' + (targets.length && done === targets.length ? 'tone-ok' : 'tone-muted');
@@ -1496,7 +1499,7 @@
 
     // ---------------------------------------------------------------- class charts
     let teacherChartData = { classes: [], attendance: [], completion: [] };
-    function drawTeacherClassChart(canvasId, labels, values, colorVar) {
+    function drawTeacherClassChart(canvasId, labels, values, colorVar, grow = 1) {
       const canvas = document.getElementById(canvasId); if (!canvas) return;
       const rect = canvas.getBoundingClientRect();
       if (!rect.width || !rect.height) return;
@@ -1516,19 +1519,34 @@
         ctx.fillStyle = textColor; ctx.fillText(v + '%', left - 6, y + 4);
       });
       values.forEach((v, i) => {
-        const x = left + i * slot + (slot - bw) / 2, bh = plotH * Math.max(0, Math.min(100, v)) / 100;
-        ctx.fillStyle = css(colorVar); ctx.fillRect(x, top + plotH - Math.max(1, bh), bw, Math.max(1, bh));
+        const x = left + i * slot + (slot - bw) / 2, bh = plotH * Math.max(0, Math.min(100, v)) / 100 * Math.max(0, Math.min(1, grow));
+        ctx.fillStyle = css(colorVar); ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, top + plotH - Math.max(1, bh), bw, Math.max(1, bh), [Math.min(5, bh / 2), Math.min(5, bh / 2), 0, 0]); else ctx.rect(x, top + plotH - Math.max(1, bh), bw, Math.max(1, bh)); ctx.fill();
         ctx.fillStyle = textColor; ctx.textAlign = 'center';
         // Fit each label to its slot so neighbouring classes never overlap on phones.
         let label = labels[i].length > 10 ? labels[i].slice(0, 9) + '…' : labels[i];
         while (label.length > 1 && ctx.measureText(label).width > slot - 4) label = label.replace(/…$/, '').slice(0, -1) + '…';
         ctx.fillText(label, x + bw / 2, height - 6);
+        ctx.globalAlpha = Math.max(0, grow * 2 - 1);
         ctx.fillText(Math.round(v) + '%', x + bw / 2, Math.max(10, top + plotH - bh - 5));
+        ctx.globalAlpha = 1;
       });
     }
-    function redrawTeacherCharts() {
-      drawTeacherClassChart('teacherAttendanceChart', teacherChartData.classes, teacherChartData.attendance, '--chart-2');
-      drawTeacherClassChart('teacherAssignmentChart', teacherChartData.classes, teacherChartData.completion, '--chart-1');
+    // animate === true: the bars grow up from the baseline (new data, or the view opening).
+    let teacherChartFrame = 0;
+    function redrawTeacherCharts(animate) {
+      const draw = grow => {
+        drawTeacherClassChart('teacherAttendanceChart', teacherChartData.classes, teacherChartData.attendance, '--chart-1', grow);
+        drawTeacherClassChart('teacherAssignmentChart', teacherChartData.classes, teacherChartData.completion, '--chart-3', grow);
+      };
+      cancelAnimationFrame(teacherChartFrame);
+      if (animate !== true || (window.NexoraMotion && NexoraMotion.reduced())) return draw(1);
+      const start = performance.now();
+      const step = now => {
+        const t = Math.max(0, Math.min(1, (now - start) / 620));
+        draw(1 - Math.pow(1 - t, 3));
+        if (t < 1) teacherChartFrame = requestAnimationFrame(step);
+      };
+      teacherChartFrame = requestAnimationFrame(step);
     }
     async function loadTeacherAnalytics() {
       const message = document.getElementById('teacherAnalyticsMessage');
@@ -1572,12 +1590,12 @@
       document.getElementById('teacherAnalyticsCompletion').textContent = totalTargets ? Math.round(totalDone / totalTargets * 100) + '%' : '—';
       document.getElementById('teacherAnalyticsStudents').textContent = allStudents.length;
       teacherChartData = { classes, attendance: attendanceRates, completion: completionRates };
-      redrawTeacherCharts();
+      redrawTeacherCharts(true);
       message.textContent = totalAttendance ? 'From ' + totalAttendance + ' attendance records and ' + totalTargets + ' assigned work items.' : 'No attendance records yet. Save class attendance to fill the chart.';
     }
     document.getElementById('refreshTeacherAnalytics').addEventListener('click', loadTeacherAnalytics);
     window.addEventListener('resize', () => { if (activeTeacherView === 'overview') redrawTeacherCharts(); });
-    window.addEventListener('nexora:theme', redrawTeacherCharts);
+    window.addEventListener('nexora:theme', () => redrawTeacherCharts());
 
     function toggleSelectAll() {
       const boxes = [...document.querySelectorAll('.student-checkbox')].filter(box => !box.closest('.student-row')?.hidden);
@@ -1760,7 +1778,7 @@
           message.textContent = 'Assignment deleted.';
         });
         actions.append(edit, del);
-        list.append(rowNode(assignment.title + ' · ' + assignment.subject, 'Due ' + assignment.due_date + ' · ' + targetLabel(assignment.target_code), actions));
+        list.append(rowNode(assignment.title + ' · ' + assignment.subject, 'Due ' + NexoraTime.dayLabel(assignment.due_date) + ' · ' + targetLabel(assignment.target_code), actions));
       });
     }
 
@@ -1975,7 +1993,9 @@
 
     showTeacherView(location.hash.slice(1));
   </script>
+  <script src="motion.js" defer></script>
   <script src="navigation.js" defer></script>
+  <script src="palette.js" defer></script>
 <script>
 (function(){
   const form=document.getElementById('teacherTimetableForm');

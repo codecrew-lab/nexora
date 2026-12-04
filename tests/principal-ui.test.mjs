@@ -74,8 +74,10 @@ try {
     check(`${key} renders`, !/could not be loaded|Could not load/i.test(text) && !$('#view .loading') && $('#viewTitle').textContent.length > 0, text.slice(0, 200));
   }
   await window.PH.go('dashboard');
-  check('dashboard shows live numbers', /Total students/.test($('#view').textContent) && $('#view .stat .value').textContent === '2', $('#view .stat .value')?.textContent);
-  click($('#view .stat[data-go="students"]'));
+  // The dashboard numbers count up to their value.
+  const studentsMetric = () => $('#view .metric[data-go="students"] .metric-value');
+  check('dashboard shows live numbers', await until(() => studentsMetric()?.textContent.trim() === '2', 5000), studentsMetric()?.textContent);
+  click($('#view .metric[data-go="students"]'));
   check('a statistic opens its section', await until(() => window.PH.current === 'students'));
 
   console.log('add a teacher through the form');

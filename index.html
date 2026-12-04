@@ -3,12 +3,13 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#f3f6fb" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#0a1020" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f6f3ed" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0b0b0d" media="(prefers-color-scheme: dark)">
   <title>Dashboard · NEXORA</title>
   <link rel="manifest" href="manifest.json">
   <script>(function(){var t;try{t=localStorage.getItem('auraway_theme')}catch(e){}document.documentElement.setAttribute('data-theme',t==='light'||t==='dark'?t:(window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'))})();</script>
-  <link rel="stylesheet" href="style.css?v=20261202">
+  <link rel="stylesheet" href="style.css?v=20261204">
+  <script src="welcome.js"></script>
   <script src="nexora-api.js"></script>
   <script src="student-auth.js"></script>
   <script src="push-notifications.js" defer></script>
@@ -26,6 +27,12 @@
     #statsSection { flex: 3 1 0; }
     .panes { display: flex; gap: var(--gap); flex: 1 1 auto; min-height: 0; }
     .panes > .pane { flex: 1 1 0; min-width: 0; }
+    /* Panels grow only as tall as their content; long lists scroll inside. */
+    .panes { align-items: flex-start; }
+    .panes > .pane { max-height: 100%; }
+    /* No exam yet: the message is the headline instead of empty digits. */
+    .exam-kpi.is-empty > .kpi-value { display: none; }
+    .exam-kpi.is-empty #dashExamName { margin-top: 8px; font-size: 20px; font-weight: 650; letter-spacing: -.015em; color: var(--text); }
     .mini-stats { display: flex; gap: 18px; flex-wrap: wrap; font-size: 12.5px; color: var(--text-2); margin-bottom: 8px; }
     .mini-stats strong { color: var(--text); font-size: 14px; font-variant-numeric: tabular-nums; margin-left: 4px; }
     .facts { display: grid; grid-template-columns: auto 1fr; margin: 0; }
@@ -47,7 +54,7 @@
       .panes { flex-wrap: wrap; }
       .panes > .pane { flex: 1 1 320px; }
     }
-    @media (max-width: 767px) { .panes { flex-direction: column; } .panes > .pane { flex: 0 0 auto; } }
+    @media (max-width: 767px) { .panes { flex-direction: column; align-items: stretch; } .panes > .pane { flex: 0 0 auto; } #statsSection > .kpi:last-child:nth-child(odd) { grid-column: 1 / -1; } }
   </style>
 </head>
 <body class="app">
@@ -334,7 +341,7 @@
           const done = latestStatus.get(item.id) === 'Completed';
           list.append(listRow(
             item.title || 'Untitled assignment',
-            [item.subject || 'General', item.due_date ? 'Due ' + item.due_date : 'No due date'].join(' · '),
+            [item.subject || 'General', item.due_date ? 'Due ' + NexoraTime.dayLabel(item.due_date) : 'No due date'].join(' · '),
             done ? 'Done' : 'Pending',
             done ? 'ok' : 'warn'
           ));
@@ -423,6 +430,8 @@
         .map(exam => ({ ...exam, target: new Date(NexoraTime.midnight(exam.date).getTime() + 86399000) }))
         .filter(exam => exam.target >= today)
         .sort((a,b) => a.target - b.target)[0];
+      const section = document.getElementById('examCountdownSection');
+      section.classList.toggle('is-empty', !upcoming);
       if (!upcoming) {
         setCountdown('--', '--', '--');
         name.textContent = 'No exam scheduled';
@@ -476,14 +485,16 @@
       pendingTasks.forEach(task => {
         dashTaskList.append(listRow(
           task.title || 'Untitled task',
-          [task.subject, task.date ? 'Due ' + task.date : ''].filter(Boolean).join(' · '),
+          [task.subject, task.date ? 'Due ' + NexoraTime.dayLabel(task.date) : ''].filter(Boolean).join(' · '),
           task.priority || '',
           tone[task.priority] || 'muted'
         ));
       });
     }
   </script>
+  <script src="motion.js" defer></script>
   <script src="navigation.js" defer></script>
+  <script src="palette.js" defer></script>
   <script src="back-navigation.js" defer></script>
 </body>
 </html>

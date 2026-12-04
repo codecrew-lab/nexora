@@ -83,7 +83,9 @@ try {
     check(`${key} renders`, !/could not be loaded|Could not load/.test(text) && !$('#view .loading'), text.slice(0, 240));
   }
   await window.PH.go('dashboard');
-  check('dashboard numbers are live', $('#view .stat .value').textContent === '2' && /Teacher sign-in mode/.test($('#view').textContent));
+  // The dashboard numbers count up to their value.
+  const studentsMetric = () => $('#view .metric[data-go="students"] .metric-value');
+  check('dashboard numbers are live', await until(() => studentsMetric()?.textContent.trim() === '2', 5000) && /Teacher sign-in mode/.test($('#view').textContent), studentsMetric()?.textContent);
 
   console.log('students');
   await window.PH.go('students');

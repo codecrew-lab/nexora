@@ -3,43 +3,61 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#f3f6fb" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#0a1020" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f6f3ed" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0b0b0d" media="(prefers-color-scheme: dark)">
   <title>NEXORA</title>
   <link rel="manifest" href="manifest.json">
   <script>(function(){var t;try{t=localStorage.getItem('auraway_theme')}catch(e){}document.documentElement.setAttribute('data-theme',t==='light'||t==='dark'?t:(window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'))})();</script>
-  <link rel="stylesheet" href="style.css?v=20261202">
+  <link rel="stylesheet" href="style.css?v=20261204">
   <script src="pwa-installer.js" defer></script>
   <style>
-    .chooser { width: min(100%, 460px); display: grid; gap: 22px; }
-    .chooser h1 { font-size: 22px; }
-    .portal-list { display: grid; gap: 8px; }
-    .portal-list a { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--bg); color: var(--text); text-decoration: none; transition: border-color .15s ease, background-color .15s ease, box-shadow .15s ease; }
-    .portal-list a:hover { border-color: var(--accent); background: var(--accent-soft); color: var(--text); box-shadow: var(--shadow-sm); }
-    .portal-list a:hover .go { transform: translateX(3px); color: var(--accent); }
-    .portal-list strong { font-size: 15px; }
-    .portal-list span { grid-column: 1; font-size: 13px; color: var(--text-2); }
-    .portal-list .go { grid-column: 2; grid-row: 1 / span 2; align-self: center; color: var(--text-3); transition: transform .15s ease; }
-    .chooser-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 12.5px; color: var(--text-3); }
+    .chooser { width: min(100%, 480px); display: grid; gap: 28px; }
+    .chooser-head { display: grid; gap: 18px; justify-items: start; }
+    .chooser-mark { width: 52px; height: 52px; border-radius: 14px; box-shadow: var(--shadow-sm); }
+    .chooser-head h1 { font-size: clamp(24px, 4vw, 30px); letter-spacing: -.02em; line-height: 1.15; }
+    .chooser-head p { margin-top: 6px; color: var(--text-2); font-size: 14.5px; }
+    .portal-list { display: grid; gap: 10px; }
+    .portal-list a { display: grid; grid-template-columns: 40px 1fr 16px; align-items: center; gap: 2px 14px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--bg); color: var(--text); text-decoration: none;
+      transition: border-color var(--dur-hover) var(--ease), background-color var(--dur-hover) var(--ease), transform var(--dur-hover) var(--ease), box-shadow var(--dur-hover) var(--ease);
+      animation: nx-rise var(--dur-page) var(--ease-out) both; }
+    .portal-list a:nth-child(2) { animation-delay: 40ms; }
+    .portal-list a:nth-child(3) { animation-delay: 80ms; }
+    .portal-list a:nth-child(4) { animation-delay: 120ms; }
+    .portal-list a:hover { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); background: var(--accent-soft); color: var(--text); box-shadow: var(--shadow-sm); transform: translateY(-1px); }
+    .portal-list a:active { transform: none; transition-duration: var(--dur-micro); }
+    .portal-list a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .portal-list .role { grid-row: 1 / span 2; width: 40px; height: 40px; border-radius: 11px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent); }
+    .portal-list .role .nx-ico { width: 20px; height: 20px; flex-basis: 20px; -webkit-mask-size: 20px 20px; mask-size: 20px 20px; }
+    .portal-list strong { grid-column: 2; font-size: 15px; font-weight: 650; }
+    .portal-list .desc { grid-column: 2; font-size: 13px; color: var(--text-2); line-height: 1.45; }
+    .portal-list .go { grid-column: 3; grid-row: 1 / span 2; width: 8px; height: 8px; border-top: 1.8px solid var(--text-3); border-right: 1.8px solid var(--text-3); transform: rotate(45deg); transition: transform var(--dur-hover) var(--ease), border-color var(--dur-hover) var(--ease); }
+    .portal-list a:hover .go { transform: translateX(3px) rotate(45deg); border-color: var(--accent); }
+    .chooser-actions { display: flex; gap: 8px; align-items: center; }
+    .chooser-actions .pwa-install-btn { min-height: 32px; padding: 6px 12px; font-size: 13px; }
+    .chooser-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding-top: 18px; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--text-3); }
+    @media (prefers-reduced-motion: reduce) { .portal-list a { animation: none; } .portal-list a:hover { transform: none; } }
   </style>
 </head>
 <body class="NEXORA-Portals-page">
   <main class="auth-screen">
     <div class="chooser">
-      <div class="brand" style="margin:0;padding:0;"><img src="pwa-icon.svg" alt="" width="28" height="28" style="width:28px;height:28px;"><span>NEXORA</span></div>
-      <div>
-        <h1>Choose your portal</h1>
-        <p class="muted" style="margin-top:4px;">Each portal has its own sign-in.</p>
-      </div>
+      <header class="chooser-head">
+        <img class="chooser-mark" src="pwa-icon.svg" alt="NEXORA" width="52" height="52">
+        <div>
+          <h1>Welcome to NEXORA</h1>
+          <p>Choose your portal to sign in.</p>
+        </div>
+      </header>
       <nav class="portal-list" aria-label="Portals">
-        <a href="index.html"><strong>Student</strong><span>Classroom, timetable, exams, marks and attendance</span><b class="go" aria-hidden="true">→</b></a>
-        <a href="parent.html"><strong>Parent</strong><span>Your child's attendance, homework and teacher notes</span><b class="go" aria-hidden="true">→</b></a>
-        <a href="teacher.html"><strong>Teacher</strong><span>Students, attendance, RFID cards, marks and assignments</span><b class="go" aria-hidden="true">→</b></a>
-        <a href="principal.html"><strong>Principal Hub</strong><span>Run the whole school: staff, students, attendance, exams and reports</span><b class="go" aria-hidden="true">→</b></a>
+        <a href="index.html"><i class="role" aria-hidden="true"><i class="nx-ico" style="--ico:var(--i-book)"></i></i><strong>Student</strong><span class="desc">Classroom, timetable, exams, marks and attendance</span><b class="go" aria-hidden="true"></b></a>
+        <a href="parent.html"><i class="role" aria-hidden="true"><i class="nx-ico" style="--ico:var(--i-family)"></i></i><strong>Parent</strong><span class="desc">Your child's attendance, homework and teacher notes</span><b class="go" aria-hidden="true"></b></a>
+        <a href="teacher.html"><i class="role" aria-hidden="true"><i class="nx-ico" style="--ico:var(--i-teacher)"></i></i><strong>Teacher</strong><span class="desc">Students, attendance, RFID cards, marks and assignments</span><b class="go" aria-hidden="true"></b></a>
+        <a href="principal.html"><i class="role" aria-hidden="true"><i class="nx-ico" style="--ico:var(--i-shield)"></i></i><strong>Principal Hub</strong><span class="desc">Run the whole school: staff, students, attendance, exams and reports</span><b class="go" aria-hidden="true"></b></a>
       </nav>
-      <div class="chooser-foot header-bar"><span>NEXORA school portal</span><button type="button" class="btn btn-ghost btn-sm" id="themeToggle">Dark mode</button></div>
+      <div class="chooser-foot"><span>NEXORA school portal</span><div class="header-bar chooser-actions"><button type="button" class="btn btn-ghost btn-sm" id="themeToggle">Dark mode</button></div></div>
     </div>
   </main>
+  <script src="motion.js" defer></script>
   <script src="navigation.js" defer></script>
   <script src="back-navigation.js" defer></script>
 </body>

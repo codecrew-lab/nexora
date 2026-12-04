@@ -13,17 +13,102 @@
       button.textContent = dark ? 'Light mode' : 'Dark mode';
       button.setAttribute('aria-label', dark ? 'Switch to light mode' : 'Switch to dark mode');
     });
+    markFootIcons();
   }
+
+  // Icons for the sidebar footer (style.css: .sidebar-foot [data-ico]).
+  function markFootIcons() {
+    document.querySelectorAll('.sidebar-foot a, .sidebar-foot button').forEach(el => {
+      const text = (el.textContent || '').trim().toLowerCase();
+      const kind = el.matches('#themeToggle, [data-theme-toggle]') ? (root.getAttribute('data-theme') === 'dark' ? 'theme-light' : 'theme-dark')
+        : el.classList.contains('switcher-trigger') || /switch portal/.test(text) ? 'switch'
+        : /sign out|log out/.test(text) ? 'signout'
+        : /setting/.test(text) ? 'settings'
+        : /sibling/.test(text) ? 'siblings'
+        : /install/.test(text) ? 'install' : '';
+      if (!kind) return;
+      el.dataset.ico = kind;
+      el.classList.add('nx-has-ico');
+    });
+  }
+  // Footer buttons that other scripts add later (portal switcher, sign-out).
+  [300, 1500].forEach(ms => setTimeout(markFootIcons, ms));
   document.addEventListener('click', event => {
     if (!event.target.closest('#themeToggle, [data-theme-toggle]')) return;
     const next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-    root.setAttribute('data-theme', next);
-    try { localStorage.setItem('auraway_theme', next); } catch (_) {}
-    labelThemeToggles();
-    // Canvas charts read their colours from CSS and redraw on this event.
-    window.dispatchEvent(new CustomEvent('nexora:theme', { detail: { theme: next } }));
+    const apply = () => {
+      root.setAttribute('data-theme', next);
+      try { localStorage.setItem('auraway_theme', next); } catch (_) {}
+      document.querySelectorAll('meta[name="theme-color"]').forEach(meta => meta.setAttribute('content', next === 'dark' ? '#0b0b0d' : '#f6f3ed'));
+      labelThemeToggles();
+      // Canvas charts read their colours from CSS and redraw on this event.
+      window.dispatchEvent(new CustomEvent('nexora:theme', { detail: { theme: next } }));
+    };
+    // The new theme spreads from the button (motion.js); otherwise colours
+    // cross-fade instead of flashing (style.css: html.theme-switching).
+    if (!(window.NexoraMotion && NexoraMotion.themeSwap(event, apply))) {
+      if (!window.matchMedia || !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        root.classList.add('theme-switching');
+        clearTimeout(labelThemeToggles.timer);
+        labelThemeToggles.timer = setTimeout(() => root.classList.remove('theme-switching'), 360);
+      }
+      apply();
+    }
   });
   labelThemeToggles();
+
+  // ------------------------------------------------------------------ show / hide codes
+  // Every secret-code and password box gets an eye button (style.css:
+  // .reveal-btn). Added when a box first appears or gets focus, so it also
+  // covers sign-in screens that scripts draw later.
+  function addReveal(input) {
+    if (!input || input.dataset.reveal || input.type !== 'password') return;
+    input.dataset.reveal = '1';
+    const wrap = document.createElement('span');
+    wrap.className = 'reveal-wrap';
+    input.parentNode.insertBefore(wrap, input);
+    wrap.appendChild(input);
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'reveal-btn';
+    button.setAttribute('aria-label', 'Show');
+    button.setAttribute('aria-pressed', 'false');
+    button.addEventListener('click', () => {
+      const show = input.type === 'password';
+      input.type = show ? 'text' : 'password';
+      button.setAttribute('aria-pressed', String(show));
+      button.setAttribute('aria-label', show ? 'Hide' : 'Show');
+      input.focus();
+    });
+    wrap.appendChild(button);
+  }
+  const scanReveal = () => document.querySelectorAll('input[type="password"]').forEach(addReveal);
+  document.addEventListener('focusin', event => { if (event.target.matches && event.target.matches('input[type="password"]')) addReveal(event.target); });
+  [0, 400, 1500].forEach(ms => setTimeout(scanReveal, ms));
+
+  // ------------------------------------------------------------------ busy buttons
+  // A button the person just clicked that the page then disables is working
+  // on something real (saving, signing in): show a small spinner until the
+  // page enables it again (style.css: .btn[aria-busy="true"]).
+  let pressed = null;
+  let pressedAt = 0;
+  document.addEventListener('click', event => {
+    const button = event.target.closest('button.btn, input[type="submit"].btn');
+    if (button) { pressed = button; pressedAt = Date.now(); }
+  }, true);
+  document.addEventListener('submit', event => {
+    const button = event.submitter || event.target.querySelector('button[type="submit"], button:not([type])');
+    if (button) { pressed = button; pressedAt = Date.now(); }
+  }, true);
+  if ('MutationObserver' in window) {
+    new MutationObserver(records => {
+      records.forEach(({ target }) => {
+        if (!target.classList || !target.classList.contains('btn')) return;
+        if (target.disabled && target === pressed && Date.now() - pressedAt < 1500) target.setAttribute('aria-busy', 'true');
+        else if (!target.disabled && target.getAttribute('aria-busy') === 'true') target.removeAttribute('aria-busy');
+      });
+    }).observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ['disabled'] });
+  }
 
   // ------------------------------------------------------------------ drawer (phones only)
   const sidebar = document.getElementById('aurawaySidebar');
