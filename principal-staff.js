@@ -14,7 +14,10 @@
   const ZONE = 'Asia/Kolkata';
   const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
   const fail = (message, code = 'invalid_input', status = 400) => Object.assign(new Error(message), { code, status });
-  const needsUpdate = what => fail(`${what} arrives with the NEXORA server update. On teacher sign-in it is not available.`, 'needs_update', 501);
+  // The name shown in the hub: the account's own name, or "Principal" when it
+  // has none or only a generic one.
+  const hubName = name => (name && !/teacher/i.test(name) ? String(name) : 'Principal');
+  const needsUpdate = what => fail(`${what} arrives with the NEXORA server update. It is not available on the current server yet.`, 'needs_update', 501);
   const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: ZONE }).format(new Date());
   const addDays = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
   const hourOf = iso => Number(new Intl.DateTimeFormat('en-GB', { timeZone: ZONE, hour: '2-digit', hour12: false }).format(new Date(iso))) % 24;
@@ -127,7 +130,7 @@
     async session() {
       const s = read();
       if (!s) throw fail('Please sign in again.', 'admin_session_required', 401);
-      return { admin: { id: s.user.id, display_name: s.user.user_metadata?.display_name || 'Teacher', is_primary: false }, school_name: '', idle_minutes: 30, expires_at: s.session_expires_at, staff: true };
+      return { admin: { id: s.user.id, display_name: hubName(s.user.user_metadata?.display_name), is_primary: false }, school_name: '', idle_minutes: 30, expires_at: s.session_expires_at, staff: true };
     },
     async logout() { const s = read(); write(null); if (s?.refresh_token) await post('/api/auth/logout', { refresh_token: s.refresh_token }).catch(() => {}); return { ok: true }; },
     async 'step-up'() { return { ok: true }; },
@@ -556,7 +559,7 @@
     async 'notifications-overview'() { return { staff: true, configured: true, devices: [], prefs: {}, totals: { sent_30d: null, delivery_rate: null, scheduled: null }, history: [] }; },
     async 'notify-send'(body) {
       const audience = (body.audience || []).filter(a => a !== 'teachers');
-      if (!audience.length) throw fail('On teacher sign-in, notifications go to students and/or parents.');
+      if (!audience.length) throw fail('On the current server, notifications go to students and/or parents.');
       const who = audience.length === 2 ? 'all' : audience[0];
       let targets = ['ALL'];
       if (body.target === 'classes') targets = (body.class_names || []).map(c => 'CLASS:' + c);
@@ -678,13 +681,13 @@
     hasSession: () => Boolean(read()),
     async login({ login_code, secret_code }) {
       const r = await post('/api/auth/teacher-login', { login_code: String(login_code || '').trim(), access_code: String(secret_code || '') }).catch(error => {
-        if (error.status === 401 || error.status === 400) throw fail('The teacher codes are not correct.', 'invalid_credentials', 401);
+        if (error.status === 401 || error.status === 400) throw fail('The codes are not correct.', 'invalid_credentials', 401);
         throw error;
       });
       const role = r.user?.app_metadata?.role;
       if (!(r.user?.email?.toLowerCase() === 'teacher@auraway.app' || ['teacher', 'school_admin'].includes(role))) throw fail('These codes are not for a teacher account.', 'forbidden', 403);
       write(r);
-      return { token: 'staff', expires_at: r.session_expires_at, idle_minutes: 30, admin: { display_name: r.user.user_metadata?.display_name || 'Teacher' } };
+      return { token: 'staff', expires_at: r.session_expires_at, idle_minutes: 30, admin: { display_name: hubName(r.user.user_metadata?.display_name) } };
     },
     async call(action, body) {
       if (!handlers[action]) {
