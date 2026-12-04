@@ -448,6 +448,9 @@ dialog::backdrop { background: var(--scrim); animation: nx-fade var(--dur-comp) 
 .switcher-floating { position: fixed; right: 16px; bottom: 16px; z-index: 50; }
 .switcher-floating .switcher-trigger { width: auto; background: var(--bg); border-color: var(--line-strong); box-shadow: var(--shadow-md); }
 .switcher-floating .switcher-menu { left: auto; right: 0; }
+/* Sign-in screens: the switcher sits at the right of the footer, so its menu opens leftwards. */
+.auth-foot .switcher-menu { left: auto; right: 0; }
+.switcher-menu { max-width: calc(100vw - 32px); }
 
 /* ---------------------------------------------------------------- motion
    Restrained and quick. Entrances run when a page or view appears (not when
@@ -581,7 +584,7 @@ html.theme-switching, html.theme-switching *, html.theme-switching *::before, ht
 @media (pointer: coarse) {
   .btn-sm { height: 36px; }
   /* Small text links (sign-in footers, "Manage" in a card label): pad the tap area, not the text. */
-  .auth-foot a, .kpi-label a { display: inline-block; padding: 10px 4px; margin: -10px -4px; }
+  .auth-foot > a, .kpi-label a { display: inline-block; padding: 10px 4px; margin: -10px -4px; }
   .kpi-label { overflow: visible; }
   .segmented button { height: 34px; padding: 0 14px; }
   .nav-links a, .nav-foot-link, .sidebar-foot .btn { min-height: 40px; }
