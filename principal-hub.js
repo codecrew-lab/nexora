@@ -158,11 +158,21 @@
   // Current-server mode: until the NEXORA server is updated, the hub uses the
   // Admin Hub backend already in the database (principal-legacy.js).
   let LEGACY = null;
-  // Teacher sign-in mode (principal-staff.js): on the current server, signed in with the teacher codes.
+  // Code sign-in (principal-staff.js): the hub signs in with a login code and
+  // an access code, on the school's existing server and database. This is the
+  // only sign-in shown. (Tests may set NEXORA_PRINCIPAL_SIGNIN to 'principal'
+  // or 'admin' to exercise the other server paths.)
+  const SIGNIN = window.NEXORA_PRINCIPAL_SIGNIN || 'staff';
   let STAFF = (() => { try { return sessionStorage.getItem('nexora-principal-token') === 'staff'; } catch { return false; } })();
-  let signinKind = 'staff';
+  let signinKind = SIGNIN === 'admin' ? 'admin' : 'staff';
   async function detectServer() {
     if (LEGACY !== null || !API) return LEGACY;
+    if (SIGNIN === 'staff' && window.PHStaff) {
+      LEGACY = true;
+      window.PHLegacy?.setBase(API); window.PHStaff.setBase(API);
+      document.documentElement.classList.toggle('legacy', true);
+      return LEGACY;
+    }
     try {
       const response = await fetch(API + '/api/principal/session', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
       const data = await response.json().catch(() => null);
@@ -1367,8 +1377,7 @@
     setSigninKind(LEGACY ? signinKind : 'principal');
   }
 
-  // Which codes the sign-in form asks for. On the current server: the
-  // teacher codes (default) or the Admin Hub codes.
+  // Which codes the sign-in form asks for: the login code and access code.
   function setSigninKind(kind) {
     signinKind = kind;
     const staff = kind === 'staff';
@@ -1379,17 +1388,11 @@
     $('#secretLabel').textContent = staff ? 'Access code' : LEGACY ? 'Admin secret code' : 'Principal secret code';
     $('#signinIntro').textContent = staff ? 'Enter your login code and access code.'
       : 'Enter your three codes, one step at a time. For your security, the hub does not say which one is wrong.';
-    const note = $('#signinModeNote');
-    note.hidden = !LEGACY;
-    note.innerHTML = !LEGACY ? '' : staff
-      ? '<button type="button" class="link" id="kindSwitch">Use Admin Hub codes instead</button>'
-      : 'Admin Hub codes from the earlier Admin Hub. <button type="button" class="link" id="kindSwitch">Use the login and access codes instead</button>';
-    $('#kindSwitch')?.addEventListener('click', () => { setSigninKind(staff ? 'admin' : 'staff'); $('#signinError').textContent = ''; });
+    $('#signinModeNote').hidden = true;
     showStep(0);
   }
 
-  // Step-by-step sign-in: one code per screen (school → login → secret, or
-  // login → access for teacher codes). Nothing is sent until the last step, and
+  // Step-by-step sign-in: one code per screen (login code → access code). Nothing is sent until the last step, and
   // the server checks every code together, so it never reveals which was wrong.
   let signinStep = 0;
   const signinSteps = () => (LEGACY && signinKind === 'staff' ? ['#loginField', '#secretField'] : ['#schoolField', '#loginField', '#secretField']);
@@ -1434,7 +1437,7 @@
       session.token = result.token;
       ['#schoolCode', '#loginCode', '#secretCode'].forEach(s => { $(s).value = ''; });
       await startHub();
-      // All three levels passed just now (not a restored session): a short welcome.
+      // Signed in just now (not a restored session): a short welcome.
       window.NexoraWelcome?.opened({ role: 'principal', name: session.info?.admin?.display_name, force: true });
     } catch (error) {
       $('#signinError').textContent = error.message;

@@ -91,6 +91,7 @@ try {
   const h = openPage('principal.html', read('principal.html').replace(/<script[\s\S]*?<\/script>/g, ''));
   const errors = [];
   h.window.addEventListener('error', e => errors.push(e.message));
+  h.window.NEXORA_PRINCIPAL_SIGNIN = 'principal';
   h.window.eval(['vendor/bcrypt.js', 'nexora-api.js', 'principal-legacy.js', 'principal-staff.js', 'principal-hub.js', 'principal-hub-views.js'].map(read).join('\n;\n'));
   h.window.document.dispatchEvent(new h.window.Event('DOMContentLoaded'));
   const $ = sel => h.window.document.querySelector(sel);

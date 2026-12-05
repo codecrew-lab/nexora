@@ -55,6 +55,7 @@ window.addEventListener('unhandledrejection', e => pageErrors.push(String(e.reas
 window.NEXORA_API_URL = url;
 window.fetch = (u, o = {}) => fetch(u, { ...o, headers: { ...o.headers, Origin: origin } });
 window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+window.NEXORA_PRINCIPAL_SIGNIN = 'admin';
 window.eval([read('vendor/bcrypt.js'), read('nexora-api.js'), read('principal-legacy.js'), read('principal-staff.js'), read('principal-hub.js'), read('principal-hub-views.js')].join('\n;\n'));
 window.document.dispatchEvent(new window.Event('DOMContentLoaded'));
 
@@ -69,8 +70,7 @@ const signIn = secret => { type('#schoolCode', SCHOOL); type('#loginCode', LOGIN
 try {
   console.log('sign-in with the Admin Hub codes');
   check('sign-in screen', await until(() => !$('#signin').hidden));
-  click($('#kindSwitch'));
-  check('switch to the Admin Hub codes', !$('#schoolField').hidden);
+  check('Admin Hub codes asked for', !$('#schoolField').hidden && !$('#kindSwitch'));
   signIn('WRONG-CODE');
   check('wrong code: one generic message', await until(() => /not correct/.test($('#signinError').textContent)) && $('#app').hidden, $('#signinError').textContent);
   signIn(SECRET);

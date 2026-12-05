@@ -685,7 +685,7 @@
         throw error;
       });
       const role = r.user?.app_metadata?.role;
-      if (!(r.user?.email?.toLowerCase() === 'teacher@auraway.app' || ['teacher', 'school_admin'].includes(role))) throw fail('These codes are not for a teacher account.', 'forbidden', 403);
+      if (!(r.user?.email?.toLowerCase() === 'teacher@auraway.app' || ['teacher', 'school_admin'].includes(role))) throw fail('These codes cannot open the Principal Hub.', 'forbidden', 403);
       write(r);
       return { token: 'staff', expires_at: r.session_expires_at, idle_minutes: 30, admin: { display_name: hubName(r.user.user_metadata?.display_name) } };
     },
