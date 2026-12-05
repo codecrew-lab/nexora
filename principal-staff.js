@@ -1,12 +1,9 @@
-// NEXORA Principal Hub: teacher sign-in mode (current server).
+// NEXORA Principal Hub: code sign-in (login code and access code).
 //
-// When the NEXORA server has not been updated yet and no Admin Hub codes are
-// available, the hub can sign in with the school's teacher codes and work on
-// the teacher's permissions: the same table and function endpoints the
-// Teacher portal uses (/api/db/query, /api/functions/*), so row-level security
-// in the database decides what is allowed. Teacher accounts, parent records,
-// announcements, the audit trail and school settings are outside a teacher's
-// permissions; those sections are hidden and say so.
+// The hub signs in with the school's login code and access code and works
+// through the existing table and function endpoints (/api/db/query,
+// /api/functions/*), so row-level security in the database decides what is
+// allowed. Sections this account cannot use yet are hidden and say so.
 (function () {
   'use strict';
 

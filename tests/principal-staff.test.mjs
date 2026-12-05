@@ -1,5 +1,5 @@
-// Principal Hub in teacher sign-in mode: the real principal.html in jsdom against the
-// server version deployed before the Principal Hub, signing in with the shared teacher codes.
+// Principal Hub in code sign-in mode: the real principal.html in jsdom against the
+// server version deployed before the Principal Hub, signing in with the login code and access code.
 //   cd tests && npm install && node principal-staff.test.mjs
 import fs from 'node:fs';
 import http from 'node:http';
@@ -64,16 +64,16 @@ const modalButton = text => [...window.document.querySelectorAll('.modal-foot .b
 const signIn = secret => { type('#schoolCode', SCHOOL); type('#loginCode', LOGIN); type('#secretCode', secret); $('#signinForm').dispatchEvent(new window.Event('submit', { cancelable: true })); };
 
 try {
-  console.log('teacher sign-in');
-  check('teacher codes are the default on the current server', await until(() => !$('#signin').hidden) && $('#schoolField').hidden && /^Login code$/.test($('#loginLabel').textContent));
+  console.log('code sign-in');
+  check('login and access codes are the sign-in', await until(() => !$('#signin').hidden) && $('#schoolField').hidden && /^Login code$/.test($('#loginLabel').textContent));
   type('#loginCode', 'LOGIN-CODE'); type('#secretCode', 'wrong');
   $('#signinForm').dispatchEvent(new window.Event('submit', { cancelable: true }));
-  check('wrong teacher code refused', await until(() => /not correct/.test($('#signinError').textContent)) && $('#app').hidden, $('#signinError').textContent);
+  check('wrong code refused', await until(() => /not correct/.test($('#signinError').textContent)) && $('#app').hidden, $('#signinError').textContent);
   type('#loginCode', 'LOGIN-CODE'); type('#secretCode', 'ACCESS-CODE');
   $('#signinForm').dispatchEvent(new window.Event('submit', { cancelable: true }));
-  check('signed in with the teacher codes', await until(() => !$('#app').hidden), $('#signinError').textContent);
-  check('teacher sign-in mode', window.PH.staff === true && window.sessionStorage.getItem('nexora-principal-token') === 'staff');
-  check('sections outside teacher permissions are hidden', !$('#nav a[data-view="teachers"]') && !$('#nav a[data-view="audit"]') && $('#nav a[data-view="exams"]') && $('#nav a[data-view="timetable"]'));
+  check('signed in with the login and access codes', await until(() => !$('#app').hidden), $('#signinError').textContent);
+  check('code sign-in mode', window.PH.staff === true && window.sessionStorage.getItem('nexora-principal-token') === 'staff');
+  check('sections this account cannot use are hidden', !$('#nav a[data-view="teachers"]') && !$('#nav a[data-view="audit"]') && $('#nav a[data-view="exams"]') && $('#nav a[data-view="timetable"]'));
 
   console.log('every section loads');
   for (const key of ['dashboard', 'students', 'attendance', 'rfid', 'academics', 'exams', 'timetable', 'notifications', 'reports', 'settings']) {
@@ -179,4 +179,4 @@ try {
   server.close();
   window.close();
 }
-finish('PRINCIPAL TEACHER SIGN-IN MODE');
+finish('PRINCIPAL CODE SIGN-IN MODE');
