@@ -145,6 +145,27 @@ try {
   try { await call('teachers-list', {}); } catch (e) { refused = e; }
   check('teacher management answers clearly', refused?.code === 'needs_update');
 
+  console.log('announcements');
+  check('announcements stay hidden until the database allows them', !$('#nav a[data-view="announcements"]') && await window.PHStaff.canAnnounce() === false);
+  await db.exec(fs.readFileSync(`${repo}/db/migrations/20261209120000_hub_code_announcements.sql`, 'utf8'));
+  check('the database now allows them', await window.PHStaff.canAnnounce() === true);
+  await call('announcement-save', { title: 'Sports day', body: 'Friday on the main ground.', audience: ['students', 'parents'], target: 'all', published: true, push: false });
+  await call('announcement-save', { title: 'Class 8 trip', body: 'Bring a packed lunch.', audience: ['students'], target: 'classes', class_names: ['Class 8'], published: false });
+  let an = (await call('announcements-list')).announcements;
+  const live = an.find(a => a.title === 'Sports day'), draft = an.find(a => a.title === 'Class 8 trip');
+  check('announcement published and listed', live?.state === 'live' && draft?.state === 'draft' && draft.class_name === 'Class 8', an);
+  const [{ n: visible }] = (await db.query("select count(*)::int as n from public.announcements where published and title = 'Sports day'")).rows;
+  check('stored in the school database', visible === 1);
+  await call('announcement-save', { id: draft.id, title: 'Class 8 trip', body: 'Bring a packed lunch and water.', audience: ['students', 'parents'], target: 'classes', class_names: ['Class 8'], published: true });
+  await call('announcement-withdraw', { id: live.id });
+  an = (await call('announcements-list')).announcements;
+  check('edited and withdrawn', an.find(a => a.id === draft.id)?.state === 'live' && an.find(a => a.id === live.id)?.state === 'draft');
+  await call('announcement-delete', { id: live.id });
+  check('deleted', !(await call('announcements-list')).announcements.some(a => a.id === live.id));
+  refused = null;
+  try { await call('announcement-save', { title: 'x', body: 'y', audience: ['students'], target: 'students', published: true }); } catch (e) { refused = e; }
+  check('chosen-student announcements point to notifications', /notification/.test(refused?.message || ''));
+
   console.log('sign-out');
   click($('#signOut'));
   await until(() => modalButton('Sign out'));

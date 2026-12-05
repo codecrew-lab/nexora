@@ -609,7 +609,9 @@
 
   const ADMIN_LEGACY_HIDDEN = new Set(['exams', 'timetable']);
   const STAFF_HIDDEN = new Set(['teachers', 'parents', 'announcements', 'audit']);
-  const hiddenView = key => LEGACY && (STAFF ? STAFF_HIDDEN : ADMIN_LEGACY_HIDDEN).has(key);
+  // Code sign-in: Announcements open once the database allows it (canAnnounce).
+  let staffAnnounce = false;
+  const hiddenView = key => LEGACY && !(STAFF && key === 'announcements' && staffAnnounce) && (STAFF ? STAFF_HIDDEN : ADMIN_LEGACY_HIDDEN).has(key);
   function renderNav() {
     $('#nav').innerHTML = NAV.map(([group, items]) => `<div class="sb-group">${esc(group)}</div>` +
       items.filter(([key]) => !hiddenView(key)).map(([key, icon, text]) => `<a href="#${key}" data-view="${key}"><span class="ico" data-i="${key}" aria-hidden="true"></span>${esc(text)}<span class="badge gold" data-nav-badge="${key}" hidden></span></a>`).join('')).join('')
@@ -685,7 +687,7 @@
       const chip = (label, value, view, tone = '', params = '') => `<button class="chip ${tone}" data-go="${view}" data-params='${esc(params)}'><span>${esc(label)}</span><b>${value}</b></button>`;
       // On the current server some sections arrive with the server update: say so up front.
       const modeNote = !LEGACY ? '' : STAFF
-        ? '<div class="note"><b>Current-server mode.</b> Teacher accounts, parent records, announcements, school settings and the audit trail arrive with the NEXORA server update. Everything shown here is live.</div>'
+        ? `<div class="note"><b>Current-server mode.</b> Teacher accounts, parent records, ${staffAnnounce ? '' : 'announcements, '}school settings and the audit trail arrive with the NEXORA server update. Everything shown here is live.</div>`
         : '<div class="note"><b>Current-server mode.</b> Examinations, timetable management, performance analytics, archiving, parent requests and phone notifications arrive with the NEXORA server update. Everything shown here is live.</div>';
       root.innerHTML = `${modeNote}
         <section class="hero card">
@@ -697,7 +699,7 @@
               ${LEGACY && STAFF ? '' : '<button class="btn btn-gold btn-sm" data-quick="teacher">+ Add teacher</button>'}
               <button class="btn btn-sm" data-quick="student">+ Add student</button>
               <button class="btn btn-sm" data-go="attendance" data-params='{"tab":"live"}'>Live attendance</button>
-              ${LEGACY && STAFF ? '<button class="btn btn-sm" data-go="notifications">Send notification</button>' : '<button class="btn btn-sm" data-quick="announcement">New announcement</button>'}
+              ${LEGACY && STAFF && !staffAnnounce ? '<button class="btn btn-sm" data-go="notifications">Send notification</button>' : '<button class="btn btn-sm" data-quick="announcement">New announcement</button>'}
             </div>
           </div>
           <div class="hero-ring" role="img" aria-label="Attendance today ${fmtPct(t.rate)}">
@@ -1451,6 +1453,7 @@
 
   async function startHub() {
     const info = await api('session');
+    staffAnnounce = Boolean(LEGACY && STAFF && await window.PHStaff?.canAnnounce?.());
     session.info = { ...info, school_name: info.school_name };
     lastActivity = Date.now();
     $('#signin').hidden = true;
@@ -1474,7 +1477,7 @@
     const actions = [
       ...(LEGACY && STAFF ? [] : [{ kind: 'Action', label: 'Add a teacher', icon: 'teachers', run: () => teacherForm() }]),
       { kind: 'Action', label: 'Add a student', icon: 'students', run: () => studentForm() },
-      ...(LEGACY && STAFF ? [] : [{ kind: 'Action', label: 'New announcement', icon: 'announcements', run: () => PH.announcementForm?.() }]),
+      ...(LEGACY && STAFF && !staffAnnounce ? [] : [{ kind: 'Action', label: 'New announcement', icon: 'announcements', run: () => PH.announcementForm?.() }]),
       ...(LEGACY && !STAFF ? [] : [{ kind: 'Action', label: 'Create an exam', icon: 'exams', run: () => PH.examForm?.() }]),
       { kind: 'Action', label: 'Send a notification', icon: 'notifications', run: () => go('notifications') },
       { kind: 'Action', label: 'Live attendance', icon: 'attendance', run: () => go('attendance', { tab: 'live' }) },

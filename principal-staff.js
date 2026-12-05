@@ -89,6 +89,8 @@
   const eq = (column, value) => ({ column, op: 'eq', value });
   const fn = (name, body) => authed('/api/functions/' + name, body);
   const userId = () => read()?.user?.id;
+  const ANNOUNCEMENT_COLUMNS = 'id,title,body,audience,class_name,pinned,published,publish_at,expires_at,created_at,updated_at';
+  const announcementState = a => (!a.published ? 'draft' : a.expires_at && new Date(a.expires_at) <= new Date() ? 'expired' : new Date(a.publish_at) > new Date() ? 'scheduled' : 'live');
 
   // ------------------------------------------------------------- data
   const STUDENT_COLUMNS = 'id,student_code,student_name,class_name,grade,division,guardian_name,guardian_phone,guardian_email,auth_user_id,created_at,study_hours,teacher_request,areas_to_improve';
@@ -577,6 +579,53 @@
       return { ok: true, push_result: { sent, devices } };
     },
 
+    // --------------------------------------------------------- announcements
+    // Needs db/migrations/20261209120000_hub_code_announcements.sql (row-level
+    // security lets this account manage announcements); canAnnounce() checks.
+    async 'announcements-list'() {
+      const rows = (await select('announcements', ANNOUNCEMENT_COLUMNS, [], [{ column: 'publish_at', ascending: false }])) || [];
+      return { announcements: rows.map(a => ({ ...a, audience: a.audience || [], state: announcementState(a), students: null })), history: [], devices: [] };
+    },
+    async 'announcement-save'(body) {
+      if (body.target === 'students') throw fail('Announcements go to everyone or to one class. To reach chosen students, send a notification instead.');
+      const classes = body.target === 'classes' ? (body.class_names || []) : [];
+      if (body.target === 'classes' && classes.length !== 1) throw fail('Choose one class (an announcement goes to everyone or to one class at a time).');
+      const audience = (body.audience || []).filter(a => ['students', 'parents', 'teachers'].includes(a));
+      if (!audience.length) throw fail('Choose who sees it.');
+      const publishAt = body.publish_at ? new Date(body.publish_at) : new Date();
+      const expiresAt = body.expires_at ? new Date(body.expires_at) : null;
+      if (Number.isNaN(publishAt.getTime()) || (expiresAt && Number.isNaN(expiresAt.getTime()))) throw fail('Check the dates.');
+      if (expiresAt && expiresAt <= publishAt) throw fail('The expiry must be after the publish time.');
+      const values = { title: text(body.title, 160, 'Title', true), body: text(body.body, 5000, 'Message', true), audience, class_name: classes[0] || null,
+        pinned: Boolean(body.pinned), published: Boolean(body.published), publish_at: publishAt.toISOString(), expires_at: expiresAt ? expiresAt.toISOString() : null };
+      if (body.id) await query({ table: 'announcements', action: 'update', values: { ...values, updated_at: new Date().toISOString() }, filters: [eq('id', Number(body.id))] });
+      else await query({ table: 'announcements', action: 'insert', values });
+      let push_result;
+      if (values.published && body.push) {
+        const who = audience.filter(a => a !== 'teachers');
+        if (publishAt > new Date()) push_result = { skipped: 'It appears in the portals at the publish time.' };
+        else if (!who.length) push_result = { skipped: 'Shown in the portals.' };
+        else {
+          try {
+            const r = await fn('push-notify', { action: 'broadcast', audience: who.length === 2 ? 'all' : who[0], target: values.class_name ? 'CLASS:' + values.class_name : 'ALL',
+              title: values.title.slice(0, 78), message: values.body.slice(0, 240) });
+            push_result = { sent: r.sent || 0, devices: r.devices || 0 };
+          } catch (error) {
+            push_result = { skipped: 'Shown in the portals; the phone notification could not be sent.', error: true };
+          }
+        }
+      }
+      return { ok: true, push_result };
+    },
+    async 'announcement-withdraw'(body) {
+      await query({ table: 'announcements', action: 'update', values: { published: false, updated_at: new Date().toISOString() }, filters: [eq('id', Number(body.id))] });
+      return { ok: true };
+    },
+    async 'announcement-delete'(body) {
+      await query({ table: 'announcements', action: 'delete', filters: [eq('id', Number(body.id))] });
+      return { ok: true };
+    },
+
     // ---------------------------------------------------------------- reports
     async report(body) {
       const from = body.from || addDays(today(), -29), to = body.to || today(), cls = body.class_name || '';
@@ -679,6 +728,11 @@
   window.PHStaff = {
     setBase(url) { base = url; },
     hasSession: () => Boolean(read()),
+    // Whether this database lets the account manage announcements: an update
+    // that matches nothing succeeds with the permission and is refused without.
+    async canAnnounce() {
+      try { await query({ table: 'announcements', action: 'update', values: { pinned: false }, filters: [eq('id', -1)] }); return true; } catch { return false; }
+    },
     async login({ login_code, secret_code }) {
       const r = await post('/api/auth/teacher-login', { login_code: String(login_code || '').trim(), access_code: String(secret_code || '') }).catch(error => {
         if (error.status === 401 || error.status === 400) throw fail('The codes are not correct.', 'invalid_credentials', 401);
