@@ -1,5 +1,5 @@
-// Principal Hub in teacher sign-in mode: the real principal.html in jsdom against the
-// server version deployed before the Principal Hub, signing in with the shared teacher codes.
+// Principal Hub in code sign-in mode: the real principal.html in jsdom against the
+// server version deployed before the Principal Hub, signing in with the login code and access code.
 //   cd tests && npm install && node principal-staff.test.mjs
 import fs from 'node:fs';
 import http from 'node:http';
@@ -64,16 +64,16 @@ const modalButton = text => [...window.document.querySelectorAll('.modal-foot .b
 const signIn = secret => { type('#schoolCode', SCHOOL); type('#loginCode', LOGIN); type('#secretCode', secret); $('#signinForm').dispatchEvent(new window.Event('submit', { cancelable: true })); };
 
 try {
-  console.log('teacher sign-in');
-  check('teacher codes are the default on the current server', await until(() => !$('#signin').hidden) && $('#schoolField').hidden && /^Login code$/.test($('#loginLabel').textContent));
+  console.log('code sign-in');
+  check('login and access codes are the sign-in', await until(() => !$('#signin').hidden) && $('#schoolField').hidden && /^Login code$/.test($('#loginLabel').textContent));
   type('#loginCode', 'LOGIN-CODE'); type('#secretCode', 'wrong');
   $('#signinForm').dispatchEvent(new window.Event('submit', { cancelable: true }));
-  check('wrong teacher code refused', await until(() => /not correct/.test($('#signinError').textContent)) && $('#app').hidden, $('#signinError').textContent);
+  check('wrong code refused', await until(() => /not correct/.test($('#signinError').textContent)) && $('#app').hidden, $('#signinError').textContent);
   type('#loginCode', 'LOGIN-CODE'); type('#secretCode', 'ACCESS-CODE');
   $('#signinForm').dispatchEvent(new window.Event('submit', { cancelable: true }));
-  check('signed in with the teacher codes', await until(() => !$('#app').hidden), $('#signinError').textContent);
-  check('teacher sign-in mode', window.PH.staff === true && window.sessionStorage.getItem('nexora-principal-token') === 'staff');
-  check('sections outside teacher permissions are hidden', !$('#nav a[data-view="teachers"]') && !$('#nav a[data-view="audit"]') && $('#nav a[data-view="exams"]') && $('#nav a[data-view="timetable"]'));
+  check('signed in with the login and access codes', await until(() => !$('#app').hidden), $('#signinError').textContent);
+  check('code sign-in mode', window.PH.staff === true && window.sessionStorage.getItem('nexora-principal-token') === 'staff');
+  check('sections this account cannot use are hidden', !$('#nav a[data-view="teachers"]') && !$('#nav a[data-view="audit"]') && $('#nav a[data-view="exams"]') && $('#nav a[data-view="timetable"]'));
 
   console.log('every section loads');
   for (const key of ['dashboard', 'students', 'attendance', 'rfid', 'academics', 'exams', 'timetable', 'notifications', 'reports', 'settings']) {
@@ -145,6 +145,27 @@ try {
   try { await call('teachers-list', {}); } catch (e) { refused = e; }
   check('teacher management answers clearly', refused?.code === 'needs_update');
 
+  console.log('announcements');
+  check('announcements stay hidden until the database allows them', !$('#nav a[data-view="announcements"]') && await window.PHStaff.canAnnounce() === false);
+  await db.exec(fs.readFileSync(`${repo}/db/migrations/20261209120000_hub_code_announcements.sql`, 'utf8'));
+  check('the database now allows them', await window.PHStaff.canAnnounce() === true);
+  await call('announcement-save', { title: 'Sports day', body: 'Friday on the main ground.', audience: ['students', 'parents'], target: 'all', published: true, push: false });
+  await call('announcement-save', { title: 'Class 8 trip', body: 'Bring a packed lunch.', audience: ['students'], target: 'classes', class_names: ['Class 8'], published: false });
+  let an = (await call('announcements-list')).announcements;
+  const live = an.find(a => a.title === 'Sports day'), draft = an.find(a => a.title === 'Class 8 trip');
+  check('announcement published and listed', live?.state === 'live' && draft?.state === 'draft' && draft.class_name === 'Class 8', an);
+  const [{ n: visible }] = (await db.query("select count(*)::int as n from public.announcements where published and title = 'Sports day'")).rows;
+  check('stored in the school database', visible === 1);
+  await call('announcement-save', { id: draft.id, title: 'Class 8 trip', body: 'Bring a packed lunch and water.', audience: ['students', 'parents'], target: 'classes', class_names: ['Class 8'], published: true });
+  await call('announcement-withdraw', { id: live.id });
+  an = (await call('announcements-list')).announcements;
+  check('edited and withdrawn', an.find(a => a.id === draft.id)?.state === 'live' && an.find(a => a.id === live.id)?.state === 'draft');
+  await call('announcement-delete', { id: live.id });
+  check('deleted', !(await call('announcements-list')).announcements.some(a => a.id === live.id));
+  refused = null;
+  try { await call('announcement-save', { title: 'x', body: 'y', audience: ['students'], target: 'students', published: true }); } catch (e) { refused = e; }
+  check('chosen-student announcements point to notifications', /notification/.test(refused?.message || ''));
+
   console.log('sign-out');
   click($('#signOut'));
   await until(() => modalButton('Sign out'));
@@ -158,4 +179,4 @@ try {
   server.close();
   window.close();
 }
-finish('PRINCIPAL TEACHER SIGN-IN MODE');
+finish('PRINCIPAL CODE SIGN-IN MODE');

@@ -15,19 +15,19 @@
   <meta name="apple-mobile-web-app-title" content="Principal">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <script>(function(){var t;try{t=localStorage.getItem('nexora_principal_theme')}catch(e){}document.documentElement.setAttribute('data-theme',t==='light'||t==='dark'?t:(window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'))})();</script>
-  <link rel="stylesheet" href="principal.css?v=20261207">
+  <link rel="stylesheet" href="principal.css?v=20261208">
   <script src="welcome.js"></script>
   <script src="pwa-installer.js" defer></script>
 </head>
 <body>
-  <!-- Sign-in: all three codes are checked together on the server. -->
+  <!-- Sign-in: login code and access code, checked together on the server. -->
   <main id="signin" class="signin" hidden>
     <div class="signin-art" aria-hidden="true">
       <div class="crest"><img src="pwa-icon.svg" alt="" width="64" height="64"></div>
       <h2>Principal Hub</h2>
       <p>The command centre for your whole school: people, attendance, academics and communication, in one place.</p>
       <ul>
-        <li>Three-level secure sign-in</li>
+        <li>Secure code sign-in</li>
         <li>Every change recorded in the audit trail</li>
         <li>Live RFID attendance</li>
       </ul>
@@ -35,17 +35,22 @@
     <form id="signinForm" class="signin-card" autocomplete="off" novalidate>
       <div class="brand-row"><img src="pwa-icon.svg" alt="" width="34" height="34"><div><strong>NEXORA</strong><span>Principal Hub</span></div></div>
       <h1>Sign in</h1>
-      <p class="muted" id="signinIntro">Enter all three codes. For your security, the hub does not say which one is wrong.</p>
-      <label class="field" id="schoolField"><span><b class="lvl">1</b> School code</span>
+      <p class="muted" id="signinIntro">Enter your login code and access code.</p>
+      <!-- One code per step; the server checks them together after the last step. -->
+      <div class="steps" id="signinSteps" aria-live="polite"><span class="steps-dots" id="stepDots"></span><span id="stepText">Step 1 of 2</span></div>
+      <label class="field" id="schoolField" data-step hidden><span><b class="lvl">1</b> School code</span>
         <input id="schoolCode" type="password" autocapitalize="characters" spellcheck="false" autocomplete="off" required maxlength="100"></label>
-      <label class="field"><span><b class="lvl" id="loginLvl">2</b> <span id="loginLabel">Principal login code</span></span>
+      <label class="field" id="loginField" data-step><span><b class="lvl" id="loginLvl">1</b> <span id="loginLabel">Login code</span></span>
         <input id="loginCode" type="password" autocapitalize="characters" spellcheck="false" autocomplete="off" required maxlength="100"></label>
-      <label class="field"><span><b class="lvl" id="secretLvl">3</b> <span id="secretLabel">Principal secret code</span></span>
+      <label class="field" id="secretField" data-step><span><b class="lvl" id="secretLvl">2</b> <span id="secretLabel">Access code</span></span>
         <input id="secretCode" type="password" autocapitalize="characters" spellcheck="false" autocomplete="off" required maxlength="100"></label>
       <p id="signinModeNote" class="note" hidden></p>
       <label class="check"><input type="checkbox" id="showCodes"> Show codes</label>
       <p id="signinError" class="form-error" role="alert"></p>
-      <button class="btn btn-gold btn-block" id="signinButton" type="submit">Sign in securely</button>
+      <div class="step-buttons">
+        <button class="btn btn-ghost" id="stepBack" type="button" hidden>← Back</button>
+        <button class="btn btn-gold btn-block" id="signinButton" type="submit">Next →</button>
+      </div>
       <div class="signin-foot"><a href="portals.html">← All portals</a><button type="button" class="link" data-pwa-install hidden>Install app</button><button type="button" class="link" data-theme-toggle>Light mode</button></div>
     </form>
   </main>
@@ -83,8 +88,8 @@
   <script src="motion.js" defer></script>
   <script src="vendor/bcrypt.js"></script>
   <script src="principal-legacy.js?v=20261207"></script>
-  <script src="principal-staff.js?v=20261207"></script>
-  <script src="principal-hub.js?v=20261207"></script>
+  <script src="principal-staff.js?v=20261210"></script>
+  <script src="principal-hub.js?v=20261210"></script>
   <script src="principal-hub-views.js?v=20261207"></script>
   <script src="tour.js" defer></script>
 </body>

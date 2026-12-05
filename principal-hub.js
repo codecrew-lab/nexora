@@ -158,11 +158,21 @@
   // Current-server mode: until the NEXORA server is updated, the hub uses the
   // Admin Hub backend already in the database (principal-legacy.js).
   let LEGACY = null;
-  // Teacher sign-in mode (principal-staff.js): on the current server, signed in with the teacher codes.
+  // Code sign-in (principal-staff.js): the hub signs in with a login code and
+  // an access code, on the school's existing server and database. This is the
+  // only sign-in shown. (Tests may set NEXORA_PRINCIPAL_SIGNIN to 'principal'
+  // or 'admin' to exercise the other server paths.)
+  const SIGNIN = window.NEXORA_PRINCIPAL_SIGNIN || 'staff';
   let STAFF = (() => { try { return sessionStorage.getItem('nexora-principal-token') === 'staff'; } catch { return false; } })();
-  let signinKind = 'staff';
+  let signinKind = SIGNIN === 'admin' ? 'admin' : 'staff';
   async function detectServer() {
     if (LEGACY !== null || !API) return LEGACY;
+    if (SIGNIN === 'staff' && window.PHStaff) {
+      LEGACY = true;
+      window.PHLegacy?.setBase(API); window.PHStaff.setBase(API);
+      document.documentElement.classList.toggle('legacy', true);
+      return LEGACY;
+    }
     try {
       const response = await fetch(API + '/api/principal/session', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
       const data = await response.json().catch(() => null);
@@ -599,7 +609,9 @@
 
   const ADMIN_LEGACY_HIDDEN = new Set(['exams', 'timetable']);
   const STAFF_HIDDEN = new Set(['teachers', 'parents', 'announcements', 'audit']);
-  const hiddenView = key => LEGACY && (STAFF ? STAFF_HIDDEN : ADMIN_LEGACY_HIDDEN).has(key);
+  // Code sign-in: Announcements open once the database allows it (canAnnounce).
+  let staffAnnounce = false;
+  const hiddenView = key => LEGACY && !(STAFF && key === 'announcements' && staffAnnounce) && (STAFF ? STAFF_HIDDEN : ADMIN_LEGACY_HIDDEN).has(key);
   function renderNav() {
     $('#nav').innerHTML = NAV.map(([group, items]) => `<div class="sb-group">${esc(group)}</div>` +
       items.filter(([key]) => !hiddenView(key)).map(([key, icon, text]) => `<a href="#${key}" data-view="${key}"><span class="ico" data-i="${key}" aria-hidden="true"></span>${esc(text)}<span class="badge gold" data-nav-badge="${key}" hidden></span></a>`).join('')).join('')
@@ -675,7 +687,7 @@
       const chip = (label, value, view, tone = '', params = '') => `<button class="chip ${tone}" data-go="${view}" data-params='${esc(params)}'><span>${esc(label)}</span><b>${value}</b></button>`;
       // On the current server some sections arrive with the server update: say so up front.
       const modeNote = !LEGACY ? '' : STAFF
-        ? '<div class="note"><b>Current-server mode.</b> Teacher accounts, parent records, announcements, school settings and the audit trail arrive with the NEXORA server update. Everything shown here is live.</div>'
+        ? `<div class="note"><b>Current-server mode.</b> Teacher accounts, parent records, ${staffAnnounce ? '' : 'announcements, '}school settings and the audit trail arrive with the NEXORA server update. Everything shown here is live.</div>`
         : '<div class="note"><b>Current-server mode.</b> Examinations, timetable management, performance analytics, archiving, parent requests and phone notifications arrive with the NEXORA server update. Everything shown here is live.</div>';
       root.innerHTML = `${modeNote}
         <section class="hero card">
@@ -687,7 +699,7 @@
               ${LEGACY && STAFF ? '' : '<button class="btn btn-gold btn-sm" data-quick="teacher">+ Add teacher</button>'}
               <button class="btn btn-sm" data-quick="student">+ Add student</button>
               <button class="btn btn-sm" data-go="attendance" data-params='{"tab":"live"}'>Live attendance</button>
-              ${LEGACY && STAFF ? '<button class="btn btn-sm" data-go="notifications">Send notification</button>' : '<button class="btn btn-sm" data-quick="announcement">New announcement</button>'}
+              ${LEGACY && STAFF && !staffAnnounce ? '<button class="btn btn-sm" data-go="notifications">Send notification</button>' : '<button class="btn btn-sm" data-quick="announcement">New announcement</button>'}
             </div>
           </div>
           <div class="hero-ring" role="img" aria-label="Attendance today ${fmtPct(t.rate)}">
@@ -1367,8 +1379,7 @@
     setSigninKind(LEGACY ? signinKind : 'principal');
   }
 
-  // Which codes the sign-in form asks for. On the current server: the
-  // teacher codes (default) or the Admin Hub codes.
+  // Which codes the sign-in form asks for: the login code and access code.
   function setSigninKind(kind) {
     signinKind = kind;
     const staff = kind === 'staff';
@@ -1378,22 +1389,45 @@
     $('#loginLabel').textContent = staff ? 'Login code' : LEGACY ? 'Admin login code' : 'Principal login code';
     $('#secretLabel').textContent = staff ? 'Access code' : LEGACY ? 'Admin secret code' : 'Principal secret code';
     $('#signinIntro').textContent = staff ? 'Enter your login code and access code.'
-      : 'Enter all three codes. For your security, the hub does not say which one is wrong.';
-    const note = $('#signinModeNote');
-    note.hidden = !LEGACY;
-    note.innerHTML = !LEGACY ? '' : staff
-      ? '<button type="button" class="link" id="kindSwitch">Use Admin Hub codes instead</button>'
-      : 'Admin Hub codes from the earlier Admin Hub. <button type="button" class="link" id="kindSwitch">Use the login and access codes instead</button>';
-    $('#kindSwitch')?.addEventListener('click', () => { setSigninKind(staff ? 'admin' : 'staff'); $('#signinError').textContent = ''; });
-    (staff ? $('#loginCode') : $('#schoolCode')).focus();
+      : 'Enter your three codes, one step at a time. For your security, the hub does not say which one is wrong.';
+    $('#signinModeNote').hidden = true;
+    showStep(0);
   }
+
+  // Step-by-step sign-in: one code per screen (login code → access code). Nothing is sent until the last step, and
+  // the server checks every code together, so it never reveals which was wrong.
+  let signinStep = 0;
+  const signinSteps = () => (LEGACY && signinKind === 'staff' ? ['#loginField', '#secretField'] : ['#schoolField', '#loginField', '#secretField']);
+  const stepNames = () => (LEGACY && signinKind === 'staff' ? ['login code', 'access code'] : ['school code', 'login code', 'secret code']);
+  function showStep(index) {
+    const steps = signinSteps();
+    signinStep = Math.max(0, Math.min(index, steps.length - 1));
+    ['#schoolField', '#loginField', '#secretField'].forEach(s => { $(s).hidden = steps[signinStep] !== s; });
+    $('#stepText').textContent = `Step ${signinStep + 1} of ${steps.length}`;
+    $('#stepDots').innerHTML = steps.map((_, i) => `<i class="${i <= signinStep ? 'on' : ''}"></i>`).join('');
+    $('#stepBack').hidden = signinStep === 0;
+    stepLabel();
+    $(`${steps[signinStep]} input`).focus();
+  }
+  // "Sign in securely" on the last step, or once every code is filled in.
+  const allFilled = () => signinSteps().every(s => $(`${s} input`).value.trim());
+  const stepLabel = () => { $('#signinButton').textContent = signinStep === signinSteps().length - 1 || allFilled() ? 'Sign in securely' : 'Next →'; };
+  ['#schoolCode', '#loginCode', '#secretCode'].forEach(s => $(s).addEventListener('input', stepLabel));
+  $('#stepBack').addEventListener('click', () => { $('#signinError').textContent = ''; showStep(signinStep - 1); });
 
   $('#showCodes').addEventListener('change', e => ['#schoolCode', '#loginCode', '#secretCode'].forEach(s => { $(s).type = e.target.checked ? 'text' : 'password'; }));
   $('#signinForm').addEventListener('submit', async event => {
     event.preventDefault();
     const staffKind = LEGACY && signinKind === 'staff';
     const codes = { school_code: $('#schoolCode').value.trim(), login_code: $('#loginCode').value.trim(), secret_code: $('#secretCode').value.trim() };
-    if ((!staffKind && !codes.school_code) || !codes.login_code || !codes.secret_code) { $('#signinError').textContent = staffKind ? 'Enter both codes.' : 'Enter all three codes.'; return; }
+    const steps = signinSteps();
+    const empty = steps.findIndex(s => !$(`${s} input`).value.trim());
+    if (empty !== -1) {
+      // This step is empty: ask for it. Otherwise go on to the first empty step.
+      $('#signinError').textContent = empty === signinStep ? `Enter the ${stepNames()[empty]}.` : '';
+      showStep(empty);
+      return;
+    }
     STAFF = staffKind;
     const button = $('#signinButton');
     button.disabled = true;
@@ -1405,21 +1439,21 @@
       session.token = result.token;
       ['#schoolCode', '#loginCode', '#secretCode'].forEach(s => { $(s).value = ''; });
       await startHub();
-      // All three levels passed just now (not a restored session): a short welcome.
+      // Signed in just now (not a restored session): a short welcome.
       window.NexoraWelcome?.opened({ role: 'principal', name: session.info?.admin?.display_name, force: true });
     } catch (error) {
       $('#signinError').textContent = error.message;
       $('#secretCode').value = '';
-      $('#secretCode').focus();
     } finally {
       button.disabled = false;
       button.removeAttribute('aria-busy');
-      button.textContent = 'Sign in securely';
+      if (!$('#signin').hidden) showStep(signinSteps().length - 1); // back on the secret code step; Back reaches the others
     }
   });
 
   async function startHub() {
     const info = await api('session');
+    staffAnnounce = Boolean(LEGACY && STAFF && await window.PHStaff?.canAnnounce?.());
     session.info = { ...info, school_name: info.school_name };
     lastActivity = Date.now();
     $('#signin').hidden = true;
@@ -1443,7 +1477,7 @@
     const actions = [
       ...(LEGACY && STAFF ? [] : [{ kind: 'Action', label: 'Add a teacher', icon: 'teachers', run: () => teacherForm() }]),
       { kind: 'Action', label: 'Add a student', icon: 'students', run: () => studentForm() },
-      ...(LEGACY && STAFF ? [] : [{ kind: 'Action', label: 'New announcement', icon: 'announcements', run: () => PH.announcementForm?.() }]),
+      ...(LEGACY && STAFF && !staffAnnounce ? [] : [{ kind: 'Action', label: 'New announcement', icon: 'announcements', run: () => PH.announcementForm?.() }]),
       ...(LEGACY && !STAFF ? [] : [{ kind: 'Action', label: 'Create an exam', icon: 'exams', run: () => PH.examForm?.() }]),
       { kind: 'Action', label: 'Send a notification', icon: 'notifications', run: () => go('notifications') },
       { kind: 'Action', label: 'Live attendance', icon: 'attendance', run: () => go('attendance', { tab: 'live' }) },

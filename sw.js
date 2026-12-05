@@ -1,4 +1,4 @@
-const CACHE_NAME = 'NEXORA-Pwa-v59';
+const CACHE_NAME = 'NEXORA-Pwa-v63';
 
 // Keep this list limited to files that should be available offline.
 // Each file is cached independently so one missing/renamed optional page
@@ -136,6 +136,41 @@ self.addEventListener('fetch', event => {
 });
 
 // ---- Push notifications ----
+// School notifications (broadcasts from the Principal Hub or the teachers) are
+// also kept on this device, so the portal's Notifications list shows them
+// (principal-alerts.js reads the same IndexedDB store). Last 50 only.
+const INBOX_DB = 'nexora-inbox';
+function inboxSave(item) {
+  return new Promise(resolve => {
+    let open;
+    try { open = indexedDB.open(INBOX_DB, 1); } catch (_) { return resolve(); }
+    open.onupgradeneeded = () => open.result.createObjectStore('messages', { keyPath: 'id' });
+    open.onerror = () => resolve();
+    open.onsuccess = () => {
+      const db = open.result;
+      try {
+        const tx = db.transaction('messages', 'readwrite');
+        const store = tx.objectStore('messages');
+        store.put(item);
+        const all = store.getAll();
+        all.onsuccess = () => {
+          const old = all.result.sort((a, b) => b.received_at.localeCompare(a.received_at)).slice(50);
+          old.forEach(m => store.delete(m.id));
+        };
+        tx.oncomplete = tx.onabort = tx.onerror = () => { db.close(); resolve(); };
+      } catch (_) { db.close(); resolve(); }
+    };
+  });
+}
+async function keepSchoolNotification(data) {
+  if (!data || typeof data.tag !== 'string' || !data.tag.startsWith('broadcast-')) return;
+  const role = /parent\.html/.test(data.url || '') ? 'parent' : 'student';
+  await inboxSave({ id: role + ':' + data.tag, role, title: String(data.title || '').replace(/^[^\p{L}\p{N}]+/u, '').slice(0, 120), body: String(data.body || '').slice(0, 400),
+    received_at: new Date().toISOString() });
+  const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  windows.forEach(client => client.postMessage({ type: 'nexora-inbox' }));
+}
+
 self.addEventListener('push', event => {
   let data = {};
   try { data = event.data ? event.data.json() : {}; } catch (_) {
@@ -143,6 +178,7 @@ self.addEventListener('push', event => {
   }
   const scope = self.registration.scope;
   const title = data.title || 'NEXORA';
+  event.waitUntil(keepSchoolNotification(data).catch(() => {}));
   event.waitUntil(self.registration.showNotification(title, {
     body: data.body || '',
     icon: new URL('./pwa-icon.png', scope).href,

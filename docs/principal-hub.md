@@ -45,7 +45,8 @@ No new environment variables are needed.
 
 ## Signing in and sessions
 
-- One form with all three codes. The server checks all of them every time and
+- The hub signs in with a login code and an access code, one per screen.
+  Nothing is sent until the last step; the server then checks them together and
   answers every mistake with the same message, so it never reveals which code
   was wrong (the security log records which one, for the principal).
 - Limits: 5 failed sign-ins per address per 15 minutes (server), a lock after

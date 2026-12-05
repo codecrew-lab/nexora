@@ -64,6 +64,34 @@
 @media (prefers-reduced-motion: reduce) { .nxn-panel, .nxn-count, .nxn-toast, .nxn-toast.leaving { animation: none; } }`;
 
   let state = { key: '', list: [], onView: null };
+  // School notifications this device received (sw.js keeps them in IndexedDB).
+  // Student page: index.html; parent page: parent.html. Teachers get none.
+  const inboxRole = /parent\.html$/.test(location.pathname) ? 'parent' : /teacher\.html$/.test(location.pathname) ? '' : 'student';
+  let inbox = [];
+  let lastAnnouncements = null;
+  function readInbox() {
+    return new Promise(resolve => {
+      if (!inboxRole || !('indexedDB' in window)) return resolve([]);
+      let open;
+      try { open = indexedDB.open('nexora-inbox', 1); } catch (_) { return resolve([]); }
+      open.onupgradeneeded = () => open.result.createObjectStore('messages', { keyPath: 'id' });
+      open.onerror = () => resolve([]);
+      open.onsuccess = () => {
+        const db = open.result;
+        try {
+          const all = db.transaction('messages', 'readonly').objectStore('messages').getAll();
+          all.onsuccess = () => { db.close(); resolve(all.result.filter(m => m.role === inboxRole)); };
+          all.onerror = () => { db.close(); resolve([]); };
+        } catch (_) { db.close(); resolve([]); }
+      };
+    });
+  }
+  const inboxItems = () => inbox.map(m => ({ id: 'push:' + m.id, title: m.title, body: m.body, publish_at: m.received_at, fromSchool: true }));
+  function reloadInbox() {
+    return readInbox().then(list => { inbox = list; if (lastAnnouncements && state.key) check(lastAnnouncements, { key: state.key, onView: state.onView }); });
+  }
+  if (inboxRole && navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', event => { if (event.data?.type === 'nexora-inbox') reloadInbox(); });
+  readInbox().then(list => { inbox = list; if (list.length && lastAnnouncements && state.key) check(lastAnnouncements, { key: state.key, onView: state.onView }); });
   let bell = null;
   let panel = null;
 
@@ -141,7 +169,7 @@
       const tag = text => { const t = document.createElement('span'); t.className = 'nxn-tag'; t.textContent = text; return t; };
       if (item.personal) meta.append(tag('For you'));
       if (item.pinned) meta.append(tag('Pinned'));
-      meta.append(document.createTextNode(['From the Principal', dayText(item)].filter(Boolean).join(' · ')));
+      meta.append(document.createTextNode([item.fromSchool ? 'School notification' : 'From the Principal', dayText(item)].filter(Boolean).join(' · ')));
       row.append(title);
       if (item.body) { const body = document.createElement('p'); body.textContent = item.body; row.append(body); }
       row.append(meta);
@@ -244,8 +272,12 @@
     } else fallback();
   }
 
-  function check(announcements, { key = 'portal', onView } = {}) {
-    if (!Array.isArray(announcements)) return 0;
+  function check(fromServer, { key = 'portal', onView } = {}) {
+    if (!Array.isArray(fromServer)) return 0;
+    lastAnnouncements = fromServer;
+    // Announcements and the school notifications this device received, newest first.
+    const when = a => String(a.publish_at || a.created_at || '');
+    const announcements = fromServer.concat(inboxItems()).sort((a, b) => (when(a) < when(b) ? 1 : when(a) > when(b) ? -1 : 0));
     const first = state.key !== key;
     state = { key, list: announcements.slice(0, 50), onView };
     mountBell();
@@ -266,9 +298,9 @@
     save(store(key), seen.concat(fresh.map(a => a.id)));
     const latest = fresh[0];
     const title = clean(latest.title) || 'New message';
-    const who = latest.personal ? 'A message for you from the Principal' : 'New from the Principal';
+    const who = latest.fromSchool ? 'New notification' : latest.personal ? 'A message for you from the Principal' : 'New from the Principal';
     toast(fresh.length > 1 ? `${fresh.length} new messages from the Principal. Latest: ${title}` : `${who}: ${title}`, () => { markRead(fresh.map(a => a.id)); onView?.(latest); });
-    systemNotification(title, latest.body, 'principal-' + latest.id);
+    if (!latest.fromSchool) systemNotification(title, latest.body, 'principal-' + latest.id); // the phone already showed school notifications
     return fresh.length;
   }
 

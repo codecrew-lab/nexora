@@ -8,6 +8,10 @@
 //                                                    principal (unlocks the account, ends its sessions)
 //   npm run principal:setup -- --reset-school-code   recovery: a new school code
 //
+// Codes from .env (git-ignored, never committed): when PRINCIPAL_SCHOOL_CODE,
+// PRINCIPAL_LOGIN_CODE and PRINCIPAL_SECRET_CODE are set, they are used instead
+// of generated ones (first set-up, or with the reset flags above).
+//
 // Codes are hashed inside the database (nexora_admin.hash_code), the same way
 // the Principal Hub checks them. They are never stored readable: write them
 // down when they are printed; afterwards they can only be replaced.
@@ -23,8 +27,8 @@ export async function setupPrincipal(query, args = {}) {
   const printed = [];
   const school = await one("select value ->> 'hash' as hash from nexora_admin.settings where key = 'school_code'");
   const schoolUsable = Boolean(school?.hash?.startsWith('sha256i$'));
-  if (!schoolUsable || args['reset-school-code'] || args['school-code']) {
-    if (schoolUsable && args['school-code'] && !args['reset-school-code']) {
+  if (!schoolUsable || args['reset-school-code'] || (args['school-code'] && !args.fromEnv)) {
+    if (schoolUsable && args['school-code'] && !args['reset-school-code'] && !args.fromEnv) {
       throw new Error('A school code is already set. Add --reset-school-code to replace it.');
     }
     const code = typeof args['school-code'] === 'string'
@@ -39,7 +43,13 @@ export async function setupPrincipal(query, args = {}) {
   const principal = await one(`select id, display_name, login_lookup is not null and secret_code_hash like 'sha256i$%' as usable
                                from nexora_admin.accounts where is_primary`);
   if (!principal || !principal.usable || args['reset-principal']) {
-    const { login, secret } = await one("select nexora_admin.generate_code('PRN', 2, 4) as login, nexora_admin.generate_code('', 4, 4) as secret");
+    const generated = await one("select nexora_admin.generate_code('PRN', 2, 4) as login, nexora_admin.generate_code('', 4, 4) as secret");
+    const chosen = key => (typeof args[key] === 'string' ? args[key].trim().toUpperCase() : '');
+    const login = chosen('login-code') || generated.login;
+    const secret = chosen('secret-code') || generated.secret;
+    for (const [label, code] of [['login', login], ['secret', secret]]) {
+      if (!/^[A-Z0-9-]{8,60}$/.test(code)) throw new Error(`The principal ${label} code must be 8 to 60 letters, digits or hyphens.`);
+    }
     const name = typeof args.name === 'string' && args.name.trim().length >= 2 ? args.name.trim().slice(0, 80) : (principal?.display_name || 'Principal');
     if (principal) {
       await query(`update nexora_admin.accounts set display_name = $2, login_code_hash = nexora_admin.hash_code($3), login_lookup = nexora_admin.lookup_hash($3),
@@ -62,6 +72,10 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     const [key, ...value] = arg.replace(/^--/, '').split('=');
     return [key, value.length ? value.join('=') : true];
   }));
+  const fromEnv = { 'school-code': process.env.PRINCIPAL_SCHOOL_CODE, 'login-code': process.env.PRINCIPAL_LOGIN_CODE, 'secret-code': process.env.PRINCIPAL_SECRET_CODE };
+  for (const [key, value] of Object.entries(fromEnv)) {
+    if (value && value.trim() && args[key] === undefined) { args[key] = value; args.fromEnv = true; }
+  }
   if (!process.env.DATABASE_URL) {
     console.error('DATABASE_URL is not set. Put it in .env or the environment.');
     process.exit(1);
