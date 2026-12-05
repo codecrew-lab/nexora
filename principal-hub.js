@@ -1378,22 +1378,51 @@
     $('#loginLabel').textContent = staff ? 'Login code' : LEGACY ? 'Admin login code' : 'Principal login code';
     $('#secretLabel').textContent = staff ? 'Access code' : LEGACY ? 'Admin secret code' : 'Principal secret code';
     $('#signinIntro').textContent = staff ? 'Enter your login code and access code.'
-      : 'Enter all three codes. For your security, the hub does not say which one is wrong.';
+      : 'Enter your three codes, one step at a time. For your security, the hub does not say which one is wrong.';
     const note = $('#signinModeNote');
     note.hidden = !LEGACY;
     note.innerHTML = !LEGACY ? '' : staff
       ? '<button type="button" class="link" id="kindSwitch">Use Admin Hub codes instead</button>'
       : 'Admin Hub codes from the earlier Admin Hub. <button type="button" class="link" id="kindSwitch">Use the login and access codes instead</button>';
     $('#kindSwitch')?.addEventListener('click', () => { setSigninKind(staff ? 'admin' : 'staff'); $('#signinError').textContent = ''; });
-    (staff ? $('#loginCode') : $('#schoolCode')).focus();
+    showStep(0);
   }
+
+  // Step-by-step sign-in: one code per screen (school → login → secret, or
+  // login → access for teacher codes). Nothing is sent until the last step, and
+  // the server checks every code together, so it never reveals which was wrong.
+  let signinStep = 0;
+  const signinSteps = () => (LEGACY && signinKind === 'staff' ? ['#loginField', '#secretField'] : ['#schoolField', '#loginField', '#secretField']);
+  const stepNames = () => (LEGACY && signinKind === 'staff' ? ['login code', 'access code'] : ['school code', 'login code', 'secret code']);
+  function showStep(index) {
+    const steps = signinSteps();
+    signinStep = Math.max(0, Math.min(index, steps.length - 1));
+    ['#schoolField', '#loginField', '#secretField'].forEach(s => { $(s).hidden = steps[signinStep] !== s; });
+    $('#stepText').textContent = `Step ${signinStep + 1} of ${steps.length}`;
+    $('#stepDots').innerHTML = steps.map((_, i) => `<i class="${i <= signinStep ? 'on' : ''}"></i>`).join('');
+    $('#stepBack').hidden = signinStep === 0;
+    stepLabel();
+    $(`${steps[signinStep]} input`).focus();
+  }
+  // "Sign in securely" on the last step, or once every code is filled in.
+  const allFilled = () => signinSteps().every(s => $(`${s} input`).value.trim());
+  const stepLabel = () => { $('#signinButton').textContent = signinStep === signinSteps().length - 1 || allFilled() ? 'Sign in securely' : 'Next →'; };
+  ['#schoolCode', '#loginCode', '#secretCode'].forEach(s => $(s).addEventListener('input', stepLabel));
+  $('#stepBack').addEventListener('click', () => { $('#signinError').textContent = ''; showStep(signinStep - 1); });
 
   $('#showCodes').addEventListener('change', e => ['#schoolCode', '#loginCode', '#secretCode'].forEach(s => { $(s).type = e.target.checked ? 'text' : 'password'; }));
   $('#signinForm').addEventListener('submit', async event => {
     event.preventDefault();
     const staffKind = LEGACY && signinKind === 'staff';
     const codes = { school_code: $('#schoolCode').value.trim(), login_code: $('#loginCode').value.trim(), secret_code: $('#secretCode').value.trim() };
-    if ((!staffKind && !codes.school_code) || !codes.login_code || !codes.secret_code) { $('#signinError').textContent = staffKind ? 'Enter both codes.' : 'Enter all three codes.'; return; }
+    const steps = signinSteps();
+    const empty = steps.findIndex(s => !$(`${s} input`).value.trim());
+    if (empty !== -1) {
+      // This step is empty: ask for it. Otherwise go on to the first empty step.
+      $('#signinError').textContent = empty === signinStep ? `Enter the ${stepNames()[empty]}.` : '';
+      showStep(empty);
+      return;
+    }
     STAFF = staffKind;
     const button = $('#signinButton');
     button.disabled = true;
@@ -1410,11 +1439,10 @@
     } catch (error) {
       $('#signinError').textContent = error.message;
       $('#secretCode').value = '';
-      $('#secretCode').focus();
     } finally {
       button.disabled = false;
       button.removeAttribute('aria-busy');
-      button.textContent = 'Sign in securely';
+      if (!$('#signin').hidden) showStep(signinSteps().length - 1); // back on the secret code step; Back reaches the others
     }
   });
 
