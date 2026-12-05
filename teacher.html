@@ -86,11 +86,29 @@
     #teacherTimetableForm { display: grid; grid-template-columns: 1.1fr .9fr 1.6fr 1fr .9fr .9fr 1.4fr auto auto; gap: 8px; align-items: end; }
     .tt-week { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 12px; flex: 1 1 auto; min-height: 0; }
     .tt-day { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
-    .tt-day h3 { padding: 10px 12px 8px; border-bottom: 1px solid var(--line); }
+    .tt-day-head { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; padding: 10px 12px 8px; border-bottom: 1px solid var(--line); }
+    .tt-day.is-today { border-color: var(--accent); box-shadow: var(--shadow-sm), 0 0 0 1px var(--accent); }
+    .tt-day.is-today .tt-day-head h3 { color: var(--accent); }
+    .tt-count { font-size: 12px; color: var(--text-3); white-space: nowrap; }
     .tt-slots { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 0 12px; }
     .tt-slot { padding: 8px 0; border-bottom: 1px solid var(--line); }
+    .tt-slot.is-break .row-title { color: var(--text-2); font-weight: 450; }
+    .tt-slot { cursor: pointer; border-radius: 8px; transition: background-color .15s ease; }
+    .tt-slot:hover { margin: 0 -12px; padding: 8px 12px; background: color-mix(in srgb, var(--accent-soft) 55%, transparent); }
+    #ttTeacherMessage .btn { margin-left: 6px; vertical-align: middle; }
+    .tt-slot.is-editing { margin: 0 -12px; padding: 8px 12px; background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
     .tt-slot-time { font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; }
     .tt-slot .row-side { margin-top: 4px; gap: 4px; }
+    .tt-draft { margin-left: 6px; font-size: 10.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--warn); }
+    .tt-day-foot { display: flex; gap: 6px; flex-wrap: wrap; padding: 8px 12px 10px; border-top: 1px solid var(--line); }
+    .tt-toolbar { display: flex; justify-content: space-between; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+    .tt-toolbar-side { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .tt-toolbar-side .field { flex-direction: row; align-items: center; gap: 6px; }
+    .tt-copy-days { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 6px; }
+    .tt-copy-days label { display: flex; gap: 8px; align-items: center; padding: 9px 10px; border: 1px solid var(--line); border-radius: var(--radius); cursor: pointer; font-size: 13px; }
+    .tt-copy-days label:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+    .tt-copy-days small { margin-left: auto; color: var(--text-3); font-size: 11px; white-space: nowrap; }
+    .tt-copy-actions { display: flex; justify-content: flex-end; gap: 8px; }
 
     /* Editing published marks and exams */
     .row-actions { display: flex; gap: 6px; flex-wrap: wrap; }
@@ -487,20 +505,39 @@
           <form id="teacherTimetableForm">
             <label class="field"><span>Day</span><select id="ttTeacherDay" required><option>Monday</option><option>Tuesday</option><option>Wednesday</option><option>Thursday</option><option>Friday</option><option>Saturday</option><option>Sunday</option></select></label>
             <label class="field"><span>Type</span><select id="ttTeacherType"><option value="class">Class</option><option value="study">Study</option><option value="break">Break</option><option value="other">Other</option></select></label>
-            <label class="field"><span>Subject or activity</span><input id="ttTeacherTitle" maxlength="80" required></label>
-            <label class="field"><span>Room</span><input id="ttTeacherRoom" maxlength="50"></label>
+            <label class="field"><span>Subject or activity</span><input id="ttTeacherTitle" maxlength="80" required list="ttSubjectOptions" autocomplete="off" placeholder="e.g. Maths"></label>
+            <label class="field"><span>Room</span><input id="ttTeacherRoom" maxlength="50" list="ttRoomOptions" autocomplete="off"></label>
             <label class="field"><span>Start</span><input id="ttTeacherStart" type="time" value="09:00" required></label>
             <label class="field"><span>End</span><input id="ttTeacherEnd" type="time" value="09:45" required></label>
             <label class="field"><span>Note</span><input id="ttTeacherNote" maxlength="140"></label>
             <button class="btn btn-primary" type="submit" id="ttTeacherSave">Add period</button>
             <button class="btn" type="button" id="ttTeacherCancel" hidden>Cancel</button>
           </form>
-          <div style="display:flex;justify-content:space-between;gap:10px;align-items:center;margin-top:8px;">
+          <datalist id="ttSubjectOptions"></datalist>
+          <datalist id="ttRoomOptions"></datalist>
+          <div class="tt-toolbar">
             <p id="ttTeacherMessage" role="status" class="msg">Students and parents see this timetable read-only.</p>
-            <button type="button" class="btn btn-ghost btn-sm" id="refreshTeacherTimetable">Refresh</button>
+            <div class="tt-toolbar-side">
+              <label class="field" id="ttClassField" hidden><span>Class</span><select id="ttClassFilter"></select></label>
+              <button type="button" class="btn btn-ghost btn-sm" id="refreshTeacherTimetable">Refresh</button>
+            </div>
           </div>
         </div>
         <div id="teacherTimetableList" class="tt-week"><p class="empty" style="padding:var(--pad);background:var(--bg);">Loading timetable…</p></div>
+        <dialog id="ttCopyDialog" aria-labelledby="ttCopyTitle">
+          <form method="dialog" id="ttCopyForm">
+            <div class="dialog-head"><h2 id="ttCopyTitle">Copy day</h2></div>
+            <div class="dialog-body">
+              <p class="muted" id="ttCopyHelp"></p>
+              <div class="tt-copy-days" id="ttCopyDays"></div>
+              <p class="msg" id="ttCopyWarn" data-tone=""></p>
+              <div class="tt-copy-actions">
+                <button type="submit" class="btn" value="cancel" formnovalidate>Cancel</button>
+                <button type="submit" class="btn btn-primary" value="copy" id="ttCopyGo">Copy</button>
+              </div>
+            </div>
+          </form>
+        </dialog>
       </section>
 
       <!-- Notifications -->
@@ -2033,52 +2070,214 @@
   const form=document.getElementById('teacherTimetableForm');
   if(!form)return;
   const days=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
-  let editingId=null,rows=[];
+  const isWeekend=d=>d==='Saturday'||d==='Sunday';
+  let editingId=null,rows=[],classFilter='all',periodLength=45,copySource=null;
   const el=id=>document.getElementById(id);
   const make=(tag,className,text)=>{const node=document.createElement(tag);if(className)node.className=className;if(text!==undefined)node.textContent=text;return node};
-  function message(text,isError=false){el('ttTeacherMessage').textContent=text;el('ttTeacherMessage').dataset.tone=isError?'error':''}
-  function resetForm(){editingId=null;form.reset();el('ttTeacherStart').value='09:00';el('ttTeacherEnd').value='09:45';el('ttTeacherSave').textContent='Add period';el('ttTeacherCancel').hidden=true}
+  const button=(text,className,onClick)=>{const b=make('button',className,text);b.type='button';b.addEventListener('click',onClick);return b};
+  const toMin=v=>{const [h,m]=String(v||'').slice(0,5).split(':').map(Number);return h*60+m};
+  const fromMin=n=>{n=Math.max(0,Math.min(23*60+59,n));return String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0')};
+  const display=v=>{if(!v)return'';const [h,m]=String(v).slice(0,5).split(':').map(Number);return(h%12||12)+':'+String(m).padStart(2,'0')+(h>=12?' pm':' am')};
+  const todayName=()=>days[(NexoraTime.weekday()+6)%7];
+  // Periods from the Principal Hub may belong to one class ('' = whole school).
+  const classOf=r=>r.class_name||'';
+  const inView=r=>classFilter==='all'||classOf(r)===classFilter;
+  const dayRows=day=>rows.filter(r=>r.day_of_week===day&&inView(r)).sort((a,b)=>String(a.start_time).localeCompare(String(b.start_time)));
+  const plural=(n,one,many)=>n+' '+(n===1?one:many);
+  // A status line, optionally with one action (Undo).
+  function message(text,isError=false,action){const m=el('ttTeacherMessage');m.textContent=text;m.dataset.tone=isError?'error':'';if(action){m.append(' ',button(action.label,'btn btn-sm',action.run))}}
+  // Removing is instant; Undo puts the same periods back.
+  const SKIP=['id','created_at','updated_at'];
+  async function removeRows(list,doneText){
+    const session=await teacherSession();
+    if(!session){message('Teacher sign-in required.',true);return}
+    const removed=list.map(r=>{const copy={};Object.keys(r).forEach(k=>{if(!SKIP.includes(k))copy[k]=r[k]});copy.updated_by=session.user.id;return copy});
+    const {error}=await nexoraClient.from('pulse_timetable').delete().in('id',list.map(r=>r.id));
+    if(error){message('Could not remove: '+error.message,true);return}
+    if(list.some(r=>r.id===editingId))resetForm(list[0].day_of_week);
+    await load();
+    message(doneText,false,{label:'Undo',run:async()=>{const back=await nexoraClient.from('pulse_timetable').insert(removed);if(back.error){message('Could not undo: '+back.error.message,true);return}await load();message('Put back.')}});
+  }
+  function startEdit(row,slot){
+    editingId=row.id;el('ttTeacherDay').value=row.day_of_week;el('ttTeacherType').value=row.period_type;el('ttTeacherTitle').value=row.title;el('ttTeacherRoom').value=row.room||'';
+    el('ttTeacherStart').value=String(row.start_time).slice(0,5);el('ttTeacherEnd').value=String(row.end_time).slice(0,5);el('ttTeacherNote').value=row.note||'';
+    el('ttTeacherSave').textContent='Save changes';el('ttTeacherCancel').hidden=false;
+    document.querySelectorAll('.tt-slot.is-editing').forEach(x=>x.classList.remove('is-editing'));slot.classList.add('is-editing');
+    message('Editing '+row.title+' on '+row.day_of_week+'. Change it and press Save changes (Esc cancels).');focusForm();
+  }
+  const isTeacher=s=>Boolean(s&&(s.user?.email?.toLowerCase()==='teacher@auraway.app'||['teacher','school_admin'].includes(s.user?.app_metadata?.role)));
+  async function teacherSession(){const {data}=await nexoraClient.auth.getSession();const s=data?.session;return isTeacher(s)?s:null}
+
+  // The next period starts when the day's last period ends.
+  function prefill(day){
+    if(editingId)return;
+    const list=dayRows(day);
+    const start=list.length?toMin(list[list.length-1].end_time):9*60;
+    el('ttTeacherDay').value=day;
+    el('ttTeacherStart').value=fromMin(start);
+    el('ttTeacherEnd').value=fromMin(start+periodLength);
+  }
+  function resetForm(day){
+    const keepDay=day||el('ttTeacherDay').value||'Monday';
+    editingId=null;form.reset();
+    el('ttTeacherSave').textContent='Add period';el('ttTeacherCancel').hidden=true;
+    prefill(keepDay);
+    document.querySelectorAll('.tt-slot.is-editing').forEach(x=>x.classList.remove('is-editing'));
+  }
+  function focusForm(){form.scrollIntoView({behavior:'smooth',block:'nearest'});el('ttTeacherTitle').focus({preventScroll:true})}
+
+  function fillOptions(){
+    const fill=(id,values)=>{const list=el(id);list.replaceChildren();[...new Set(values.filter(Boolean))].sort((a,b)=>a.localeCompare(b)).forEach(v=>{const o=document.createElement('option');o.value=v;list.append(o)})};
+    fill('ttSubjectOptions',rows.filter(r=>r.period_type!=='break').map(r=>String(r.title||'').trim()).concat(['Break','Lunch']));
+    fill('ttRoomOptions',rows.map(r=>String(r.room||'').trim()));
+    const classes=[...new Set(rows.map(classOf).filter(Boolean))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+    el('ttClassField').hidden=!classes.length;
+    if(!classes.length){classFilter='all';return}
+    if(classFilter!=='all'&&classFilter!==''&&!classes.includes(classFilter))classFilter='all';
+    const select=el('ttClassFilter');select.replaceChildren();
+    [['all','All classes'],['','Whole school'],...classes.map(c=>[c,c])].forEach(([value,label])=>{const o=document.createElement('option');o.value=value;o.textContent=label;select.append(o)});
+    select.value=classFilter;
+  }
+
   function render(){
     const box=el('teacherTimetableList');box.replaceChildren();
-    const weekendUsed=rows.some(r=>r.day_of_week==='Saturday'||r.day_of_week==='Sunday');
+    const today=todayName();
+    const weekendUsed=rows.some(r=>isWeekend(r.day_of_week));
     days.forEach(day=>{
-      if(!weekendUsed&&(day==='Saturday'||day==='Sunday'))return;
-      const dayRows=rows.filter(r=>r.day_of_week===day);
-      const column=make('section','tt-day');
-      column.append(make('h3','',day));
-      const list=make('div','tt-slots');
-      if(!dayRows.length)list.append(make('p','empty','No periods'));
-      dayRows.forEach(row=>{
-        const slot=make('div','tt-slot');
-        slot.append(make('div','tt-slot-time',String(row.start_time).slice(0,5)+'–'+String(row.end_time).slice(0,5)),make('div','row-title',row.title));
-        const meta=[{study:'Study',other:'Other'}[row.period_type]||'',row.room,row.note].filter(Boolean).join(' · ');
+      if(!weekendUsed&&isWeekend(day))return;
+      const list=dayRows(day);
+      const column=make('section','tt-day'+(day===today?' is-today':''));
+      const head=make('div','tt-day-head');
+      head.append(make('h3','',day),make('span','tt-count',list.length?plural(list.filter(r=>r.period_type!=='break').length,'period','periods'):''));
+      const slots=make('div','tt-slots');
+      if(!list.length)slots.append(make('p','empty','No periods yet'));
+      list.forEach(row=>{
+        const slot=make('div','tt-slot'+(row.period_type==='break'?' is-break':'')+(row.id===editingId?' is-editing':''));
+        const title=make('div','row-title',row.title);
+        if(row.published===false)title.append(make('span','tt-draft','Draft'));
+        slot.append(make('div','tt-slot-time',display(row.start_time)+' – '+display(row.end_time)),title);
+        const meta=[{study:'Study',other:'Other'}[row.period_type]||'',classFilter==='all'?row.class_name:'',row.room,row.note].filter(Boolean).join(' · ');
         if(meta)slot.append(make('span','row-meta',meta));
         const actions=make('div','row-side');
-        const edit=make('button','btn btn-sm','Edit');edit.type='button';edit.addEventListener('click',()=>{editingId=row.id;el('ttTeacherDay').value=row.day_of_week;el('ttTeacherType').value=row.period_type;el('ttTeacherTitle').value=row.title;el('ttTeacherRoom').value=row.room||'';el('ttTeacherStart').value=String(row.start_time).slice(0,5);el('ttTeacherEnd').value=String(row.end_time).slice(0,5);el('ttTeacherNote').value=row.note||'';el('ttTeacherSave').textContent='Save changes';el('ttTeacherCancel').hidden=false;el('ttTeacherTitle').focus()});
-        const del=make('button','btn btn-sm btn-ghost','Remove');del.type='button';del.addEventListener('click',async()=>{if(!confirm('Remove this timetable period?'))return;const {error}=await nexoraClient.from('pulse_timetable').delete().eq('id',row.id);if(error){message('Could not remove this period. Check teacher access.',true);return}message('Period removed.');await load()});
-        actions.append(edit,del);slot.append(actions);list.append(slot);
+        actions.append(
+          button('Edit','btn btn-sm',()=>startEdit(row,slot)),
+          button('Remove','btn btn-sm btn-ghost',()=>removeRows([row],row.title+' removed ('+row.day_of_week+', '+display(row.start_time)+').')));
+        // Tapping the period itself opens it for editing too.
+        slot.title='Tap to edit';
+        slot.addEventListener('click',e=>{if(!e.target.closest('button'))startEdit(row,slot)});
+        slot.append(actions);slots.append(slot);
       });
-      column.append(list);box.append(column);
+      const foot=make('div','tt-day-foot');
+      foot.append(button('+ Add period','btn btn-sm',()=>{resetForm(day);message('Adding a period on '+day+'. Type the subject and press Add period.');focusForm()}));
+      if(list.length)foot.append(button('Copy day…','btn btn-sm btn-ghost',()=>openCopy(day)),
+        button('Clear day','btn btn-sm btn-ghost',()=>removeRows(list,day+' cleared ('+plural(list.length,'period','periods')+').')));
+      column.append(head,slots,foot);box.append(column);
     });
   }
-  async function load(){const {data,error}=await nexoraClient.from('pulse_timetable').select('*').order('day_of_week').order('start_time');if(error){message('Could not load timetable: '+error.message,true);return}rows=(data||[]).sort((a,b)=>String(a.start_time).localeCompare(String(b.start_time)));render()}
+
+  async function load(){
+    const {data,error}=await nexoraClient.from('pulse_timetable').select('*').order('day_of_week').order('start_time');
+    if(error){message('Could not load timetable: '+error.message,true);return}
+    rows=(data||[]).sort((a,b)=>String(a.start_time).localeCompare(String(b.start_time)));
+    fillOptions();render();
+    if(!editingId&&!el('ttTeacherTitle').value)prefill(el('ttTeacherDay').value);
+  }
+
   form.addEventListener('submit',async e=>{
     e.preventDefault();
-    const {data:sessionData}=await nexoraClient.auth.getSession();const session=sessionData?.session;
-    if(!session||!(session.user.email?.toLowerCase()==='teacher@auraway.app'||['teacher','school_admin'].includes(session.user.app_metadata?.role))){message('Teacher sign-in required. Students and parents cannot edit.',true);return}
-    const day=el('ttTeacherDay').value,start=el('ttTeacherStart').value,end=el('ttTeacherEnd').value;
+    const session=await teacherSession();
+    if(!session){message('Teacher sign-in required. Students and parents cannot edit.',true);return}
+    const day=el('ttTeacherDay').value,start=el('ttTeacherStart').value,end=el('ttTeacherEnd').value,type=el('ttTeacherType').value,title=el('ttTeacherTitle').value.trim();
     if(end<=start){message('End time must be later than start time.',true);return}
-    const startMin=Number(start.slice(0,2))*60+Number(start.slice(3)),endMin=Number(end.slice(0,2))*60+Number(end.slice(3));
-    const clash=rows.some(r=>r.day_of_week===day&&r.id!==editingId&&startMin<Number(String(r.end_time).slice(0,2))*60+Number(String(r.end_time).slice(3))&&endMin>Number(String(r.start_time).slice(0,2))*60+Number(String(r.start_time).slice(3)));
-    if(clash){message('This period overlaps another period on that day.',true);return}
-    const payload={day_of_week:day,period_type:el('ttTeacherType').value,title:el('ttTeacherTitle').value.trim(),room:el('ttTeacherRoom').value.trim(),start_time:start,end_time:end,note:el('ttTeacherNote').value.trim(),updated_by:session.user.id};
+    const editing=rows.find(r=>r.id===editingId);
+    // New periods go to the class on screen; an edited period keeps its class.
+    const targetClass=editing?classOf(editing):(classFilter==='all'?'':classFilter);
+    const clash=rows.find(r=>r.day_of_week===day&&r.id!==editingId&&classOf(r)===targetClass&&toMin(start)<toMin(r.end_time)&&toMin(end)>toMin(r.start_time));
+    if(clash){message('This overlaps '+clash.title+' ('+display(clash.start_time)+' – '+display(clash.end_time)+') on '+day+'.',true);return}
+    const payload={day_of_week:day,period_type:type,title,room:el('ttTeacherRoom').value.trim(),start_time:start,end_time:end,note:el('ttTeacherNote').value.trim(),updated_by:session.user.id};
+    if(!editing&&targetClass)payload.class_name=targetClass;
     const result=editingId?await nexoraClient.from('pulse_timetable').update(payload).eq('id',editingId):await nexoraClient.from('pulse_timetable').insert(payload);
     if(result.error){message('Save failed: '+result.error.message,true);return}
-    message(editingId?'Period updated.':'Period published.');resetForm();await load();
+    if(type!=='break')periodLength=toMin(end)-toMin(start);
+    const wasEditing=Boolean(editingId);
+    editingId=null;
+    await load();
+    resetForm(day);
+    message(wasEditing?'Period updated.':title+' added ('+day+', '+display(start)+'). The next period is ready: type its subject.');
+    if(!wasEditing)el('ttTeacherTitle').focus({preventScroll:true});
   });
-  el('ttTeacherCancel').addEventListener('click',resetForm);
+  // A break or a new day picks up where the day's timetable ends.
+  el('ttTeacherDay').addEventListener('change',()=>prefill(el('ttTeacherDay').value));
+  el('ttTeacherType').addEventListener('change',()=>{if(editingId)return;const t=el('ttTeacherType').value;const s=toMin(el('ttTeacherStart').value);el('ttTeacherEnd').value=fromMin(s+(t==='break'?15:periodLength));if(t==='break'&&!el('ttTeacherTitle').value)el('ttTeacherTitle').value='Break'});
+  el('ttTeacherCancel').addEventListener('click',()=>{resetForm();message('Students and parents see this timetable read-only.')});
+  form.addEventListener('keydown',e=>{if(e.key==='Escape'&&editingId){e.preventDefault();resetForm();message('Editing cancelled.')}});
   el('refreshTeacherTimetable').addEventListener('click',load);
-  async function init(){const {data,error}=await nexoraClient.auth.getSession();const s=data?.session;const ok=!error&&(s?.user?.email?.toLowerCase()==='teacher@auraway.app'||['teacher','school_admin'].includes(s?.user?.app_metadata?.role));form.querySelectorAll('input,select,button').forEach(x=>{x.disabled=!ok});if(!ok){message('Sign in with the authorised teacher account to manage the timetable.',true);return}el('ttTeacherCancel').hidden=!editingId;message('Students and parents see this timetable read-only.');await load()}
+  el('ttClassFilter').addEventListener('change',()=>{classFilter=el('ttClassFilter').value;render();resetForm()});
+
+  // Copy one day's periods to other days (replacing what those days had).
+  function openCopy(day){
+    copySource=day;
+    const source=dayRows(day);
+    el('ttCopyTitle').textContent='Copy '+day;
+    el('ttCopyHelp').textContent='Copy '+day+'’s '+plural(source.length,'period','periods')+(classFilter!=='all'?' ('+(classFilter||'whole school')+')':'')+' to:';
+    const box=el('ttCopyDays');box.replaceChildren();
+    const weekendUsed=rows.some(r=>isWeekend(r.day_of_week));
+    days.filter(d=>d!==day&&!(d==='Sunday'&&!weekendUsed)).forEach(d=>{
+      const n=dayRows(d).length;
+      const label=make('label');const box2=document.createElement('input');box2.type='checkbox';box2.value=d;
+      box2.checked=!isWeekend(d)&&n===0;
+      label.append(box2,make('span','',d));
+      if(n)label.append(make('small','',plural(n,'period','periods')));
+      box.append(label);
+    });
+    updateCopyWarning();
+    el('ttCopyDialog').showModal();
+  }
+  el('ttCopyDays').addEventListener('change',()=>updateCopyWarning());
+  function chosenDays(){return [...el('ttCopyDays').querySelectorAll('input:checked')].map(x=>x.value)}
+  function updateCopyWarning(){
+    const chosen=chosenDays();
+    const replaced=chosen.filter(d=>dayRows(d).length);
+    const warn=el('ttCopyWarn');
+    warn.textContent=!chosen.length?'Pick at least one day.':replaced.length?'The periods already on '+replaced.join(', ')+' will be replaced.':'';
+    warn.dataset.tone=replaced.length?'error':'';
+    el('ttCopyGo').disabled=!chosen.length;
+    el('ttCopyGo').textContent=chosen.length?'Copy to '+plural(chosen.length,'day','days'):'Copy';
+  }
+  el('ttCopyDialog').addEventListener('close',async()=>{
+    if(el('ttCopyDialog').returnValue!=='copy'||!copySource)return;
+    const targets=chosenDays();if(!targets.length)return;
+    const session=await teacherSession();
+    if(!session){message('Teacher sign-in required.',true);return}
+    const source=dayRows(copySource);
+    // Copy every column the period has, so class, subject and draft state come along.
+    const extra=['class_name','subject','teacher_id','published'];
+    const newRows=targets.flatMap(day=>source.map(r=>{
+      const row={day_of_week:day,period_type:r.period_type,title:r.title,room:r.room||'',start_time:String(r.start_time).slice(0,5),end_time:String(r.end_time).slice(0,5),note:r.note||'',updated_by:session.user.id};
+      extra.forEach(k=>{if(k in r)row[k]=r[k]});
+      return row;
+    }));
+    const oldIds=targets.flatMap(d=>dayRows(d).map(r=>r.id));
+    message('Copying…');
+    // Add the copies first so nothing is lost if the copy fails.
+    const added=await nexoraClient.from('pulse_timetable').insert(newRows);
+    if(added.error){message('Copy failed: '+added.error.message,true);return}
+    if(oldIds.length){
+      const removed=await nexoraClient.from('pulse_timetable').delete().in('id',oldIds);
+      if(removed.error){await load();message('Copied, but the old periods could not be removed: '+removed.error.message,true);return}
+    }
+    await load();
+    message(copySource+' copied to '+targets.join(', ')+'.');
+  });
+
+  async function init(){
+    const {data,error}=await nexoraClient.auth.getSession();const ok=!error&&isTeacher(data?.session);
+    form.querySelectorAll('input,select,button').forEach(x=>{x.disabled=!ok});
+    if(!ok){message('Sign in with the authorised teacher account to manage the timetable.',true);return}
+    el('ttTeacherCancel').hidden=!editingId;
+    message('Add a period and the next one starts when it ends. Use Copy day to fill the rest of the week.');
+    await load();
+  }
   // showTeacherPortal calls this again after signing in from the form.
   window.NexoraTeacherTimetable={init};
   document.addEventListener('DOMContentLoaded',init,{once:true});

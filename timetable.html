@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8">
@@ -28,7 +28,38 @@
     .tt-slot-meta { font-size: 12px; color: var(--text-3); overflow-wrap: anywhere; }
     .tt-slot.is-break .tt-slot-title { color: var(--text-2); font-weight: 450; }
     .tt-empty { padding: 10px 0; font-size: 12.5px; color: var(--text-3); }
+    /* Past periods fade, the current one is marked. */
+    .tt-slot.is-past { opacity: .55; }
+    .tt-slot.is-now { position: relative; margin: 0 -12px; padding: 9px 12px; background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); border-bottom-color: transparent; }
+    .tt-now-tag { margin-left: 6px; font-size: 10.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--accent); }
+
+    /* Now and next */
+    .tt-live { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 12px; margin-bottom: 12px; }
+    .tt-live-card { padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--bg); box-shadow: var(--shadow-sm); min-width: 0; }
+    .tt-live-card.is-now { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); background: linear-gradient(135deg, var(--accent-soft), var(--bg) 70%); }
+    .tt-live-label { font-size: 11.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--text-3); }
+    .tt-live-card.is-now .tt-live-label { color: var(--accent); }
+    .tt-live-title { margin-top: 4px; font-size: 20px; font-weight: 700; letter-spacing: -.02em; overflow-wrap: anywhere; }
+    .tt-live-meta { margin-top: 2px; font-size: 13px; color: var(--text-2); overflow-wrap: anywhere; }
+    .tt-live-bar { margin-top: 10px; height: 6px; border-radius: 999px; background: var(--bg-hover); overflow: hidden; }
+    .tt-live-bar span { display: block; height: 100%; width: 0; border-radius: inherit; background: var(--accent); transition: width .4s ease; }
+
+    /* One day at a time */
+    .tt-days { display: flex; gap: 6px; margin-bottom: 12px; overflow-x: auto; scrollbar-width: none; }
+    .tt-days::-webkit-scrollbar { display: none; }
+    .tt-days button { flex: 0 0 auto; min-width: 52px; height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); color: var(--text-2); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+    .tt-days button.is-today { color: var(--accent); }
+    .tt-days button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+    .tt-days button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    body[data-mode="day"] .tt-week { grid-auto-flow: row; grid-auto-columns: auto; max-width: 720px; }
+    body[data-mode="day"] .tt-slots { overflow: visible; }
+    body[data-mode="day"] .tt-slot { display: grid; grid-template-columns: 96px minmax(0, 1fr); column-gap: 12px; padding: 12px 0; }
+    body[data-mode="day"] .tt-slot.is-now { padding: 12px; }
+    body[data-mode="day"] .tt-slot-time { grid-row: span 2; padding-top: 2px; font-size: 13px; }
+    body[data-mode="day"] .tt-slot-title { font-size: 15px; }
+    body[data-mode="week"] .tt-days { display: none; }
     @media (max-width: 1023px) { .tt-week { grid-auto-flow: row; grid-auto-columns: auto; } .tt-slots { overflow: visible; } }
+    @media (max-width: 640px) { .tt-live { grid-template-columns: minmax(0, 1fr); } body[data-mode="day"] .tt-slot { grid-template-columns: 78px minmax(0, 1fr); } }
   </style>
 </head>
 <body class="app">
@@ -65,91 +96,196 @@
       <header class="topbar header-bar">
         <div class="topbar-title"><h1 id="weekHeading">Timetable</h1><span class="sub" id="weekSummary">Loading your week…</span></div>
         <div class="topbar-actions">
-          <div class="segmented tt-filter" role="group" aria-label="Show days">
-            <button type="button" data-filter="all" aria-pressed="true">Week</button>
-            <button type="button" data-filter="weekdays" aria-pressed="false">Weekdays</button>
-            <button type="button" data-filter="today" aria-pressed="false" id="todayButton">Today</button>
+          <div class="segmented tt-filter" role="group" aria-label="Show">
+            <button type="button" data-mode="day" aria-pressed="true">Day</button>
+            <button type="button" data-mode="week" aria-pressed="false">Week</button>
           </div>
         </div>
       </header>
+      <div class="tt-live" id="ttLive" aria-live="polite" hidden></div>
+      <div class="tt-days" id="ttDays" role="group" aria-label="Choose a day"></div>
       <div id="weekGrid" class="tt-week" aria-labelledby="weekHeading"></div>
     </main>
   </div>
   <script>
     const days = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
-    const today = days[(NexoraTime.weekday() + 6) % 7];
+    const shortDay = d => d.slice(0, 3);
+    const isWeekend = d => d === 'Saturday' || d === 'Sunday';
     const root = document.getElementById('weekGrid');
+    const live = document.getElementById('ttLive');
+    const chips = document.getElementById('ttDays');
+    const MODE_KEY = 'nexora_tt_mode';
     let rows = [];
+    let shownToday = null;
+    let selectedDay = null;
+    let mode = null;
+    try { mode = localStorage.getItem(MODE_KEY); } catch (e) {}
+    if (mode !== 'day' && mode !== 'week') mode = window.innerWidth < 1024 ? 'day' : 'week';
+
+    // Everything below uses India time (NexoraTime), never the device clock's zone.
+    const todayName = () => days[(NexoraTime.weekday() + 6) % 7];
+    const nowMinutes = () => { const p = NexoraTime.parts(); return p.hour * 60 + p.minute; };
+    const toMinutes = value => { const [h, m] = String(value || '').slice(0, 5).split(':').map(Number); return h * 60 + m; };
     function displayTime(value) {
       if (!value) return '';
       const [h, m] = String(value).slice(0, 5).split(':').map(Number);
       return (h % 12 || 12) + ':' + String(m).padStart(2, '0') + (h >= 12 ? ' pm' : ' am');
     }
+    function duration(minutes) {
+      if (minutes < 60) return minutes + ' min';
+      const h = Math.floor(minutes / 60), m = minutes % 60;
+      return h + ' h' + (m ? ' ' + m + ' min' : '');
+    }
+    const slotsFor = day => rows.filter(s => s.day_of_week === day).sort((a, b) => String(a.start_time).localeCompare(String(b.start_time)));
+    const weekendUsed = () => rows.some(s => isWeekend(s.day_of_week));
+    // The weekend shows only when something is on it (or it is today).
+    const visibleDays = () => days.filter(d => !isWeekend(d) || weekendUsed() || d === todayName());
+
+    function el(tag, className, text) {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      if (text !== undefined) node.textContent = text;
+      return node;
+    }
+
     function render() {
+      shownToday = todayName();
+      if (!selectedDay || !visibleDays().includes(selectedDay)) selectedDay = shownToday;
       root.replaceChildren();
       document.getElementById('weekSummary').textContent = rows.length
-        ? rows.length + (rows.length === 1 ? ' period' : ' periods') + ' published by your teacher · read only'
+        ? rows.length + (rows.length === 1 ? ' period' : ' periods') + ' a week · set by your teachers'
         : 'Your teacher has not published a timetable yet';
-      // Hide the weekend when nothing is scheduled on it.
-      const weekendUsed = rows.some(s => s.day_of_week === 'Saturday' || s.day_of_week === 'Sunday');
       days.forEach(day => {
-        const column = document.createElement('section');
-        column.className = 'tt-day' + (day === today ? ' is-today' : '');
+        const column = el('section', 'tt-day' + (day === shownToday ? ' is-today' : ''));
         column.dataset.day = day;
-        column.dataset.weekend = String(day === 'Saturday' || day === 'Sunday');
-        if (!weekendUsed && column.dataset.weekend === 'true' && day !== today) column.dataset.optional = 'true';
-        const head = document.createElement('div');
-        head.className = 'tt-day-head';
-        const h = document.createElement('h3');
-        h.textContent = day;
-        head.append(h);
-        if (day === today) {
-          const tag = document.createElement('span');
-          tag.className = 'tt-today-tag';
-          tag.textContent = 'Today';
-          head.append(tag);
-        }
-        const list = document.createElement('div');
-        list.className = 'tt-slots';
-        const slots = rows.filter(s => s.day_of_week === day).sort((a, b) => String(a.start_time).localeCompare(String(b.start_time)));
-        if (!slots.length) {
-          const empty = document.createElement('p');
-          empty.className = 'tt-empty';
-          empty.textContent = 'Nothing scheduled';
-          list.append(empty);
-        }
+        const head = el('div', 'tt-day-head');
+        head.append(el('h3', '', day));
+        if (day === shownToday) head.append(el('span', 'tt-today-tag', 'Today'));
+        const list = el('div', 'tt-slots');
+        const slots = slotsFor(day);
+        if (!slots.length) list.append(el('p', 'tt-empty', isWeekend(day) ? 'No school' : 'Nothing scheduled'));
         slots.forEach(slot => {
-          const item = document.createElement('div');
-          item.className = 'tt-slot' + (slot.period_type === 'break' ? ' is-break' : '');
-          const time = document.createElement('div');
-          time.className = 'tt-slot-time';
-          time.textContent = displayTime(slot.start_time) + ' – ' + displayTime(slot.end_time);
-          const title = document.createElement('div');
-          title.className = 'tt-slot-title';
-          title.textContent = slot.title;
-          const meta = document.createElement('div');
-          meta.className = 'tt-slot-meta';
+          const item = el('div', 'tt-slot' + (slot.period_type === 'break' ? ' is-break' : ''));
+          item.dataset.start = toMinutes(slot.start_time);
+          item.dataset.end = toMinutes(slot.end_time);
+          const title = el('div', 'tt-slot-title', slot.title);
           const typeLabel = { study: 'Study', other: 'Other' }[slot.period_type] || '';
-          meta.textContent = [typeLabel, slot.room, slot.note].filter(Boolean).join(' · ');
-          item.append(time, title);
-          if (meta.textContent) item.append(meta);
+          const meta = [typeLabel, slot.room, slot.note].filter(Boolean).join(' · ');
+          item.append(el('div', 'tt-slot-time', displayTime(slot.start_time) + ' – ' + displayTime(slot.end_time)), title);
+          if (meta) item.append(el('div', 'tt-slot-meta', meta));
           list.append(item);
         });
         column.append(head, list);
         root.append(column);
       });
-      applyFilter(document.querySelector('.tt-filter button[aria-pressed="true"]')?.dataset.filter || 'all');
+      renderChips();
+      applyView();
+      tick();
     }
-    function applyFilter(filter) {
-      document.querySelectorAll('.tt-day').forEach(column => {
-        const d = column.dataset.day;
-        column.hidden = filter === 'today' ? d !== today
-          : filter === 'weekdays' ? column.dataset.weekend === 'true'
-          : column.dataset.optional === 'true';
+
+    function renderChips() {
+      chips.replaceChildren();
+      visibleDays().forEach(day => {
+        const b = el('button', day === shownToday ? 'is-today' : '', day === shownToday ? 'Today' : shortDay(day));
+        b.type = 'button';
+        b.dataset.day = day;
+        b.setAttribute('aria-label', day + (day === shownToday ? ' (today)' : ''));
+        b.addEventListener('click', () => { selectedDay = day; applyView(); });
+        chips.append(b);
       });
-      document.querySelectorAll('.tt-filter button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.filter === filter)));
     }
-    document.querySelectorAll('.tt-filter button').forEach(b => b.addEventListener('click', () => applyFilter(b.dataset.filter)));
+
+    function applyView() {
+      document.body.dataset.mode = mode;
+      const shown = visibleDays();
+      root.querySelectorAll('.tt-day').forEach(column => {
+        const d = column.dataset.day;
+        column.hidden = mode === 'day' ? d !== selectedDay : !shown.includes(d);
+      });
+      chips.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.day === selectedDay)));
+      document.querySelectorAll('.tt-filter button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === mode)));
+    }
+
+    // Marks the current period and refreshes the "now / next" cards.
+    function tick() {
+      if (todayName() !== shownToday) { render(); return; }
+      const now = nowMinutes();
+      root.querySelectorAll('.tt-slot').forEach(item => {
+        const isToday = item.closest('.tt-day')?.dataset.day === shownToday;
+        const start = Number(item.dataset.start), end = Number(item.dataset.end);
+        const current = isToday && start <= now && now < end;
+        item.classList.toggle('is-past', isToday && end <= now);
+        item.classList.toggle('is-now', current);
+        const tag = item.querySelector('.tt-now-tag');
+        if (current && !tag) item.querySelector('.tt-slot-title').append(el('span', 'tt-now-tag', 'Now'));
+        if (!current && tag) tag.remove();
+      });
+      renderLive(now);
+    }
+
+    function card(label, title, meta, options = {}) {
+      const box = el('div', 'tt-live-card' + (options.now ? ' is-now' : ''));
+      box.append(el('div', 'tt-live-label', label), el('div', 'tt-live-title', title));
+      if (meta) box.append(el('div', 'tt-live-meta', meta));
+      if (options.progress !== undefined) {
+        const bar = el('div', 'tt-live-bar');
+        const fill = el('span');
+        fill.style.width = Math.max(0, Math.min(100, options.progress)) + '%';
+        bar.append(fill);
+        bar.setAttribute('role', 'progressbar');
+        bar.setAttribute('aria-label', 'Period progress');
+        bar.setAttribute('aria-valuenow', String(Math.round(options.progress)));
+        bar.setAttribute('aria-valuemin', '0');
+        bar.setAttribute('aria-valuemax', '100');
+        box.append(bar);
+      }
+      return box;
+    }
+    const placeOf = slot => (slot.room ? slot.room + ' · ' : '');
+
+    function renderLive(now) {
+      live.hidden = !rows.length;
+      if (!rows.length) return;
+      const today = slotsFor(shownToday);
+      const current = today.filter(s => toMinutes(s.start_time) <= now && now < toMinutes(s.end_time)).pop();
+      const upcoming = today.filter(s => toMinutes(s.start_time) > now);
+      const cards = [];
+      if (current) {
+        const start = toMinutes(current.start_time), end = toMinutes(current.end_time);
+        cards.push(card('Now', current.title, placeOf(current) + duration(end - now) + ' left · ends ' + displayTime(current.end_time),
+          { now: true, progress: (now - start) / (end - start) * 100 }));
+        const next = upcoming[0];
+        cards.push(next
+          ? card('Next', next.title, placeOf(next) + displayTime(next.start_time) + ' · in ' + duration(toMinutes(next.start_time) - now))
+          : card('Next', 'Last period today', 'School is over after this one'));
+      } else if (upcoming.length) {
+        const next = upcoming[0];
+        const first = today.length && next === today[0];
+        cards.push(card(first ? 'School starts' : 'Next', next.title, placeOf(next) + displayTime(next.start_time) + ' · in ' + duration(toMinutes(next.start_time) - now), { now: true }));
+        if (upcoming[1]) cards.push(card('After that', upcoming[1].title, placeOf(upcoming[1]) + displayTime(upcoming[1].start_time)));
+      } else {
+        cards.push(card('Today', today.length ? 'Classes are over for today' : 'No classes today', today.length ? 'Well done. See you tomorrow.' : ''));
+        // The next school day with periods.
+        const i = days.indexOf(shownToday);
+        for (let k = 1; k <= 7; k++) {
+          const day = days[(i + k) % 7];
+          const first = slotsFor(day)[0];
+          if (first) {
+            cards.push(card(k === 1 ? 'Tomorrow' : day, first.title, 'First period · ' + displayTime(first.start_time)));
+            break;
+          }
+        }
+      }
+      live.replaceChildren(...cards);
+    }
+
+    document.querySelectorAll('.tt-filter button').forEach(b => b.addEventListener('click', () => {
+      mode = b.dataset.mode;
+      try { localStorage.setItem(MODE_KEY, mode); } catch (e) {}
+      applyView();
+    }));
+    applyView();
+
     async function loadSharedTimetable() {
       const { data, error } = await nexoraClient.from('pulse_timetable').select('id,day_of_week,period_type,title,start_time,end_time,room,note').order('start_time');
       if (error) {
@@ -160,6 +296,8 @@
       rows = data || [];
       render();
     }
+    setInterval(() => { if (rows.length && !document.hidden) tick(); }, 30000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && rows.length) tick(); });
     window.addEventListener('NEXORAStudentReady', loadSharedTimetable, { once: true });
   </script>
   <script src="motion.js" defer></script>
