@@ -11,7 +11,7 @@
    device. NexoraTour.start() runs it again (Settings: "Show the tour again"). */
 (() => {
   const page = (location.pathname.split('/').pop() || 'index.html').toLowerCase();
-  const role = page === 'teacher.html' ? 'teacher' : page === 'parent.html' ? 'parent' : page === 'principal.html' ? 'principal' : page === 'index.html' || page === '' ? 'student' : '';
+  const role = page === 'teacher.html' ? 'teacher' : page === 'parent.html' ? 'parent' : page === 'index.html' || page === '' ? 'student' : '';
   if (!role) return;
   const KEY = 'nexora_tour:' + role;
   const reduced = () => document.documentElement.classList.contains('nx-reduce-motion') || !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -67,16 +67,6 @@
       add(one('#parentSwitchStudent'), 'Switch child', 'See another child’s report with their student code.');
       add(one('#themeToggle'), 'Light or dark', 'Choose Pearl Light or Obsidian Dark.');
       add(one('#parentSignOut'), 'Sign out', 'Forget this child’s code on this device.');
-      return steps;
-    }
-    if (role === 'principal') {
-      add(one('.hero'), 'Today at a glance', 'Who is in school, who is late and what needs you now.');
-      add(one('.metrics'), 'Live numbers', 'Tap any number to open the section behind it.');
-      add(one('#searchBtn'), 'Search everything', 'Find a student or teacher, or jump anywhere. Ctrl K works too.');
-      document.querySelectorAll('#nav a[data-view]').forEach(a => add(a, label(a), ABOUT['#' + a.dataset.view] || 'Open ' + label(a) + '.'));
-      add(one('#nav a[data-library]'), 'Digital library', 'VELLORA, the digital library: books and stories to read, right here in NEXORA.');
-      add(one('.sb-actions [data-theme-toggle]'), 'Light or dark', 'Choose Pearl Light or Obsidian Dark.');
-      add(one('#signOut'), 'Sign out', 'Ends your session on this device.');
       return steps;
     }
     // Student and teacher: the Today card first, then every sidebar section.

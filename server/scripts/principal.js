@@ -99,7 +99,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     } else {
       console.log('\nNEXORA Principal Hub codes. Write them down now: they are not stored and cannot be shown again.\n');
       for (const [label, value] of printed) console.log(`  ${label.padEnd(34)} ${value}`);
-      console.log('\nSign in at principal.html on the NEXORA website. Never put these codes in source files, chats or e-mail.\n');
+      console.log('\nNever put these codes in source files, chats or e-mail.\n');
     }
   } catch (error) {
     await client.query('rollback').catch(() => {});

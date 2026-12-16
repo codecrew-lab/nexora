@@ -1,5 +1,5 @@
 /* NEXORA welcome: a short, personal entrance each time a portal is opened.
-   Shared by the student, teacher and parent portals and the Principal Hub.
+   Shared by the student, teacher and parent portals.
 
    Each portal calls it when its dashboard appears for a signed-in person,
    with the real name from that sign-in:
@@ -38,7 +38,6 @@
     student: { portal: 'Student Portal', message: () => 'Your learning journey continues.' },
     teacher: { portal: 'Teacher Portal', message: () => 'Your classroom is ready. Let’s make today meaningful.' },
     parent: { portal: 'Parent Portal', message: child => child ? `Stay connected with ${child}’s learning journey.` : 'Stay connected with your child’s learning journey.' },
-    principal: { portal: 'Principal Hub', message: () => 'Your school command centre is ready.' },
   };
   const root = document.documentElement;
   const reduced = () => document.documentElement.classList.contains('nx-reduce-motion') || !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -124,14 +123,13 @@ html[data-theme="light"] { --nxw-bg: #f6f3ed; --nxw-text: #1c1913; --nxw-muted: 
   // app being launched) while already signed in; moving between sections in
   // the same visit does not replay it. A visit is this tab's session.
   const page = (location.pathname.split('/').pop() || 'index.html').toLowerCase();
-  const pageRole = page === 'teacher.html' ? 'teacher' : page === 'parent.html' ? 'parent' : page === 'principal.html' ? 'principal' : page === 'portals.html' ? '' : 'student';
+  const pageRole = page === 'teacher.html' ? 'teacher' : page === 'parent.html' ? 'parent' : page === 'portals.html' ? '' : 'student';
   const shownKey = role => 'nexora-welcome-shown:' + role;
   const shownThisVisit = role => { try { return sessionStorage.getItem(shownKey(role)) === '1'; } catch (_) { return true; } };
   // Only a hint that a saved sign-in exists (nothing secret is read): the
   // portal itself still checks it with the server before anything is shown.
   const savedSignIn = () => {
     try {
-      if (pageRole === 'principal') return !!sessionStorage.getItem('nexora-principal-token');
       if (pageRole === 'parent') return !!localStorage.getItem('NEXORA_parent_remembered_student_v1');
       return !!localStorage.getItem('nexora-' + pageRole + '-session');
     } catch (_) { return false; }

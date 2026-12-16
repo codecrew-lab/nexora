@@ -69,13 +69,13 @@
   <script>
     (function () {
       // Back to the portal the reader came from (only NEXORA's own pages).
-      var allowed = ['index.html', 'classroom.html', 'timetable.html', 'planner.html', 'exam.html', 'attendance.html', 'marks.html', 'analytics.html', 'settings.html', 'teacher.html', 'parent.html', 'principal.html', 'portals.html'];
+      var allowed = ['index.html', 'classroom.html', 'timetable.html', 'planner.html', 'exam.html', 'attendance.html', 'marks.html', 'analytics.html', 'settings.html', 'teacher.html', 'parent.html', 'portals.html'];
       var from = new URLSearchParams(location.search).get('from') || '';
       var page = from.split('#')[0];
       var back = document.getElementById('libBack');
       if (allowed.indexOf(page) !== -1) back.href = from;
       back.querySelector('span').textContent = page === 'teacher.html' ? 'Teacher portal' : page === 'parent.html' ? 'Parent portal'
-        : page === 'principal.html' ? 'Principal Hub' : page === 'portals.html' || !page ? 'All portals' : 'Student portal';
+        : page === 'portals.html' || !page ? 'All portals' : 'Student portal';
 
       var stage = document.getElementById('libStage');
       var frame = document.getElementById('libFrame');

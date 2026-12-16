@@ -1,5 +1,5 @@
 /* NEXORA motion: the moments that make the portals feel alive.
-   Loaded (deferred) by every portal page and the Principal Hub.
+   Loaded (deferred) by every portal page.
 
    - Theme switch: the new theme spreads in a circle from the button that was
      pressed (View Transitions API; a plain cross-fade elsewhere).

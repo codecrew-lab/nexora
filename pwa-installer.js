@@ -61,8 +61,7 @@
     return choiceResult.outcome === 'accepted';
   }
 
-  // Pages with their own install buttons ([data-pwa-install], e.g. the
-  // Principal Hub app) use those instead of the floating button.
+  // Pages with their own install buttons ([data-pwa-install]) use those instead of the floating button.
   function ownInstallButtons() {
     const own = document.querySelectorAll('[data-pwa-install]');
     own.forEach(button => {

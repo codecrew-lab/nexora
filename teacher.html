@@ -2079,7 +2079,7 @@
   const fromMin=n=>{n=Math.max(0,Math.min(23*60+59,n));return String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0')};
   const display=v=>{if(!v)return'';const [h,m]=String(v).slice(0,5).split(':').map(Number);return(h%12||12)+':'+String(m).padStart(2,'0')+(h>=12?' pm':' am')};
   const todayName=()=>days[(NexoraTime.weekday()+6)%7];
-  // Periods from the Principal Hub may belong to one class ('' = whole school).
+  // Periods set by the school may belong to one class ('' = whole school).
   const classOf=r=>r.class_name||'';
   const inView=r=>classFilter==='all'||classOf(r)===classFilter;
   const dayRows=day=>rows.filter(r=>r.day_of_week===day&&inView(r)).sort((a,b)=>String(a.start_time).localeCompare(String(b.start_time)));

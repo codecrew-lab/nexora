@@ -10,8 +10,8 @@
   ];
 
   const currentFile = (location.pathname.split('/').pop() || 'index.html').toLowerCase();
-  // The chooser page already lists the portals; the Principal Hub has its own menu.
-  if (currentFile === 'portals.html' || currentFile === 'principal.html') return;
+  // The chooser page already lists the portals.
+  if (currentFile === 'portals.html') return;
   const current = currentFile.startsWith('teacher') ? 'teacher'
     : currentFile.startsWith('parent') ? 'parent' : 'student';
 

@@ -51,7 +51,7 @@ jobs:
       - name: RFID endpoint end-to-end test
         working-directory: tests
         run: npm run test:e2e
-      - name: Principal Hub (actions, permissions, audit, notifications and UI)
+      - name: School management server actions (permissions, audit, notifications)
         working-directory: tests
         run: npm run test:principal
       - name: Offline (saved data, queued changes, sync)
