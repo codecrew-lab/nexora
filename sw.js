@@ -1,4 +1,4 @@
-const CACHE_NAME = 'NEXORA-Pwa-v65';
+const CACHE_NAME = 'NEXORA-Pwa-v66';
 
 // Keep this list limited to files that should be available offline.
 // Each file is cached independently so one missing/renamed optional page
@@ -39,19 +39,6 @@ const ASSETS_TO_CACHE = [
   './school-content.js',
   './attendance-report.js',
   './principal-alerts.js',
-  './principal.html',
-  './principal.css',
-  './principal-hub.js',
-  './principal-hub-views.js',
-  './principal-legacy.js',
-  './principal-staff.js',
-  './principal.webmanifest',
-  './principal-icon.svg',
-  './principal-icon-192.png',
-  './principal-icon-512.png',
-  './principal-icon-maskable-512.png',
-  './principal-icon-180.png',
-  './vendor/bcrypt.js',
   './manifest.json',
   './pwa-icon.svg',
   './pwa-icon.png'
@@ -136,7 +123,7 @@ self.addEventListener('fetch', event => {
 });
 
 // ---- Push notifications ----
-// School notifications (broadcasts from the Principal Hub or the teachers) are
+// School notifications (broadcasts from the school or the teachers) are
 // also kept on this device, so the portal's Notifications list shows them
 // (principal-alerts.js reads the same IndexedDB store). Last 50 only.
 const INBOX_DB = 'nexora-inbox';

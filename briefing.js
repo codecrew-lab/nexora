@@ -1,6 +1,5 @@
 /* NEXORA daily briefing: a short "Today" card at the top of the student,
-   teacher and parent dashboards. (The Principal Hub dashboard already opens
-   with its own day summary.)
+   teacher and parent dashboards.
 
      NexoraBriefing.init({ mount, key })      where the card goes; key = account
      NexoraBriefing.set('exam', [items])      each portal adds facts it already has

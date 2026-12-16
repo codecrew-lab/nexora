@@ -1,4 +1,4 @@
-// Offline test: the real API client (nexora-api.js) and Principal Hub in jsdom,
+// Offline test: the real API client (nexora-api.js) in jsdom,
 // with the network switched off and on. Reads come from the data saved on the
 // device; table changes made offline are queued and sent when back online.
 //   cd tests && npm install && node offline.test.mjs
@@ -87,32 +87,6 @@ try {
   r = await p.window.__c.functions.invoke('parent-report', { body: { student_code: 'C8-001' } });
   check('report shown offline', r.data?.success === true && r.data.student.student_name === 'Asha Rao', r);
 
-  console.log('Principal Hub offline');
-  const h = openPage('principal.html', read('principal.html').replace(/<script[\s\S]*?<\/script>/g, ''));
-  const errors = [];
-  h.window.addEventListener('error', e => errors.push(e.message));
-  h.window.NEXORA_PRINCIPAL_SIGNIN = 'principal';
-  h.window.eval(['vendor/bcrypt.js', 'nexora-api.js', 'principal-legacy.js', 'principal-staff.js', 'principal-hub.js', 'principal-hub-views.js'].map(read).join('\n;\n'));
-  h.window.document.dispatchEvent(new h.window.Event('DOMContentLoaded'));
-  const $ = sel => h.window.document.querySelector(sel);
-  await until(() => !$('#signin').hidden);
-  for (const [sel, value] of [['#schoolCode', code('School')], ['#loginCode', code('login code')], ['#secretCode', code('secret code')]]) $(sel).value = value;
-  $('#signinForm').dispatchEvent(new h.window.Event('submit', { cancelable: true }));
-  check('hub signed in', await until(() => !$('#app').hidden));
-  await h.window.PH.go('students');
-  await sleep(200);
-  h.net.online = false;
-  await h.window.PH.go('rfid');
-  await sleep(200);
-  check('a section never opened shows a clear offline message', /offline/i.test($('#view').textContent), $('#view').textContent.slice(0, 160));
-  await h.window.PH.go('students');
-  await sleep(300);
-  check('a section opened before shows its saved data offline', /Asha Rao/.test($('#view').textContent), $('#view').textContent.slice(0, 160));
-  let change = null;
-  try { await h.window.PH.api('student-save', { student_name: 'X', class_name: 'Class 8' }); } catch (error) { change = error; }
-  check('hub changes say they need a connection', change?.code === 'offline' && /nothing was changed/.test(change.message));
-  check('no page errors', errors.length === 0, errors);
-  h.window.close();
   p.window.close();
 } catch (error) {
   check('unexpected error: ' + (error?.stack || error), false);

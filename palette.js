@@ -1,5 +1,5 @@
 /* NEXORA quick search (Ctrl K / ⌘K, or the search button on phones) for the
-   student, teacher and parent portals. The Principal Hub has its own.
+   student, teacher and parent portals.
 
    It lists only what the signed-in page already offers: its sidebar
    sections, its quick actions and its header / sidebar buttons. Picking an
