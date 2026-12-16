@@ -6,8 +6,7 @@
   const portals = [
     { id: 'student', label: 'Student', short: 'NEXORA', href: 'index.html' },
     { id: 'teacher', label: 'Teacher', short: 'NEXORA-T', href: 'teacher.html' },
-    { id: 'parent', label: 'Parent', short: 'NEXORA-P', href: 'parent.html' },
-    { id: 'principal', label: 'Principal Hub', short: 'Principal', href: 'principal.html' }
+    { id: 'parent', label: 'Parent', short: 'NEXORA-P', href: 'parent.html' }
   ];
 
   const currentFile = (location.pathname.split('/').pop() || 'index.html').toLowerCase();

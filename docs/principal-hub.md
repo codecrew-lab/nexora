@@ -40,12 +40,17 @@ Recovery, with database access on the server:
 | --- | --- |
 | `npm run principal:setup -- --reset-principal` | New login and secret codes; unlocks the account and ends its sessions |
 | `npm run principal:setup -- --reset-school-code` | New school code |
+| `npm run principal:setup -- --reset-principal --reset-school-code` | All three codes lost: sets them again from `PRINCIPAL_SCHOOL_CODE`, `PRINCIPAL_LOGIN_CODE` and `PRINCIPAL_SECRET_CODE` in `.env` (or generates new ones). Works before and after the server update |
 
 No new environment variables are needed.
 
 ## Signing in and sessions
 
-- The hub signs in with a login code and an access code, one per screen.
+- The hub opens only with the principal's own three codes, one per screen:
+  school code (level 1), principal login code (level 2) and principal secret
+  code (level 3). They are separate from the login code and access code of the
+  Teacher portal, which do not open the hub. They are checked in the school's
+  database on the same server, before and after the server update.
   Nothing is sent until the last step; the server then checks them together and
   answers every mistake with the same message, so it never reveals which code
   was wrong (the security log records which one, for the principal).
