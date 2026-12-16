@@ -12,17 +12,25 @@ import { pathToFileURL } from 'node:url';
 import { JSDOM } from 'jsdom';
 import { createChecker, createDatabase, repo } from './support.mjs';
 import { createPgliteDatabase } from '../server/src/db.js';
+import { setupPrincipal } from '../server/scripts/principal.js';
 
 const { check, finish } = createChecker();
 const db = await createDatabase({ until: '20261206' });
 const q = async (sql, params) => (await db.query(sql, params)).rows;
 
-// Admin Hub codes, made the way the old `npm run admin:setup` made them.
-const SCHOOL = 'SCH-TEST-CODE-0001', LOGIN = 'ADM-TEST-0001', SECRET = 'SECR-ETCO-DE00-0001';
-await db.query(`insert into nexora_admin.settings (key, value) values ('school_code', jsonb_build_object('hash', nexora_admin.hash_code($1)))
-  on conflict (key) do update set value = excluded.value`, [SCHOOL]);
-await db.query(`insert into nexora_admin.accounts (display_name, login_code_hash, login_lookup, secret_code_hash, is_primary)
-  values ('Mrs Rao', nexora_admin.hash_code($1), nexora_admin.lookup_hash($1), nexora_admin.hash_code($2), true)`, [LOGIN, SECRET]);
+// Codes made long ago and since lost, the way the old `npm run admin:setup` made them...
+await db.query(`insert into nexora_admin.settings (key, value) values ('school_code', jsonb_build_object('hash', nexora_admin.hash_code('SCH-LOST-CODE-0000')))
+  on conflict (key) do update set value = excluded.value`);
+await db.query(`insert into nexora_admin.accounts (display_name, login_code_hash, login_lookup, secret_code_hash, is_primary, failed_attempts, locked_until)
+  values ('Mrs Rao', nexora_admin.hash_code('ADM-LOST-0000'), nexora_admin.lookup_hash('ADM-LOST-0000'), nexora_admin.hash_code('LOST-LOST-LOST-0000'), true, 3, now() + interval '20 minutes')`);
+// ...and replaced on this pre-update database by `npm run principal:setup -- --reset-principal --reset-school-code`
+// with the principal's three codes from .env.
+const SCHOOL = 'SCH-TEST-CODE-0001', LOGIN = 'PRN-TEST-0001', SECRET = 'SECR-ETCO-DE00-0001';
+const printed = await setupPrincipal((sql, params) => db.query(sql, params),
+  { 'school-code': SCHOOL, 'login-code': LOGIN, 'secret-code': SECRET, fromEnv: true, 'reset-principal': true, 'reset-school-code': true });
+check('principal:setup resets the three codes on the current database', printed.length === 4 && printed[0][1] === SCHOOL && printed[2][1] === LOGIN && printed[3][1] === SECRET, JSON.stringify(printed.map(p => p[0])));
+const [acct] = await q('select count(*)::int n, bool_and(locked_until is null and failed_attempts = 0) ok from nexora_admin.accounts');
+check('one principal account, unlocked', acct.n === 1 && acct.ok, JSON.stringify(acct));
 await db.exec(`
   insert into nexora_admin.classes (name) values ('Class 8'), ('Class 9');
   insert into public.students (student_code, student_name, class_name) values ('C8-001', 'Asha Rao', 'Class 8'), ('C9-001', 'Meera Iyer', 'Class 9');
@@ -55,7 +63,6 @@ window.addEventListener('unhandledrejection', e => pageErrors.push(String(e.reas
 window.NEXORA_API_URL = url;
 window.fetch = (u, o = {}) => fetch(u, { ...o, headers: { ...o.headers, Origin: origin } });
 window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
-window.NEXORA_PRINCIPAL_SIGNIN = 'admin';
 window.eval([read('vendor/bcrypt.js'), read('nexora-api.js'), read('principal-legacy.js'), read('principal-staff.js'), read('principal-hub.js'), read('principal-hub-views.js')].join('\n;\n'));
 window.document.dispatchEvent(new window.Event('DOMContentLoaded'));
 
@@ -70,7 +77,8 @@ const signIn = secret => { type('#schoolCode', SCHOOL); type('#loginCode', LOGIN
 try {
   console.log('sign-in with the Admin Hub codes');
   check('sign-in screen', await until(() => !$('#signin').hidden));
-  check('Admin Hub codes asked for', !$('#schoolField').hidden && !$('#kindSwitch'));
+  check('the principal\'s three codes asked for, one per step', !$('#schoolField').hidden && $('#loginField').hidden && $('#secretField').hidden && !$('#kindSwitch')
+    && /Step 1 of 3/.test($('#stepText').textContent) && /^Principal login code$/.test($('#loginLabel').textContent) && /^Principal secret code$/.test($('#secretLabel').textContent), $('#stepText').textContent);
   signIn('WRONG-CODE');
   check('wrong code: one generic message', await until(() => /not correct/.test($('#signinError').textContent)) && $('#app').hidden, $('#signinError').textContent);
   signIn(SECRET);

@@ -50,6 +50,7 @@ window.console.error = (...a) => pageErrors.push(a.join(' '));
 window.addEventListener('error', e => pageErrors.push(e.message));
 window.addEventListener('unhandledrejection', e => pageErrors.push(String(e.reason?.stack || e.reason)));
 window.NEXORA_API_URL = url;
+window.NEXORA_PRINCIPAL_SIGNIN = 'staff'; // the older two-code sign-in, kept for tests only
 window.fetch = (u, o = {}) => fetch(u, { ...o, headers: { ...o.headers, Origin: origin } });
 window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
 window.eval([read('vendor/bcrypt.js'), read('nexora-api.js'), read('principal-legacy.js'), read('principal-staff.js'), read('principal-hub.js'), read('principal-hub-views.js')].join('\n;\n'));

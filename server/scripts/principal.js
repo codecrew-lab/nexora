@@ -12,6 +12,11 @@
 // PRINCIPAL_LOGIN_CODE and PRINCIPAL_SECRET_CODE are set, they are used instead
 // of generated ones (first set-up, or with the reset flags above).
 //
+// Lost codes: put the three new codes in .env and run
+//   npm run principal:setup -- --reset-principal --reset-school-code
+// This also works on a database that does not have the Principal Hub
+// migrations yet (the current server): the hub signs in with the same codes.
+//
 // Codes are hashed inside the database (nexora_admin.hash_code), the same way
 // the Principal Hub checks them. They are never stored readable: write them
 // down when they are printed; afterwards they can only be replaced.
@@ -21,7 +26,10 @@ import { pathToFileURL } from 'node:url';
 // query(sql, params) → { rows }. Runs inside the caller's transaction.
 export async function setupPrincipal(query, args = {}) {
   const one = async (sql, params) => (await query(sql, params)).rows[0] ?? null;
-  const ready = await one("select to_regprocedure('nexora_admin.auth_principal(jsonb)') as ok");
+  // The updated database (auth_principal) or the one before it (auth_school):
+  // both keep the codes in the same tables, hashed by the same functions.
+  const ready = await one(`select (to_regprocedure('nexora_admin.auth_principal(jsonb)') is not null or to_regprocedure('nexora_admin.auth_school(jsonb)') is not null)
+                                  and to_regprocedure('nexora_admin.lookup_hash(text)') is not null as ok`);
   if (!ready?.ok) throw new Error('The Principal Hub database functions are missing. Run: npm run db:migrate');
 
   const printed = [];

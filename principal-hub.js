@@ -158,13 +158,21 @@
   // Current-server mode: until the NEXORA server is updated, the hub uses the
   // Admin Hub backend already in the database (principal-legacy.js).
   let LEGACY = null;
-  // Code sign-in (principal-staff.js): the hub signs in with a login code and
-  // an access code, on the school's existing server and database. This is the
-  // only sign-in shown. (Tests may set NEXORA_PRINCIPAL_SIGNIN to 'principal'
-  // or 'admin' to exercise the other server paths.)
-  const SIGNIN = window.NEXORA_PRINCIPAL_SIGNIN || 'staff';
-  let STAFF = (() => { try { return sessionStorage.getItem('nexora-principal-token') === 'staff'; } catch { return false; } })();
-  let signinKind = SIGNIN === 'admin' ? 'admin' : 'staff';
+  // The hub opens only with the principal's own three codes (school code →
+  // principal login code → principal secret code), checked in the school's
+  // database on the same server. The login code and access code used by the
+  // Teacher portal do not open it. (principal-staff.js, the older two-code
+  // sign-in, runs only when a test sets NEXORA_PRINCIPAL_SIGNIN to 'staff'.)
+  const SIGNIN = window.NEXORA_PRINCIPAL_SIGNIN || 'principal';
+  let STAFF = SIGNIN === 'staff' && (() => { try { return sessionStorage.getItem('nexora-principal-token') === 'staff'; } catch { return false; } })();
+  let signinKind = SIGNIN === 'staff' ? 'staff' : 'admin';
+  // A two-code session left in this tab from before: end it.
+  if (SIGNIN !== 'staff') {
+    try {
+      sessionStorage.removeItem('nexora-principal-staff');
+      if (sessionStorage.getItem(TOKEN_KEY) === 'staff') sessionStorage.removeItem(TOKEN_KEY);
+    } catch {}
+  }
   async function detectServer() {
     if (LEGACY !== null || !API) return LEGACY;
     if (SIGNIN === 'staff' && window.PHStaff) {
@@ -1379,22 +1387,22 @@
     setSigninKind(LEGACY ? signinKind : 'principal');
   }
 
-  // Which codes the sign-in form asks for: the login code and access code.
+  // Which codes the sign-in form asks for: the principal's three codes.
   function setSigninKind(kind) {
     signinKind = kind;
     const staff = kind === 'staff';
     $('#schoolField').hidden = staff;
     $('#loginLvl').textContent = staff ? '1' : '2';
     $('#secretLvl').textContent = staff ? '2' : '3';
-    $('#loginLabel').textContent = staff ? 'Login code' : LEGACY ? 'Admin login code' : 'Principal login code';
-    $('#secretLabel').textContent = staff ? 'Access code' : LEGACY ? 'Admin secret code' : 'Principal secret code';
+    $('#loginLabel').textContent = staff ? 'Login code' : 'Principal login code';
+    $('#secretLabel').textContent = staff ? 'Access code' : 'Principal secret code';
     $('#signinIntro').textContent = staff ? 'Enter your login code and access code.'
       : 'Enter your three codes, one step at a time. For your security, the hub does not say which one is wrong.';
     $('#signinModeNote').hidden = true;
     showStep(0);
   }
 
-  // Step-by-step sign-in: one code per screen (login code → access code). Nothing is sent until the last step, and
+  // Step-by-step sign-in: one code per screen (school code → login code → secret code). Nothing is sent until the last step, and
   // the server checks every code together, so it never reveals which was wrong.
   let signinStep = 0;
   const signinSteps = () => (LEGACY && signinKind === 'staff' ? ['#loginField', '#secretField'] : ['#schoolField', '#loginField', '#secretField']);
