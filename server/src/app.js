@@ -12,6 +12,7 @@
 //   POST /api/functions/push-notify              notification subscribe / unsubscribe / teacher broadcast
 //   POST /api/functions/resource-download        a published school file, for the portal user it is addressed to
 //   POST /api/functions/parent-request           a parent sends a request to the school (by student code)
+//   POST /api/functions/teacher-requests         the school's teacher account lists and answers parent requests
 //   POST /api/principal/login        Principal Hub sign-in (school code + login code + secret code)
 //   POST /api/principal/<action>     Principal Hub actions (nexora_admin.a_<action> in the database)
 //   POST /api/rfid/attendance       RFID readers (device secret, not browsers)
@@ -772,6 +773,47 @@ export function createApp({ db, config, log = console, push = null }) {
     send(res, 200, { ok: true, request: saved });
   }
 
+  // ------------------------------------------------------- Parent requests (teacher portal)
+  //   POST /api/functions/teacher-requests { action: 'list' }
+  //   POST /api/functions/teacher-requests { action: 'reply', id, status, response }
+  // The school's teacher account (the login code + access code sign-in, the
+  // same account the database lets post announcements) reads parent requests
+  // and answers them. The parent sees the reply in the parent portal.
+  async function teacherRequests(req, res, body) {
+    const caller = await requireTeacher(req, res, 'Only the school\'s teacher account can answer parent requests.');
+    if (!caller) return;
+    const context = await liveContext(req);
+    const allowed = await db.run(context, query => query('select public.nexora_hub_code_account() as ok'));
+    if (!allowed.rows[0]?.ok) return send(res, 403, { error: 'Only the school\'s teacher account can answer parent requests.' });
+
+    const action = typeof body.action === 'string' ? body.action : '';
+    if (action === 'list') {
+      const requests = await db.run(null, query => jsonRows(query,
+        `select m.id, m.student_code, s.student_name, s.class_name, m.parent_name, m.contact, m.subject, m.message,
+                m.status, m.response, m.responded_at, m.responded_by, m.created_at
+         from nexora_admin.parent_messages m left join public.students s on s.student_code = m.student_code
+         order by (m.status = 'resolved'), m.created_at desc limit 300`, []));
+      return send(res, 200, { requests: JSON.parse(requests) });
+    }
+    if (action === 'reply') {
+      const id = Number(body.id);
+      const status = typeof body.status === 'string' ? body.status : '';
+      const response = typeof body.response === 'string' ? body.response.trim() : '';
+      if (!Number.isSafeInteger(id) || id <= 0) return send(res, 400, { error: 'Request not found.' });
+      if (!['open', 'in_progress', 'resolved'].includes(status)) return send(res, 400, { error: 'Choose a status.' });
+      if (response.length > 2000) return send(res, 400, { error: 'The reply is too long (2000 characters at most).' });
+      const updated = await db.run(null, query => query(
+        `update nexora_admin.parent_messages set status = $2,
+                response = coalesce(nullif($3, ''), response),
+                responded_at = case when $3 <> '' then now() else responded_at end,
+                responded_by = case when $3 <> '' then 'Teacher' else responded_by end
+         where id = $1 returning id, status, response, responded_at`, [id, status, response]));
+      if (!updated.rows[0]) return send(res, 404, { error: 'Request not found.' });
+      return send(res, 200, { ok: true, request: updated.rows[0] });
+    }
+    send(res, 400, { error: 'Unknown action.' });
+  }
+
   // ------------------------------------------------------- Principal Hub
   //   POST /api/principal/login   { school_code, login_code, secret_code }
   //   POST /api/principal/<action> with "Authorization: Bearer <hub token>"
@@ -909,6 +951,7 @@ export function createApp({ db, config, log = console, push = null }) {
     ['/api/functions/push-notify', pushNotify],
     ['/api/functions/resource-download', resourceDownload],
     ['/api/functions/parent-request', parentRequest],
+    ['/api/functions/teacher-requests', teacherRequests],
   ]);
 
   return async function handle(req, res) {

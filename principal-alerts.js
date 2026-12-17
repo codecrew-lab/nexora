@@ -114,7 +114,7 @@
     const unread = unreadItems();
     const n = unread.length;
     // The daily briefing (briefing.js) mentions unread messages too.
-    window.NexoraBriefing?.set('news', n ? [{ icon: 'megaphone', title: n === 1 ? '1 unread message from the Principal' : n + ' unread messages from the Principal',
+    window.NexoraBriefing?.set('news', n ? [{ icon: 'megaphone', title: n === 1 ? '1 unread message from your teacher' : n + ' unread messages from your teacher',
       detail: unread.slice(0, 2).map(a => clean(a.title)).filter(Boolean).join(' · '), go: () => { mountBell(); if (bell) openPanel(); } }] : []);
     document.title = n ? `(${n}) ${baseTitle}` : baseTitle;
     try { if ('setAppBadge' in navigator) (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {}); } catch (_) {}
@@ -154,7 +154,7 @@
     const list = panel.querySelector('.nxn-list');
     list.replaceChildren();
     if (!state.list.length) {
-      list.innerHTML = '<div class="nxn-empty"><strong>No messages yet</strong>Messages from the principal will appear here.</div>';
+      list.innerHTML = '<div class="nxn-empty"><strong>No messages yet</strong>Messages from your teacher will appear here.</div>';
       return;
     }
     const read = readIds();
@@ -163,13 +163,13 @@
       row.type = 'button';
       row.className = 'nxn-item' + (read.includes(item.id) ? '' : ' unread');
       const title = document.createElement('strong');
-      title.textContent = clean(item.title) || 'Message from the principal';
+      title.textContent = clean(item.title) || 'Message from your teacher';
       const meta = document.createElement('span');
       meta.className = 'nxn-meta';
       const tag = text => { const t = document.createElement('span'); t.className = 'nxn-tag'; t.textContent = text; return t; };
       if (item.personal) meta.append(tag('For you'));
       if (item.pinned) meta.append(tag('Pinned'));
-      meta.append(document.createTextNode([item.fromSchool ? 'School notification' : 'From the Principal', dayText(item)].filter(Boolean).join(' · ')));
+      meta.append(document.createTextNode([item.fromSchool ? 'School notification' : 'From your teacher', dayText(item)].filter(Boolean).join(' · ')));
       row.append(title);
       if (item.body) { const body = document.createElement('p'); body.textContent = item.body; row.append(body); }
       row.append(meta);
@@ -298,8 +298,8 @@
     save(store(key), seen.concat(fresh.map(a => a.id)));
     const latest = fresh[0];
     const title = clean(latest.title) || 'New message';
-    const who = latest.fromSchool ? 'New notification' : latest.personal ? 'A message for you from the Principal' : 'New from the Principal';
-    toast(fresh.length > 1 ? `${fresh.length} new messages from the Principal. Latest: ${title}` : `${who}: ${title}`, () => { markRead(fresh.map(a => a.id)); onView?.(latest); });
+    const who = latest.fromSchool ? 'New notification' : latest.personal ? 'A message for you from your teacher' : 'New from your teacher';
+    toast(fresh.length > 1 ? `${fresh.length} new messages from your teacher. Latest: ${title}` : `${who}: ${title}`, () => { markRead(fresh.map(a => a.id)); onView?.(latest); });
     if (!latest.fromSchool) systemNotification(title, latest.body, 'principal-' + latest.id); // the phone already showed school notifications
     return fresh.length;
   }

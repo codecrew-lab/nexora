@@ -86,7 +86,7 @@ database is needed):
 (cd server && npm install)
 cd tests
 npm install
-npm test        # database migration, server API, teacher UI, and reader endpoint tests
+npm test        # database migration, server API, teacher UI, reader endpoint and teacher messages tests
 ```
 
 CI runs these, compiles the firmware, and builds all three Android apps.

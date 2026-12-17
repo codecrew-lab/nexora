@@ -61,7 +61,7 @@
       add(one('.nxb'), 'Today', 'Today’s attendance and homework that needs attention.');
       add(one('#hwTitle')?.closest('.pane'), 'Homework', 'Everything set by the teachers, pending first.');
       add(one('#attTitle')?.closest('.pane'), 'Attendance', 'Each school day, with the RFID entry time when your child tapped in.');
-      add(one('#pContactSection'), 'Contact the school', 'Send a request to the principal; the reply appears here.');
+      add(one('#pContactSection'), 'Contact the school', 'Send a request to the teacher; the reply appears here.');
       add(one('#parentLibrary'), 'Digital library', 'VELLORA: books and stories to read with your child, right here in NEXORA.');
       add(one('.nxn-bell'), 'Notifications', 'Messages from the school, with unread ones marked.');
       add(one('#parentSwitchStudent'), 'Switch child', 'See another child’s report with their student code.');
@@ -74,7 +74,7 @@
     if (role === 'teacher') add(one('.action-list'), 'Quick actions', 'The jobs you do most, one tap away.');
     document.querySelectorAll('#aurawaySidebar .nav-links a[href]').forEach(a => add(a, label(a), ABOUT[a.getAttribute('href')] || (a.hasAttribute('data-library') ? 'VELLORA, the digital library: books and stories to read, right here in NEXORA.' : 'Open ' + label(a) + '.')));
     add(one('.nxp-trigger'), 'Search', 'Jump to any section or action. On a keyboard, press Ctrl K.');
-    add(one('.nxn-bell'), 'Notifications', 'Messages from the principal, with unread ones marked.');
+    add(one('.nxn-bell'), 'Notifications', 'Messages from your teacher, with unread ones marked.');
     if (role === 'student') add(one('.topbar-actions details > summary'), 'Customize', 'Choose which sections your dashboard shows.');
     add(one('.nx-profile'), 'Your account', role === 'teacher' ? 'Theme, switch portal and sign out.' : 'Settings, theme, siblings, switch portal and sign out.');
     return steps;
