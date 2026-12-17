@@ -8,7 +8,7 @@
   <title>Parent portal · NEXORA</title>
   <link rel="manifest" href="manifest.json">
   <script>(function(){var t;try{t=localStorage.getItem('auraway_theme')}catch(e){}document.documentElement.setAttribute('data-theme',t==='light'||t==='dark'?t:(window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'))})();</script>
-  <link rel="stylesheet" href="style.css?v=20261217">
+  <link rel="stylesheet" href="style.css?v=2026121702">
   <script src="welcome.js"></script>
   <script src="pwa-installer.js" defer></script>
   <script src="portal-switcher.js" defer></script>
@@ -51,6 +51,8 @@
     .panes { align-items: flex-start; }
     .panes > .pane { max-height: 100%; }
     @media (max-width: 1023px) { .panes { flex-wrap: wrap; } .panes > .pane { flex: 1 1 340px; } }
+    /* Tablets: the header buttons wrap to a second row instead of running off the screen. */
+    @media (min-width: 768px) and (max-width: 1279px) { .topbar-actions { flex-wrap: wrap; } }
     @media (max-width: 767px) {
       .panes { flex-direction: column; align-items: stretch; } .panes > .pane { flex: 0 0 auto; } .topbar-title .divider, .topbar-title h1 { display: none; }
       /* Phones: the header buttons become a single row of icons (their text stays for screen readers). */
