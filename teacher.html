@@ -22,23 +22,6 @@
   <script src="report-card.js" defer></script>
   <script src="school-content.js" defer></script>
   <style>
-    .msg-split { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); grid-auto-flow: row; }
-    .msg-col { display: flex; flex-direction: column; gap: var(--gap); min-height: 0; min-width: 0; overflow: auto; background: none !important; border: 0 !important; box-shadow: none !important; }
-    .msg-col::after { content: none !important; }
-    .msg-col > .pane { flex: 0 0 auto; background: var(--sheen), var(--card-bg); border: 1px solid var(--card-line); border-radius: var(--radius-lg); box-shadow: var(--card-shadow); position: relative; }
-    .msg-col > .pane::after { content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none; background: var(--rim); opacity: .7;
-      -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
-    .msg-checks { display: flex; gap: 16px; flex-wrap: wrap; align-items: center; min-height: var(--control-h); }
-    .msg-item, .req-item { padding: 14px 0; border-bottom: 1px solid var(--card-line, var(--line)); display: grid; gap: 6px; }
-    .msg-item:last-child, .req-item:last-child { border-bottom: 0; }
-    .msg-item h3, .req-item h3 { font-size: 14px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-    .msg-item p, .req-item .req-text { font-size: 13px; color: var(--text-2); white-space: pre-wrap; overflow-wrap: anywhere; }
-    .msg-meta { font-size: 12px; color: var(--text-3); }
-    .msg-actions { display: flex; gap: 6px; flex-wrap: wrap; }
-    .req-reply { display: grid; gap: 8px; margin-top: 4px; padding: 12px; border-radius: 14px; background: color-mix(in srgb, var(--text) 3%, transparent); border: 1px solid var(--card-line, var(--line)); }
-    .req-reply .form-row { align-items: center; }
-    .req-reply select { width: auto; flex: 0 0 170px; }
-    @media (max-width: 1023px) { .msg-split { grid-template-columns: minmax(0, 1fr); } .msg-col { overflow: visible; } }
     /* Views: one screen per sidebar item. */
     .view > .kpis { flex: 0 0 auto; }
     .bar { display: flex; align-items: flex-end; gap: 8px; flex-wrap: wrap; padding: 14px var(--pad); flex: 0 0 auto; }
@@ -190,11 +173,7 @@
           <li><a href="#exams">Exams</a></li>
           <li><a href="#timetable">Timetable</a></li>
           <li><a href="library.html?from=teacher.html" data-library>Digital library</a></li>
-        </ul>
-        <p class="nav-label">Messages</p>
-        <ul class="nav-links">
-          <li><a href="#notify">Messages</a></li>
-          <li><a href="#requests">Parent requests <span class="nav-count" id="navRequestCount"></span></a></li>
+          <li><a href="#notify">Notifications</a></li>
         </ul>
       </nav>
       <div class="sidebar-foot">
@@ -250,8 +229,7 @@
                 <a href="#assignments" id="openTeacherAssignmentsPage"><span>Publish an assignment<small>To everyone or one class</small></span></a>
                 <a href="#completion" id="openAssignmentStatusFromDashboard"><span>Check completion<small>Who has finished each assignment</small></span></a>
                 <a href="#exams"><span>Assign an exam<small>Shows in students' portals</small></span></a>
-                <a href="#notify" data-focus="msgTitle"><span>Post a message<small>Shows in student and parent portals</small></span></a>
-                <a href="#requests"><span>Answer parent requests<small>Leave, meetings and questions</small></span></a>
+                <a href="#notify"><span>Send a notification<small>To students and parents</small></span></a>
               </nav>
             </div>
           </section>
@@ -564,37 +542,10 @@
 
       <!-- Notifications -->
       <section class="view" data-view="notify" id="teacherPushSection" aria-labelledby="teacherPushHeading" hidden>
-        <div class="split msg-split">
-        <div class="msg-col">
-        <section class="pane" aria-labelledby="msgFormHeading">
-          <div class="pane-head"><h2 id="msgFormHeading">Post a message</h2><div class="pane-actions"><button type="button" class="btn btn-ghost btn-sm" id="msgCancelEdit" hidden>Cancel edit</button></div></div>
+        <div class="pane" style="flex:1 1 auto;">
+          <div class="pane-head"><h2 id="teacherPushHeading">Send a notification</h2></div>
           <div class="pane-body">
-            <form id="teacherMessageForm" class="form-stack">
-              <p class="note">Appears under "From your teacher" in the student and parent portals.</p>
-              <label class="field"><span>Title</span><input id="msgTitle" maxlength="160" required placeholder="Science Fair on Friday"></label>
-              <label class="field"><span>Message</span><textarea id="msgBody" maxlength="2000" rows="4" required placeholder="Up to 2000 characters"></textarea></label>
-              <div class="form-grid">
-                <label class="field"><span>Class</span><select id="msgClass"><option value="">All classes</option></select></label>
-                <div class="field"><span>Who sees it</span>
-                  <div class="msg-checks">
-                    <label class="check"><input type="checkbox" id="msgToStudents" checked> Students</label>
-                    <label class="check"><input type="checkbox" id="msgToParents" checked> Parents</label>
-                    <label class="check"><input type="checkbox" id="msgToTeachers"> Teachers</label>
-                  </div>
-                </div>
-              </div>
-              <div class="msg-checks">
-                <label class="check"><input type="checkbox" id="msgPinned"> Pin to the top</label>
-                <label class="check"><input type="checkbox" id="msgAlsoPush"> Also alert phones</label>
-              </div>
-              <div class="form-actions"><button type="submit" class="btn btn-primary" id="msgSaveButton">Post message</button><p id="msgStatus" role="status" class="msg"></p></div>
-            </form>
-          </div>
-        </section>
-        <section class="pane" aria-labelledby="teacherPushHeading">
-          <div class="pane-head"><h2 id="teacherPushHeading">Phone alert only</h2></div>
-          <div class="pane-body">
-            <form id="teacherPushForm" class="form-stack">
+            <form id="teacherPushForm" class="form-stack" style="max-width:560px;">
               <p class="note">Goes to students and parents who turned on notifications. New assignments, marks and attendance are sent automatically.</p>
               <label class="field"><span>Title</span><input id="pushTitle" maxlength="80" required placeholder="School closed tomorrow"></label>
               <label class="field"><span>Message</span><textarea id="pushMessage" maxlength="300" rows="4" required placeholder="Up to 300 characters"></textarea></label>
@@ -605,30 +556,7 @@
               <div class="form-actions"><button type="submit" class="btn btn-primary" id="pushSendButton">Send notification</button><p id="pushSendStatus" role="status" class="msg"></p></div>
             </form>
           </div>
-        </section>
         </div>
-        <section class="pane" aria-labelledby="msgListHeading">
-          <div class="pane-head"><h2 id="msgListHeading">Posted messages <span class="sub" id="msgCount"></span></h2><div class="pane-actions"><button type="button" class="btn btn-ghost btn-sm" id="msgRefresh">Refresh</button></div></div>
-          <div class="pane-body" id="teacherMessageList"><p class="empty is-loading">Loading messages…</p></div>
-        </section>
-        </div>
-      </section>
-
-      <!-- Parent requests -->
-      <section class="view" data-view="requests" id="teacherRequestsSection" aria-labelledby="requestsHeading" hidden>
-        <section class="pane" style="flex:1 1 auto;">
-          <div class="pane-head"><h2 id="requestsHeading">Requests from parents <span class="sub" id="requestCount"></span></h2>
-            <div class="pane-actions">
-              <div class="segmented" role="group" aria-label="Show">
-                <button type="button" data-request-filter="pending" aria-pressed="true">Waiting</button>
-                <button type="button" data-request-filter="resolved" aria-pressed="false">Resolved</button>
-                <button type="button" data-request-filter="all" aria-pressed="false">All</button>
-              </div>
-              <button type="button" class="btn btn-ghost btn-sm" id="requestsRefresh">Refresh</button>
-            </div>
-          </div>
-          <div class="pane-body" id="teacherRequestList"><p class="empty is-loading">Loading requests…</p></div>
-        </section>
       </section>
     </main>
   </div>
@@ -709,8 +637,6 @@
       showTeacherView(location.hash.slice(1));
       loadTeacherSchoolContent();
       await loadStudentsRoster();
-      fillMessageClasses();
-      loadParentRequests(true);
       startTeacherBriefing();
       await loadTeacherMarks();
       await loadTeacherAnalytics();
@@ -819,8 +745,7 @@
       marks: ['Marks', 'Official examination results'],
       exams: ['Exams', 'Scheduled exams for students'],
       timetable: ['Timetable', 'The shared school timetable'],
-      notify: ['Messages', 'Post to the student and parent portals, or alert phones'],
-      requests: ['Parent requests', 'Leave, meetings and questions from parents']
+      notify: ['Notifications', 'Instant alerts to phones']
     };
     let activeTeacherView = null;
 
@@ -843,8 +768,6 @@
       if (name === 'completion') loadAssignmentOverview();
       if (name === 'leaderboard') loadTeacherLeaderboard();
       if (name === 'overview') redrawTeacherCharts(true);
-      if (name === 'notify') { fillMessageClasses(); loadTeacherMessages(); }
-      if (name === 'requests') loadParentRequests();
     }
     window.addEventListener('hashchange', () => showTeacherView(location.hash.slice(1)));
     // Quick actions that should put the cursor in a field.
@@ -1309,205 +1232,6 @@
       } finally {
         button.disabled = false;
       }
-    });
-
-    // ---------------------------------------------------------------- messages
-    // Posted to public.announcements; the database lets the school's teacher
-    // account write them and shows each one to the audience it names.
-    let editingMessageId = null;
-    let teacherMessages = [];
-    function fillMessageClasses() {
-      const select = document.getElementById('msgClass');
-      if (!select) return;
-      const current = select.value;
-      const classes = [...new Set(allStudents.map(student => student.class_name).filter(Boolean))].sort();
-      select.replaceChildren(new Option('All classes', ''), ...classes.map(name => new Option(name, name)));
-      if ([...select.options].some(option => option.value === current)) select.value = current;
-    }
-    const messageAudienceText = audience => (audience || []).map(a => ({ students: 'Students', parents: 'Parents', teachers: 'Teachers' }[a] || a)).join(', ');
-    function renderTeacherMessages() {
-      const list = document.getElementById('teacherMessageList');
-      document.getElementById('msgCount').textContent = teacherMessages.length ? teacherMessages.length + ' posted' : '';
-      if (!teacherMessages.length) { list.innerHTML = '<p class="empty">No messages yet. Post one and it appears in the portals straight away.</p>'; return; }
-      list.innerHTML = teacherMessages.map(item => `
-        <article class="msg-item" data-id="${item.id}">
-          <h3>${escapeHtml(item.title)}${item.pinned ? ' <span class="badge tone-accent">Pinned</span>' : ''}${item.published ? '' : ' <span class="badge tone-muted">Hidden</span>'}</h3>
-          <p>${escapeHtml(item.body)}</p>
-          <span class="msg-meta">${escapeHtml(messageAudienceText(item.audience))} · ${escapeHtml(item.class_name || 'All classes')} · ${escapeHtml(new Date(item.publish_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }))}</span>
-          <div class="msg-actions">
-            <button type="button" class="btn btn-sm" data-msg="edit">Edit</button>
-            <button type="button" class="btn btn-sm" data-msg="pin">${item.pinned ? 'Unpin' : 'Pin'}</button>
-            <button type="button" class="btn btn-sm" data-msg="show">${item.published ? 'Hide' : 'Show again'}</button>
-            <button type="button" class="btn btn-sm btn-danger" data-msg="delete">Delete</button>
-          </div>
-        </article>`).join('');
-    }
-    async function loadTeacherMessages() {
-      const list = document.getElementById('teacherMessageList');
-      const { data, error } = await nexoraClient.from('announcements')
-        .select('id,title,body,audience,class_name,pinned,published,publish_at,created_by_name')
-        .order('pinned', { ascending: false }).order('publish_at', { ascending: false }).limit(200);
-      if (error) { list.innerHTML = '<p class="empty">Could not load messages: ' + escapeHtml(error.message) + '</p>'; return; }
-      teacherMessages = data || [];
-      renderTeacherMessages();
-    }
-    function resetMessageForm() {
-      editingMessageId = null;
-      document.getElementById('teacherMessageForm').reset();
-      document.getElementById('msgSaveButton').textContent = 'Post message';
-      document.getElementById('msgFormHeading').textContent = 'Post a message';
-      document.getElementById('msgCancelEdit').hidden = true;
-      document.getElementById('msgAlsoPush').closest('label').hidden = false;
-    }
-    document.getElementById('msgCancelEdit')?.addEventListener('click', () => { resetMessageForm(); document.getElementById('msgStatus').textContent = ''; });
-    document.getElementById('msgRefresh')?.addEventListener('click', loadTeacherMessages);
-    document.getElementById('teacherMessageForm')?.addEventListener('submit', async event => {
-      event.preventDefault();
-      const status = document.getElementById('msgStatus');
-      const button = document.getElementById('msgSaveButton');
-      const audience = [['msgToStudents', 'students'], ['msgToParents', 'parents'], ['msgToTeachers', 'teachers']].filter(([id]) => document.getElementById(id).checked).map(([, a]) => a);
-      const title = document.getElementById('msgTitle').value.trim();
-      const body = document.getElementById('msgBody').value.trim();
-      if (!title || !body) return;
-      if (!audience.length) { status.dataset.tone = 'error'; status.textContent = 'Choose who sees it.'; return; }
-      const values = { title, body, audience, class_name: document.getElementById('msgClass').value || null, pinned: document.getElementById('msgPinned').checked };
-      button.disabled = true;
-      status.dataset.tone = '';
-      status.textContent = editingMessageId ? 'Saving…' : 'Posting…';
-      try {
-        const { error } = editingMessageId
-          ? await nexoraClient.from('announcements').update({ ...values, updated_at: new Date().toISOString() }).eq('id', editingMessageId)
-          : await nexoraClient.from('announcements').insert({ ...values, published: true, created_by_name: 'Teacher' });
-        if (error) throw new Error(error.message || 'Could not save the message.');
-        let note = editingMessageId ? 'Saved.' : 'Posted. It now shows in the portals.';
-        if (!editingMessageId && document.getElementById('msgAlsoPush').checked && (audience.includes('students') || audience.includes('parents'))) {
-          const pushAudience = audience.includes('students') && audience.includes('parents') ? 'both' : audience.includes('students') ? 'students' : 'parents';
-          const { data, error: pushError } = await nexoraClient.functions.invoke('push-notify', {
-            body: { action: 'broadcast', title, message: body.slice(0, 300), target: values.class_name || 'ALL', audience: pushAudience }
-          });
-          note += pushError || data?.error ? ' Phones were not alerted: ' + (data?.error || pushError.message) : data?.sent ? ' Alerted ' + data.sent + (data.sent === 1 ? ' device.' : ' devices.') : ' No phones in this group have notifications on.';
-        }
-        resetMessageForm();
-        status.dataset.tone = 'success';
-        status.textContent = note;
-        loadTeacherMessages();
-      } catch (error) {
-        status.dataset.tone = 'error';
-        status.textContent = error.message;
-      } finally {
-        button.disabled = false;
-      }
-    });
-    document.getElementById('teacherMessageList')?.addEventListener('click', async event => {
-      const button = event.target.closest('[data-msg]');
-      if (!button) return;
-      const id = Number(button.closest('[data-id]').dataset.id);
-      const item = teacherMessages.find(message => message.id === id);
-      if (!item) return;
-      const action = button.dataset.msg;
-      if (action === 'edit') {
-        editingMessageId = id;
-        fillMessageClasses();
-        document.getElementById('msgTitle').value = item.title;
-        document.getElementById('msgBody').value = item.body;
-        document.getElementById('msgClass').value = item.class_name || '';
-        document.getElementById('msgToStudents').checked = (item.audience || []).includes('students');
-        document.getElementById('msgToParents').checked = (item.audience || []).includes('parents');
-        document.getElementById('msgToTeachers').checked = (item.audience || []).includes('teachers');
-        document.getElementById('msgPinned').checked = !!item.pinned;
-        document.getElementById('msgAlsoPush').closest('label').hidden = true;
-        document.getElementById('msgSaveButton').textContent = 'Save changes';
-        document.getElementById('msgFormHeading').textContent = 'Edit message';
-        document.getElementById('msgCancelEdit').hidden = false;
-        document.getElementById('msgTitle').focus();
-        return;
-      }
-      if (action === 'delete' && !confirm('Delete "' + item.title + '"? It disappears from every portal.')) return;
-      button.disabled = true;
-      const query = nexoraClient.from('announcements');
-      const { error } = action === 'delete' ? await query.delete().eq('id', id)
-        : await query.update(action === 'pin' ? { pinned: !item.pinned, updated_at: new Date().toISOString() } : { published: !item.published, updated_at: new Date().toISOString() }).eq('id', id);
-      if (error) { button.disabled = false; alert(error.message || 'Could not change the message.'); return; }
-      if (editingMessageId === id && action === 'delete') resetMessageForm();
-      loadTeacherMessages();
-    });
-
-    // ---------------------------------------------------------------- parent requests
-    // Sent from the parent portal; the reply shows there under the request.
-    let parentRequests = [];
-    let requestFilter = 'pending';
-    const REQUEST_STATUS = { open: ['Waiting', 'tone-warn'], in_progress: ['In progress', 'tone-accent'], resolved: ['Resolved', 'tone-ok'] };
-    function updateRequestCount() {
-      const waiting = parentRequests.filter(request => request.status !== 'resolved').length;
-      document.getElementById('navRequestCount').textContent = waiting ? String(waiting) : '';
-      document.getElementById('requestCount').textContent = waiting ? waiting + ' waiting' : '';
-    }
-    function renderParentRequests() {
-      const list = document.getElementById('teacherRequestList');
-      const shown = parentRequests.filter(request => requestFilter === 'all' || (requestFilter === 'resolved' ? request.status === 'resolved' : request.status !== 'resolved'));
-      if (!shown.length) {
-        list.innerHTML = '<p class="empty">' + (requestFilter === 'pending' ? 'No requests are waiting. Parents send them from the parent portal.' : 'Nothing here yet.') + '</p>';
-        return;
-      }
-      const when = value => new Date(value).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
-      list.innerHTML = shown.map(request => {
-        const [label, tone] = REQUEST_STATUS[request.status] || [request.status, 'tone-muted'];
-        return `<article class="req-item" data-id="${request.id}">
-          <h3>${escapeHtml(request.subject)} <span class="badge ${tone}">${escapeHtml(label)}</span></h3>
-          <span class="msg-meta">${escapeHtml(request.parent_name)} · ${escapeHtml(request.student_name || request.student_code)}${request.class_name ? ' (' + escapeHtml(request.class_name) + ')' : ''} · ${escapeHtml(when(request.created_at))}${request.contact ? ' · ' + escapeHtml(request.contact) : ''}</span>
-          <p class="req-text">${escapeHtml(request.message)}</p>
-          <form class="req-reply">
-            <label class="field"><span>Your reply${request.responded_at ? ' <small class="faint">(sent ' + escapeHtml(when(request.responded_at)) + ')</small>' : ''}</span><textarea name="response" maxlength="2000" rows="2" placeholder="The parent sees this in the parent portal">${escapeHtml(request.response || '')}</textarea></label>
-            <div class="form-row">
-              <select name="status" aria-label="Status">
-                <option value="open"${request.status === 'open' ? ' selected' : ''}>Waiting</option>
-                <option value="in_progress"${request.status === 'in_progress' ? ' selected' : ''}>In progress</option>
-                <option value="resolved"${request.status === 'resolved' ? ' selected' : ''}>Resolved</option>
-              </select>
-              <button type="submit" class="btn btn-primary btn-sm">Send reply</button>
-              <p class="msg" role="status"></p>
-            </div>
-          </form>
-        </article>`;
-      }).join('');
-    }
-    async function loadParentRequests(quiet) {
-      const list = document.getElementById('teacherRequestList');
-      const { data, error } = await nexoraClient.functions.invoke('teacher-requests', { body: { action: 'list' } });
-      if (error || data?.error) {
-        if (!quiet) list.innerHTML = '<p class="empty">Could not load requests: ' + escapeHtml(data?.error || error.message) + '</p>';
-        return;
-      }
-      parentRequests = data.requests || [];
-      updateRequestCount();
-      if (!quiet || activeTeacherView === 'requests') renderParentRequests();
-    }
-    document.getElementById('requestsRefresh')?.addEventListener('click', () => loadParentRequests());
-    document.querySelectorAll('[data-request-filter]').forEach(button => button.addEventListener('click', () => {
-      requestFilter = button.dataset.requestFilter;
-      document.querySelectorAll('[data-request-filter]').forEach(other => other.setAttribute('aria-pressed', String(other === button)));
-      renderParentRequests();
-    }));
-    document.getElementById('teacherRequestList')?.addEventListener('submit', async event => {
-      event.preventDefault();
-      const form = event.target;
-      const id = Number(form.closest('[data-id]').dataset.id);
-      const button = form.querySelector('button[type="submit"]');
-      const note = form.querySelector('.msg');
-      button.disabled = true;
-      note.dataset.tone = '';
-      note.textContent = 'Sending…';
-      const { data, error } = await nexoraClient.functions.invoke('teacher-requests', {
-        body: { action: 'reply', id, status: form.status.value, response: form.response.value }
-      });
-      button.disabled = false;
-      if (error || data?.error) { note.dataset.tone = 'error'; note.textContent = data?.error || error.message; return; }
-      const request = parentRequests.find(item => item.id === id);
-      if (request) Object.assign(request, data.request);
-      updateRequestCount();
-      note.dataset.tone = 'success';
-      note.textContent = 'Saved. The parent sees it in the parent portal.';
-      setTimeout(renderParentRequests, 1400);
     });
 
     async function loadAttendanceRoster(statusMessage) {
