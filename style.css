@@ -1045,7 +1045,7 @@ sidebar .brand small { font-size: 10.5px; letter-spacing: .06em; text-transform:
 .kpi:has(.kpi-value[id])::before { top: 13px; left: 16px; right: auto; width: 30px; height: 30px; border-radius: 50%;
   background: color-mix(in srgb, var(--accent) 14%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 26%, transparent); }
 .kpi:has(.kpi-value[id])::after { top: 20px; left: 23px; right: auto; width: 16px; height: 16px; -webkit-mask-size: 16px; mask-size: 16px; }
-.kpi:has(.kpi-value[id]) .kpi-label { padding: 0 0 0 40px; line-height: 30px; margin-top: -3px; }
+.kpi:has(.kpi-value[id]) .kpi-label { display: flex; align-items: center; min-height: 30px; padding: 0 0 0 40px; line-height: 1.25; margin-top: -3px; }
 .kpi.exam-kpi { background: radial-gradient(420px 200px at 0% 0%, color-mix(in srgb, var(--primary) 22%, transparent), transparent 70%), var(--card-bg); border-top: 1px solid color-mix(in srgb, var(--primary) 40%, var(--card-line)); }
 .kpi.exam-kpi .kpi-value { font-size: 38px; }
 .pane .kpi { background: color-mix(in srgb, var(--text) 3.5%, transparent); border: 1px solid var(--card-line); box-shadow: none; border-radius: 14px; }
@@ -1167,7 +1167,7 @@ body.app .app-container, .auth-screen > * { position: relative; z-index: 1; }
 .auth-screen { position: relative; }
 
 /* Cards: gold rim light on the edge (masked gradient border) and a sheen. */
-.dash > *, .split > *, .panes > .pane, .app-main > .pane, .view > .pane, .kpi, .auth-panel, .chooser, .settings, sidebar#aurawaySidebar, aside#sidebar {
+.dash > *, .split > *, .panes > .pane, .app-main > .pane, .view > .pane, .kpi, .auth-panel, .chooser, .settings {
   position: relative; isolation: isolate;
 }
 .dash > *::after, .split > *::after, .panes > .pane::after, .app-main > .pane::after, .view > .pane::after, .auth-panel::after, .chooser::after, .settings::after {
@@ -1266,4 +1266,15 @@ html.nx-reduce-motion .nx-loadbar::before { animation: none; width: 100%; }
 /* Charts keep their height; notes under them never slide over the bars. */
 .pane-body > .charts, .pane-body .chart { flex-shrink: 0; }
 .pane-body > .charts { flex: 1 0 auto; }
+/* Phones: icon-only header buttons all share the round pill look. */
+@media (max-width: 767px), (max-width: 1023px) and (max-height: 500px) {
+  .app-main .topbar-actions .btn, .app-main .topbar-actions .switcher-trigger, .app-main .topbar-actions .nxn-bell { border: 1px solid var(--card-line); border-color: var(--card-line); background: color-mix(in srgb, var(--text) 4%, transparent); border-radius: 999px; }
+}
+.auth-panel form .btn { padding: 0 20px; flex-shrink: 0; }
+/* Tablets: five stat cards sit three over two instead of leaving one alone. */
+@media (min-width: 768px) and (max-width: 1100px) {
+  .kpis:has(> .kpi:nth-child(5):last-child) { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .kpis:has(> .kpi:nth-child(5):last-child) > .kpi { grid-column: span 2; }
+  .kpis:has(> .kpi:nth-child(5):last-child) > .kpi:nth-child(n+4) { grid-column: span 3; }
+}
 /* end enterprise edition */
