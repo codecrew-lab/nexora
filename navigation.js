@@ -222,6 +222,79 @@
     });
   }
 
+
+  // ------------------------------------------------------------------ breadcrumb
+  // "NEXORA · Teacher · Attendance" above the page title, from the sidebar's
+  // portal label and the page's own heading (follows the teacher portal's views).
+  (() => {
+    const title = document.querySelector('.app-main .topbar-title');
+    const h1 = title && title.querySelector('h1');
+    if (!sidebar || !h1) return;
+    const portal = (sidebar.querySelector('.brand small')?.textContent || '').trim();
+    const crumbs = document.createElement('nav');
+    crumbs.className = 'nx-crumbs';
+    crumbs.setAttribute('aria-label', 'You are here');
+    const draw = () => {
+      const page = h1.id === 'greetingText' ? document.title.split('·')[0].trim() : h1.textContent.trim();
+      crumbs.innerHTML = '';
+      ['NEXORA', portal, page].filter(Boolean).forEach((text, i, all) => {
+        if (i) crumbs.appendChild(document.createElement('i'));
+        const el = document.createElement(i === all.length - 1 ? 'b' : 'span');
+        el.textContent = text;
+        crumbs.appendChild(el);
+      });
+    };
+    title.prepend(crumbs);
+    draw();
+    new MutationObserver(draw).observe(h1, { childList: true, characterData: true, subtree: true });
+  })();
+
+
+  // ------------------------------------------------------------------ animated loading
+  // The gold bar at the top (style.css: .nx-loadbar) shows while NEXORA is
+  // really waiting: a request to the server is open, or a list still says
+  // "Loading…". Requests pass through untouched; only their number is counted.
+  (() => {
+    const bar = document.createElement('div');
+    bar.className = 'nx-loadbar';
+    bar.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(bar);
+    let open = 0;
+    const LOADING = /^\s*Loading\b[^\n]{0,60}$/i;
+    // Only placeholders on screen count (the teacher portal keeps other views hidden).
+    const showing = () => [...document.querySelectorAll('.empty.is-loading, .nx-loading-text')].some(el => el.offsetParent !== null);
+    const update = () => root.classList.toggle('nx-busy', open > 0 || showing());
+    if (window.fetch && !window.fetch.__nxCounted) {
+      const original = window.fetch;
+      const counted = function (...args) {
+        open++; update();
+        const done = () => { open = Math.max(0, open - 1); update(); };
+        let request;
+        try { request = original.apply(this, args); } catch (error) { done(); throw error; }
+        request.then(done, done);
+        return request;
+      };
+      counted.__nxCounted = true;
+      window.fetch = counted;
+    }
+    // Plain "Loading…" text gets the gold glint until the page replaces it.
+    const scan = () => {
+      document.querySelectorAll('.nx-loading-text').forEach(el => { if (!LOADING.test(el.textContent)) el.classList.remove('nx-loading-text'); });
+      document.querySelectorAll('.empty, .muted, .note, .faint, p, td, li, .kpi-note, .row-meta').forEach(el => {
+        if (el.classList.contains('is-loading')) return;
+        if (el.children.length === 0 && LOADING.test(el.textContent)) el.classList.add('nx-loading-text');
+      });
+      update();
+    };
+    let queued = false;
+    new MutationObserver(() => {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(() => { queued = false; scan(); });
+    }).observe(document.body, { childList: true, subtree: true, characterData: true });
+    scan();
+  })();
+
   // ------------------------------------------------------------------ remote controls and keyboards
   // On large screens long lists scroll inside their card. A TV remote (D-pad)
   // or keyboard can only scroll a region it can focus, so a card body that
